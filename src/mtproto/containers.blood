@@ -83,3 +83,13 @@ pub fn decode_rpc_result(data: [u8]) -> Option<(i64, Vec<u8>)> {
     } catch { bloodmt.tl.TlError { .. } => Option<(i64, Vec<u8>)>.None }
     parsed
 }
+
+/// Encode a msgs_ack#62d6b459 payload with a vector of message ids.
+pub fn encode_msgs_ack(ids: Vec<i64>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x62d6b459u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(ids.len().to_u32())
+    for i in 0..ids.len() { w.write_i64(ids[i]) }
+    w.buf
+}

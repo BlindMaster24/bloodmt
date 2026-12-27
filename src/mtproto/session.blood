@@ -85,12 +85,7 @@ pub fn next_request(mut s: Session, timestamp_ns: u64, body: [u8]) -> Option<Sen
 /// Build a msgs_ack request for all received content-related message ids, clearing the queue.
 pub fn drain_acks(mut s: Session, timestamp_ns: u64) -> Option<SentRequest> {
     if s.pending_acks.len() == 0u64 { return Option<SentRequest>.None }
-    let w = bloodmt.tl.Writer.new()
-    w.write_u32(MSGS_ACK_CTOR)
-    w.write_u32(VECTOR_CTOR)
-    w.write_u32(s.pending_acks.len().to_u32())
-    for i in 0..s.pending_acks.len() { w.write_i64(s.pending_acks[i]) }
-    let body = w.buf
+    let body = encode_msgs_ack(s.pending_acks.clone())
     let sent = next_request_kind(mut s, timestamp_ns, body, false) ?? return Option<SentRequest>.None
     s.pending_acks = Vec.new()
     .Some(sent)

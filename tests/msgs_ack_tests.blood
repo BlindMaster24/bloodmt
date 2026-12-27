@@ -1,0 +1,14 @@
+namespace bloodmt.tests
+
+test "encode_msgs_ack emits msgs_ack vector payload" {
+    let ids: Vec<i64> = Vec.new()
+    ids.push(10i64)
+    ids.push(20i64)
+    let raw = bloodmt.mtproto.encode_msgs_ack(ids)
+    let r = bloodmt.tl.Reader.new(raw)
+    assert r.read_u32()? == 0x62d6b459u32
+    assert r.read_u32()? == 0x1cb5c415u32
+    assert r.read_u32()? == 2u32
+    assert r.read_i64()? == 10i64 && r.read_i64()? == 20i64
+    assert r.remaining() == 0u64
+}

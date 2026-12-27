@@ -40,3 +40,4 @@
 - Added adjust_time_offset for MsgState server time sync; 1 test (95 total).
 - Added default production/test DC option tables (production_dc/test_dc/default_dc); 1 test (96 total).
 - Added auth.sendCode request builder with default CodeSettings; 1 test (97 total).
+- Added encode_msgs_ack payload builder and reused it in drain_acks; 1 test (98 total).
