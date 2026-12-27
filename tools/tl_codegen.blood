@@ -40,7 +40,7 @@ pub fn primitive(name: str) -> Option<str> {
     if name == "double" { return .Some("f64") }
     if name == "int128" { return .Some("[u8; 16]") }
     if name == "int256" { return .Some("[u8; 32]") }
-    if name == "string" { return .Some("str") }
+    if name == "string" { return .Some("Vec<u8>") }
     if name == "bytes" { return .Some("Vec<u8>") }
     if name == "true" || name == "false" || name == "Bool" { return .Some("bool") }
     Option<str>.None
@@ -320,7 +320,7 @@ priv fn emit_encode(mut b: std.bytes.Bytes, indent: str, expr: str, ty: TlType, 
     else if ty.name == "long" { b.push_str("w.write_i64(${expr})\n") }
     else if ty.name == "int128" { b.push_str("w.write_bytes16(${expr})\n") }
     else if ty.name == "int256" { b.push_str("w.write_bytes32(${expr})\n") }
-    else if ty.name == "string" { b.push_str("w.write_tl_string(${expr})\n") }
+    else if ty.name == "string" { b.push_str("w.write_tl_bytes(${expr})\n") }
     else if ty.name == "bytes" { b.push_str("w.write_tl_bytes(${expr})\n") }
     else if ty.name == "double" { b.push_str("w.write_u64(0u64)\n") }
     else if ty.name == "Bool" || ty.name == "true" || ty.name == "false" {
@@ -336,7 +336,7 @@ priv fn emit_decode_expr(mut b: std.bytes.Bytes, ty: TlType, ctor_map: Map<str, 
     if ty.name == "long" { b.push_str("r.read_i64()?"); return }
     if ty.name == "int128" { b.push_str("r.read_bytes16()?"); return }
     if ty.name == "int256" { b.push_str("r.read_bytes32()?"); return }
-    if ty.name == "string" { b.push_str("r.read_tl_string()?"); return }
+    if ty.name == "string" { b.push_str("r.read_tl_bytes()?"); return }
     if ty.name == "bytes" { b.push_str("r.read_tl_bytes()?"); return }
     if ty.name == "double" { b.push_str("0.0f64"); return }
     if is_vector(ty.name) {

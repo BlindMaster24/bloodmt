@@ -381,16 +381,16 @@ pub struct User {
     pub bot_forum_sidebar: bool,
     pub id: i64,
     pub access_hash: Option<i64>,
-    pub first_name: Option<str>,
-    pub last_name: Option<str>,
-    pub username: Option<str>,
-    pub phone: Option<str>,
+    pub first_name: Option<Vec<u8>>,
+    pub last_name: Option<Vec<u8>>,
+    pub username: Option<Vec<u8>>,
+    pub phone: Option<Vec<u8>>,
     pub photo: Option<UserProfilePhotoUnion>,
     pub status: Option<UserStatusUnion>,
     pub bot_info_version: Option<i32>,
     pub restriction_reason: Option<Vec<RestrictionReason>>,
-    pub bot_inline_placeholder: Option<str>,
-    pub lang_code: Option<str>,
+    pub bot_inline_placeholder: Option<Vec<u8>>,
+    pub lang_code: Option<Vec<u8>>,
     pub emoji_status: Option<EmojiStatusUnion>,
     pub usernames: Option<Vec<Username>>,
     pub stories_max_id: Option<RecentStory>,
@@ -469,25 +469,25 @@ pub fn encode_User(x: User, mut w: Writer) {
     }
     match x.first_name {
         .Some(v) => {
-            w.write_tl_string(v)
+            w.write_tl_bytes(v)
         }
         .None => {}
     }
     match x.last_name {
         .Some(v) => {
-            w.write_tl_string(v)
+            w.write_tl_bytes(v)
         }
         .None => {}
     }
     match x.username {
         .Some(v) => {
-            w.write_tl_string(v)
+            w.write_tl_bytes(v)
         }
         .None => {}
     }
     match x.phone {
         .Some(v) => {
-            w.write_tl_string(v)
+            w.write_tl_bytes(v)
         }
         .None => {}
     }
@@ -521,13 +521,13 @@ pub fn encode_User(x: User, mut w: Writer) {
     }
     match x.bot_inline_placeholder {
         .Some(v) => {
-            w.write_tl_string(v)
+            w.write_tl_bytes(v)
         }
         .None => {}
     }
     match x.lang_code {
         .Some(v) => {
-            w.write_tl_string(v)
+            w.write_tl_bytes(v)
         }
         .None => {}
     }
@@ -632,24 +632,24 @@ pub fn decode_User_after_id(mut r: Reader) -> User fails { TlError } {
         let fv = r.read_i64()?
         access_hash = .Some(fv)
     }
-    let first_name: Option<str> = Option<str>.None
+    let first_name: Option<Vec<u8>> = Option<Vec<u8>>.None
     if (flags & (1u32 << 1u32)) != 0u32 {
-        let fv = r.read_tl_string()?
+        let fv = r.read_tl_bytes()?
         first_name = .Some(fv)
     }
-    let last_name: Option<str> = Option<str>.None
+    let last_name: Option<Vec<u8>> = Option<Vec<u8>>.None
     if (flags & (1u32 << 2u32)) != 0u32 {
-        let fv = r.read_tl_string()?
+        let fv = r.read_tl_bytes()?
         last_name = .Some(fv)
     }
-    let username: Option<str> = Option<str>.None
+    let username: Option<Vec<u8>> = Option<Vec<u8>>.None
     if (flags & (1u32 << 3u32)) != 0u32 {
-        let fv = r.read_tl_string()?
+        let fv = r.read_tl_bytes()?
         username = .Some(fv)
     }
-    let phone: Option<str> = Option<str>.None
+    let phone: Option<Vec<u8>> = Option<Vec<u8>>.None
     if (flags & (1u32 << 4u32)) != 0u32 {
-        let fv = r.read_tl_string()?
+        let fv = r.read_tl_bytes()?
         phone = .Some(fv)
     }
     let photo: Option<UserProfilePhotoUnion> = Option<UserProfilePhotoUnion>.None
@@ -682,14 +682,14 @@ pub fn decode_User_after_id(mut r: Reader) -> User fails { TlError } {
         }
         restriction_reason = .Some(fv)
     }
-    let bot_inline_placeholder: Option<str> = Option<str>.None
+    let bot_inline_placeholder: Option<Vec<u8>> = Option<Vec<u8>>.None
     if (flags & (1u32 << 19u32)) != 0u32 {
-        let fv = r.read_tl_string()?
+        let fv = r.read_tl_bytes()?
         bot_inline_placeholder = .Some(fv)
     }
-    let lang_code: Option<str> = Option<str>.None
+    let lang_code: Option<Vec<u8>> = Option<Vec<u8>>.None
     if (flags & (1u32 << 22u32)) != 0u32 {
-        let fv = r.read_tl_string()?
+        let fv = r.read_tl_bytes()?
         lang_code = .Some(fv)
     }
     let emoji_status: Option<EmojiStatusUnion> = Option<EmojiStatusUnion>.None
@@ -1206,7 +1206,7 @@ pub fn decode_AuthExportedAuthorization(mut r: Reader) -> AuthExportedAuthorizat
 /// TL constructor `nearestDc` (id 0x8e1a1775).
 @derive(std.Show)
 pub struct NearestDc {
-    pub country: str,
+    pub country: Vec<u8>,
     pub this_dc: i32,
     pub nearest_dc: i32,
 }
@@ -1214,14 +1214,14 @@ pub struct NearestDc {
 /// Serialize NearestDc.
 pub fn encode_NearestDc(x: NearestDc, mut w: Writer) {
     w.write_u32(0x8e1a1775u32)
-    w.write_tl_string(x.country)
+    w.write_tl_bytes(x.country)
     w.write_i32(x.this_dc)
     w.write_i32(x.nearest_dc)
 }
 
 /// Deserialize NearestDc fields after the constructor id.
 pub fn decode_NearestDc_after_id(mut r: Reader) -> NearestDc fails { TlError } {
-    let country = r.read_tl_string()?
+    let country = r.read_tl_bytes()?
     let this_dc = r.read_i32()?
     let nearest_dc = r.read_i32()?
     NearestDc {
@@ -1522,7 +1522,7 @@ pub fn decode_MessageEntityCode(mut r: Reader) -> MessageEntityCode fails { TlEr
 pub struct MessageEntityPre {
     pub offset: i32,
     pub length: i32,
-    pub language: str,
+    pub language: Vec<u8>,
 }
 
 /// Serialize MessageEntityPre.
@@ -1530,14 +1530,14 @@ pub fn encode_MessageEntityPre(x: MessageEntityPre, mut w: Writer) {
     w.write_u32(0x73924be0u32)
     w.write_i32(x.offset)
     w.write_i32(x.length)
-    w.write_tl_string(x.language)
+    w.write_tl_bytes(x.language)
 }
 
 /// Deserialize MessageEntityPre fields after the constructor id.
 pub fn decode_MessageEntityPre_after_id(mut r: Reader) -> MessageEntityPre fails { TlError } {
     let offset = r.read_i32()?
     let length = r.read_i32()?
-    let language = r.read_tl_string()?
+    let language = r.read_tl_bytes()?
     MessageEntityPre {
         offset,
         length,
@@ -1557,7 +1557,7 @@ pub fn decode_MessageEntityPre(mut r: Reader) -> MessageEntityPre fails { TlErro
 pub struct MessageEntityTextUrl {
     pub offset: i32,
     pub length: i32,
-    pub url: str,
+    pub url: Vec<u8>,
 }
 
 /// Serialize MessageEntityTextUrl.
@@ -1565,14 +1565,14 @@ pub fn encode_MessageEntityTextUrl(x: MessageEntityTextUrl, mut w: Writer) {
     w.write_u32(0x76a6d327u32)
     w.write_i32(x.offset)
     w.write_i32(x.length)
-    w.write_tl_string(x.url)
+    w.write_tl_bytes(x.url)
 }
 
 /// Deserialize MessageEntityTextUrl fields after the constructor id.
 pub fn decode_MessageEntityTextUrl_after_id(mut r: Reader) -> MessageEntityTextUrl fails { TlError } {
     let offset = r.read_i32()?
     let length = r.read_i32()?
-    let url = r.read_tl_string()?
+    let url = r.read_tl_bytes()?
     MessageEntityTextUrl {
         offset,
         length,
@@ -2014,7 +2014,7 @@ pub fn decode_MessageEntityDiffInsert(mut r: Reader) -> MessageEntityDiffInsert 
 pub struct MessageEntityDiffReplace {
     pub offset: i32,
     pub length: i32,
-    pub old_text: str,
+    pub old_text: Vec<u8>,
 }
 
 /// Serialize MessageEntityDiffReplace.
@@ -2022,14 +2022,14 @@ pub fn encode_MessageEntityDiffReplace(x: MessageEntityDiffReplace, mut w: Write
     w.write_u32(0xc6c1e5a7u32)
     w.write_i32(x.offset)
     w.write_i32(x.length)
-    w.write_tl_string(x.old_text)
+    w.write_tl_bytes(x.old_text)
 }
 
 /// Deserialize MessageEntityDiffReplace fields after the constructor id.
 pub fn decode_MessageEntityDiffReplace_after_id(mut r: Reader) -> MessageEntityDiffReplace fails { TlError } {
     let offset = r.read_i32()?
     let length = r.read_i32()?
-    let old_text = r.read_tl_string()?
+    let old_text = r.read_tl_bytes()?
     MessageEntityDiffReplace {
         offset,
         length,
@@ -2111,7 +2111,7 @@ pub fn decode_MessageEntityTonAddress(mut r: Reader) -> MessageEntityTonAddress 
 pub struct HelpTermsOfService {
     pub popup: bool,
     pub id: DataJSON,
-    pub text: str,
+    pub text: Vec<u8>,
     pub entities: Vec<MessageEntityUnion>,
     pub min_age_confirm: Option<i32>,
 }
@@ -2124,7 +2124,7 @@ pub fn encode_HelpTermsOfService(x: HelpTermsOfService, mut w: Writer) {
     if x.min_age_confirm is .Some(_) { flags = flags | (1u32 << 1u32) }
     w.write_u32(flags)
     encode_DataJSON(x.id, mut w)
-    w.write_tl_string(x.text)
+    w.write_tl_bytes(x.text)
     w.write_u32(0x1cb5c415u32)
     w.write_u32(x.entities.len().to_u32())
     for i0 in 0..x.entities.len() {
@@ -2143,7 +2143,7 @@ pub fn decode_HelpTermsOfService_after_id(mut r: Reader) -> HelpTermsOfService f
     let flags = r.read_u32()?
     let popup = (flags & (1u32 << 0u32)) != 0u32
     let id = decode_DataJSON(mut r)?
-    let text = r.read_tl_string()?
+    let text = r.read_tl_bytes()?
     let entities = {
         let vid0 = r.read_u32()?
         if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
@@ -2179,18 +2179,18 @@ pub fn decode_HelpTermsOfService(mut r: Reader) -> HelpTermsOfService fails { Tl
 /// TL constructor `dataJSON` (id 0x7d748d04).
 @derive(std.Show)
 pub struct DataJSON {
-    pub data: str,
+    pub data: Vec<u8>,
 }
 
 /// Serialize DataJSON.
 pub fn encode_DataJSON(x: DataJSON, mut w: Writer) {
     w.write_u32(0x7d748d04u32)
-    w.write_tl_string(x.data)
+    w.write_tl_bytes(x.data)
 }
 
 /// Deserialize DataJSON fields after the constructor id.
 pub fn decode_DataJSON_after_id(mut r: Reader) -> DataJSON fails { TlError } {
-    let data = r.read_tl_string()?
+    let data = r.read_tl_bytes()?
     DataJSON {
         data,
     }
@@ -2206,24 +2206,24 @@ pub fn decode_DataJSON(mut r: Reader) -> DataJSON fails { TlError } {
 /// TL constructor `restrictionReason` (id 0xd072acb4).
 @derive(std.Show)
 pub struct RestrictionReason {
-    pub platform: str,
-    pub reason: str,
-    pub text: str,
+    pub platform: Vec<u8>,
+    pub reason: Vec<u8>,
+    pub text: Vec<u8>,
 }
 
 /// Serialize RestrictionReason.
 pub fn encode_RestrictionReason(x: RestrictionReason, mut w: Writer) {
     w.write_u32(0xd072acb4u32)
-    w.write_tl_string(x.platform)
-    w.write_tl_string(x.reason)
-    w.write_tl_string(x.text)
+    w.write_tl_bytes(x.platform)
+    w.write_tl_bytes(x.reason)
+    w.write_tl_bytes(x.text)
 }
 
 /// Deserialize RestrictionReason fields after the constructor id.
 pub fn decode_RestrictionReason_after_id(mut r: Reader) -> RestrictionReason fails { TlError } {
-    let platform = r.read_tl_string()?
-    let reason = r.read_tl_string()?
-    let text = r.read_tl_string()?
+    let platform = r.read_tl_bytes()?
+    let reason = r.read_tl_bytes()?
+    let text = r.read_tl_bytes()?
     RestrictionReason {
         platform,
         reason,
@@ -2310,8 +2310,8 @@ pub fn decode_EmojiStatus(mut r: Reader) -> EmojiStatus fails { TlError } {
 pub struct EmojiStatusCollectible {
     pub collectible_id: i64,
     pub document_id: i64,
-    pub title: str,
-    pub slug: str,
+    pub title: Vec<u8>,
+    pub slug: Vec<u8>,
     pub pattern_document_id: i64,
     pub center_color: i32,
     pub edge_color: i32,
@@ -2328,8 +2328,8 @@ pub fn encode_EmojiStatusCollectible(x: EmojiStatusCollectible, mut w: Writer) {
     w.write_u32(flags)
     w.write_i64(x.collectible_id)
     w.write_i64(x.document_id)
-    w.write_tl_string(x.title)
-    w.write_tl_string(x.slug)
+    w.write_tl_bytes(x.title)
+    w.write_tl_bytes(x.slug)
     w.write_i64(x.pattern_document_id)
     w.write_i32(x.center_color)
     w.write_i32(x.edge_color)
@@ -2348,8 +2348,8 @@ pub fn decode_EmojiStatusCollectible_after_id(mut r: Reader) -> EmojiStatusColle
     let flags = r.read_u32()?
     let collectible_id = r.read_i64()?
     let document_id = r.read_i64()?
-    let title = r.read_tl_string()?
-    let slug = r.read_tl_string()?
+    let title = r.read_tl_bytes()?
+    let slug = r.read_tl_bytes()?
     let pattern_document_id = r.read_i64()?
     let center_color = r.read_i32()?
     let edge_color = r.read_i32()?
@@ -2432,7 +2432,7 @@ pub struct Username {
     pub active: bool,
     pub deletable: bool,
     pub expired: bool,
-    pub username: str,
+    pub username: Vec<u8>,
 }
 
 /// Serialize Username.
@@ -2444,7 +2444,7 @@ pub fn encode_Username(x: Username, mut w: Writer) {
     if x.deletable { flags = flags | (1u32 << 2u32) }
     if x.expired { flags = flags | (1u32 << 3u32) }
     w.write_u32(flags)
-    w.write_tl_string(x.username)
+    w.write_tl_bytes(x.username)
 }
 
 /// Deserialize Username fields after the constructor id.
@@ -2454,7 +2454,7 @@ pub fn decode_Username_after_id(mut r: Reader) -> Username fails { TlError } {
     let active = (flags & (1u32 << 1u32)) != 0u32
     let deletable = (flags & (1u32 << 2u32)) != 0u32
     let expired = (flags & (1u32 << 3u32)) != 0u32
-    let username = r.read_tl_string()?
+    let username = r.read_tl_bytes()?
     Username {
         editable,
         active,
@@ -2761,8 +2761,8 @@ pub fn decode_AuthImportAuthorization(mut r: Reader) -> AuthImportAuthorization 
 pub struct AuthImportBotAuthorization {
     pub flags: i32,
     pub api_id: i32,
-    pub api_hash: str,
-    pub bot_auth_token: str,
+    pub api_hash: Vec<u8>,
+    pub bot_auth_token: Vec<u8>,
 }
 
 /// Serialize AuthImportBotAuthorization.
@@ -2770,16 +2770,16 @@ pub fn encode_AuthImportBotAuthorization(x: AuthImportBotAuthorization, mut w: W
     w.write_u32(0x67a3ff2cu32)
     w.write_i32(x.flags)
     w.write_i32(x.api_id)
-    w.write_tl_string(x.api_hash)
-    w.write_tl_string(x.bot_auth_token)
+    w.write_tl_bytes(x.api_hash)
+    w.write_tl_bytes(x.bot_auth_token)
 }
 
 /// Deserialize AuthImportBotAuthorization fields after the constructor id.
 pub fn decode_AuthImportBotAuthorization_after_id(mut r: Reader) -> AuthImportBotAuthorization fails { TlError } {
     let flags = r.read_i32()?
     let api_id = r.read_i32()?
-    let api_hash = r.read_tl_string()?
-    let bot_auth_token = r.read_tl_string()?
+    let api_hash = r.read_tl_bytes()?
+    let bot_auth_token = r.read_tl_bytes()?
     AuthImportBotAuthorization {
         flags,
         api_id,

@@ -11,13 +11,13 @@ test "tl_codegen emits flags bitmask, optional fields and true flags" {
     let code = bloodmt.tlgen.generate(schema, "probe")
     assert code.contains("pub struct FlagsTest")
     assert code.contains("pub flag: bool")
-    assert code.contains("pub opt: Option<str>")
+    assert code.contains("pub opt: Option<Vec<u8>>")
     assert code.contains("pub num: Option<i64>")
     assert code.contains("if x.flag { flags = flags | (1u32 << 0u32) }")
     assert code.contains("if x.opt is .Some(_) { flags = flags | (1u32 << 1u32) }")
     assert code.contains("w.write_u32(0x12345678u32)")
     assert code.contains("let flags = r.read_u32()?")
-    assert code.contains("let opt: Option<str> = Option<str>.None")
+    assert code.contains("let opt: Option<Vec<u8>> = Option<Vec<u8>>.None")
     assert code.contains("let flag = (flags & (1u32 << 0u32)) != 0u32")
 }
 

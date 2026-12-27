@@ -6,7 +6,7 @@ namespace bloodmt.tl
 pub struct ResPQ {
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
-    pub pq: str,
+    pub pq: Vec<u8>,
     pub server_public_key_fingerprints: Vec<i64>,
 }
 
@@ -15,7 +15,7 @@ pub fn encode_ResPQ(x: ResPQ, mut w: Writer) {
     w.write_u32(0x05162463u32)
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
-    w.write_tl_string(x.pq)
+    w.write_tl_bytes(x.pq)
     w.write_u32(0x1cb5c415u32)
     w.write_u32(x.server_public_key_fingerprints.len().to_u32())
     for i0 in 0..x.server_public_key_fingerprints.len() {
@@ -27,7 +27,7 @@ pub fn encode_ResPQ(x: ResPQ, mut w: Writer) {
 pub fn decode_ResPQ_after_id(mut r: Reader) -> ResPQ fails { TlError } {
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
-    let pq = r.read_tl_string()?
+    let pq = r.read_tl_bytes()?
     let server_public_key_fingerprints = {
         let vid0 = r.read_u32()?
         if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
@@ -57,9 +57,9 @@ pub fn decode_ResPQ(mut r: Reader) -> ResPQ fails { TlError } {
 /// TL constructor `p_q_inner_data` (id 0x83c95aec).
 @derive(std.Show)
 pub struct PQInnerData {
-    pub pq: str,
-    pub p: str,
-    pub q: str,
+    pub pq: Vec<u8>,
+    pub p: Vec<u8>,
+    pub q: Vec<u8>,
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
     pub new_nonce: [u8; 32],
@@ -68,9 +68,9 @@ pub struct PQInnerData {
 /// Serialize PQInnerData.
 pub fn encode_PQInnerData(x: PQInnerData, mut w: Writer) {
     w.write_u32(0x83c95aecu32)
-    w.write_tl_string(x.pq)
-    w.write_tl_string(x.p)
-    w.write_tl_string(x.q)
+    w.write_tl_bytes(x.pq)
+    w.write_tl_bytes(x.p)
+    w.write_tl_bytes(x.q)
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
     w.write_bytes32(x.new_nonce)
@@ -78,9 +78,9 @@ pub fn encode_PQInnerData(x: PQInnerData, mut w: Writer) {
 
 /// Deserialize PQInnerData fields after the constructor id.
 pub fn decode_PQInnerData_after_id(mut r: Reader) -> PQInnerData fails { TlError } {
-    let pq = r.read_tl_string()?
-    let p = r.read_tl_string()?
-    let q = r.read_tl_string()?
+    let pq = r.read_tl_bytes()?
+    let p = r.read_tl_bytes()?
+    let q = r.read_tl_bytes()?
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
     let new_nonce = r.read_bytes32()?
@@ -104,9 +104,9 @@ pub fn decode_PQInnerData(mut r: Reader) -> PQInnerData fails { TlError } {
 /// TL constructor `p_q_inner_data_dc` (id 0xa9f55f95).
 @derive(std.Show)
 pub struct PQInnerDataDc {
-    pub pq: str,
-    pub p: str,
-    pub q: str,
+    pub pq: Vec<u8>,
+    pub p: Vec<u8>,
+    pub q: Vec<u8>,
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
     pub new_nonce: [u8; 32],
@@ -116,9 +116,9 @@ pub struct PQInnerDataDc {
 /// Serialize PQInnerDataDc.
 pub fn encode_PQInnerDataDc(x: PQInnerDataDc, mut w: Writer) {
     w.write_u32(0xa9f55f95u32)
-    w.write_tl_string(x.pq)
-    w.write_tl_string(x.p)
-    w.write_tl_string(x.q)
+    w.write_tl_bytes(x.pq)
+    w.write_tl_bytes(x.p)
+    w.write_tl_bytes(x.q)
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
     w.write_bytes32(x.new_nonce)
@@ -127,9 +127,9 @@ pub fn encode_PQInnerDataDc(x: PQInnerDataDc, mut w: Writer) {
 
 /// Deserialize PQInnerDataDc fields after the constructor id.
 pub fn decode_PQInnerDataDc_after_id(mut r: Reader) -> PQInnerDataDc fails { TlError } {
-    let pq = r.read_tl_string()?
-    let p = r.read_tl_string()?
-    let q = r.read_tl_string()?
+    let pq = r.read_tl_bytes()?
+    let p = r.read_tl_bytes()?
+    let q = r.read_tl_bytes()?
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
     let new_nonce = r.read_bytes32()?
@@ -155,9 +155,9 @@ pub fn decode_PQInnerDataDc(mut r: Reader) -> PQInnerDataDc fails { TlError } {
 /// TL constructor `p_q_inner_data_temp` (id 0x3c6a84d4).
 @derive(std.Show)
 pub struct PQInnerDataTemp {
-    pub pq: str,
-    pub p: str,
-    pub q: str,
+    pub pq: Vec<u8>,
+    pub p: Vec<u8>,
+    pub q: Vec<u8>,
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
     pub new_nonce: [u8; 32],
@@ -167,9 +167,9 @@ pub struct PQInnerDataTemp {
 /// Serialize PQInnerDataTemp.
 pub fn encode_PQInnerDataTemp(x: PQInnerDataTemp, mut w: Writer) {
     w.write_u32(0x3c6a84d4u32)
-    w.write_tl_string(x.pq)
-    w.write_tl_string(x.p)
-    w.write_tl_string(x.q)
+    w.write_tl_bytes(x.pq)
+    w.write_tl_bytes(x.p)
+    w.write_tl_bytes(x.q)
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
     w.write_bytes32(x.new_nonce)
@@ -178,9 +178,9 @@ pub fn encode_PQInnerDataTemp(x: PQInnerDataTemp, mut w: Writer) {
 
 /// Deserialize PQInnerDataTemp fields after the constructor id.
 pub fn decode_PQInnerDataTemp_after_id(mut r: Reader) -> PQInnerDataTemp fails { TlError } {
-    let pq = r.read_tl_string()?
-    let p = r.read_tl_string()?
-    let q = r.read_tl_string()?
+    let pq = r.read_tl_bytes()?
+    let p = r.read_tl_bytes()?
+    let q = r.read_tl_bytes()?
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
     let new_nonce = r.read_bytes32()?
@@ -206,9 +206,9 @@ pub fn decode_PQInnerDataTemp(mut r: Reader) -> PQInnerDataTemp fails { TlError 
 /// TL constructor `p_q_inner_data_temp_dc` (id 0x56fddf88).
 @derive(std.Show)
 pub struct PQInnerDataTempDc {
-    pub pq: str,
-    pub p: str,
-    pub q: str,
+    pub pq: Vec<u8>,
+    pub p: Vec<u8>,
+    pub q: Vec<u8>,
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
     pub new_nonce: [u8; 32],
@@ -219,9 +219,9 @@ pub struct PQInnerDataTempDc {
 /// Serialize PQInnerDataTempDc.
 pub fn encode_PQInnerDataTempDc(x: PQInnerDataTempDc, mut w: Writer) {
     w.write_u32(0x56fddf88u32)
-    w.write_tl_string(x.pq)
-    w.write_tl_string(x.p)
-    w.write_tl_string(x.q)
+    w.write_tl_bytes(x.pq)
+    w.write_tl_bytes(x.p)
+    w.write_tl_bytes(x.q)
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
     w.write_bytes32(x.new_nonce)
@@ -231,9 +231,9 @@ pub fn encode_PQInnerDataTempDc(x: PQInnerDataTempDc, mut w: Writer) {
 
 /// Deserialize PQInnerDataTempDc fields after the constructor id.
 pub fn decode_PQInnerDataTempDc_after_id(mut r: Reader) -> PQInnerDataTempDc fails { TlError } {
-    let pq = r.read_tl_string()?
-    let p = r.read_tl_string()?
-    let q = r.read_tl_string()?
+    let pq = r.read_tl_bytes()?
+    let p = r.read_tl_bytes()?
+    let q = r.read_tl_bytes()?
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
     let new_nonce = r.read_bytes32()?
@@ -341,7 +341,7 @@ pub fn decode_ServerDHParamsFail(mut r: Reader) -> ServerDHParamsFail fails { Tl
 pub struct ServerDHParamsOk {
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
-    pub encrypted_answer: str,
+    pub encrypted_answer: Vec<u8>,
 }
 
 /// Serialize ServerDHParamsOk.
@@ -349,14 +349,14 @@ pub fn encode_ServerDHParamsOk(x: ServerDHParamsOk, mut w: Writer) {
     w.write_u32(0xd0e8075cu32)
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
-    w.write_tl_string(x.encrypted_answer)
+    w.write_tl_bytes(x.encrypted_answer)
 }
 
 /// Deserialize ServerDHParamsOk fields after the constructor id.
 pub fn decode_ServerDHParamsOk_after_id(mut r: Reader) -> ServerDHParamsOk fails { TlError } {
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
-    let encrypted_answer = r.read_tl_string()?
+    let encrypted_answer = r.read_tl_bytes()?
     ServerDHParamsOk {
         nonce,
         server_nonce,
@@ -377,8 +377,8 @@ pub struct ServerDHInnerData {
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
     pub g: i32,
-    pub dh_prime: str,
-    pub g_a: str,
+    pub dh_prime: Vec<u8>,
+    pub g_a: Vec<u8>,
     pub server_time: i32,
 }
 
@@ -388,8 +388,8 @@ pub fn encode_ServerDHInnerData(x: ServerDHInnerData, mut w: Writer) {
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
     w.write_i32(x.g)
-    w.write_tl_string(x.dh_prime)
-    w.write_tl_string(x.g_a)
+    w.write_tl_bytes(x.dh_prime)
+    w.write_tl_bytes(x.g_a)
     w.write_i32(x.server_time)
 }
 
@@ -398,8 +398,8 @@ pub fn decode_ServerDHInnerData_after_id(mut r: Reader) -> ServerDHInnerData fai
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
     let g = r.read_i32()?
-    let dh_prime = r.read_tl_string()?
-    let g_a = r.read_tl_string()?
+    let dh_prime = r.read_tl_bytes()?
+    let g_a = r.read_tl_bytes()?
     let server_time = r.read_i32()?
     ServerDHInnerData {
         nonce,
@@ -424,7 +424,7 @@ pub struct ClientDHInnerData {
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
     pub retry_id: i64,
-    pub g_b: str,
+    pub g_b: Vec<u8>,
 }
 
 /// Serialize ClientDHInnerData.
@@ -433,7 +433,7 @@ pub fn encode_ClientDHInnerData(x: ClientDHInnerData, mut w: Writer) {
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
     w.write_i64(x.retry_id)
-    w.write_tl_string(x.g_b)
+    w.write_tl_bytes(x.g_b)
 }
 
 /// Deserialize ClientDHInnerData fields after the constructor id.
@@ -441,7 +441,7 @@ pub fn decode_ClientDHInnerData_after_id(mut r: Reader) -> ClientDHInnerData fai
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
     let retry_id = r.read_i64()?
-    let g_b = r.read_tl_string()?
+    let g_b = r.read_tl_bytes()?
     ClientDHInnerData {
         nonce,
         server_nonce,
@@ -690,10 +690,10 @@ pub fn decode_ReqPqMulti(mut r: Reader) -> ReqPqMulti fails { TlError } {
 pub struct ReqDHParams {
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
-    pub p: str,
-    pub q: str,
+    pub p: Vec<u8>,
+    pub q: Vec<u8>,
     pub public_key_fingerprint: i64,
-    pub encrypted_data: str,
+    pub encrypted_data: Vec<u8>,
 }
 
 /// Serialize ReqDHParams.
@@ -701,20 +701,20 @@ pub fn encode_ReqDHParams(x: ReqDHParams, mut w: Writer) {
     w.write_u32(0xd712e4beu32)
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
-    w.write_tl_string(x.p)
-    w.write_tl_string(x.q)
+    w.write_tl_bytes(x.p)
+    w.write_tl_bytes(x.q)
     w.write_i64(x.public_key_fingerprint)
-    w.write_tl_string(x.encrypted_data)
+    w.write_tl_bytes(x.encrypted_data)
 }
 
 /// Deserialize ReqDHParams fields after the constructor id.
 pub fn decode_ReqDHParams_after_id(mut r: Reader) -> ReqDHParams fails { TlError } {
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
-    let p = r.read_tl_string()?
-    let q = r.read_tl_string()?
+    let p = r.read_tl_bytes()?
+    let q = r.read_tl_bytes()?
     let public_key_fingerprint = r.read_i64()?
-    let encrypted_data = r.read_tl_string()?
+    let encrypted_data = r.read_tl_bytes()?
     ReqDHParams {
         nonce,
         server_nonce,
@@ -737,7 +737,7 @@ pub fn decode_ReqDHParams(mut r: Reader) -> ReqDHParams fails { TlError } {
 pub struct SetClientDHParams {
     pub nonce: [u8; 16],
     pub server_nonce: [u8; 16],
-    pub encrypted_data: str,
+    pub encrypted_data: Vec<u8>,
 }
 
 /// Serialize SetClientDHParams.
@@ -745,14 +745,14 @@ pub fn encode_SetClientDHParams(x: SetClientDHParams, mut w: Writer) {
     w.write_u32(0xf5045f1fu32)
     w.write_bytes16(x.nonce)
     w.write_bytes16(x.server_nonce)
-    w.write_tl_string(x.encrypted_data)
+    w.write_tl_bytes(x.encrypted_data)
 }
 
 /// Deserialize SetClientDHParams fields after the constructor id.
 pub fn decode_SetClientDHParams_after_id(mut r: Reader) -> SetClientDHParams fails { TlError } {
     let nonce = r.read_bytes16()?
     let server_nonce = r.read_bytes16()?
-    let encrypted_data = r.read_tl_string()?
+    let encrypted_data = r.read_tl_bytes()?
     SetClientDHParams {
         nonce,
         server_nonce,
@@ -950,20 +950,20 @@ pub fn decode_MsgsStateReq(mut r: Reader) -> MsgsStateReq fails { TlError } {
 @derive(std.Show)
 pub struct MsgsStateInfo {
     pub req_msg_id: i64,
-    pub info: str,
+    pub info: Vec<u8>,
 }
 
 /// Serialize MsgsStateInfo.
 pub fn encode_MsgsStateInfo(x: MsgsStateInfo, mut w: Writer) {
     w.write_u32(0x04deb57du32)
     w.write_i64(x.req_msg_id)
-    w.write_tl_string(x.info)
+    w.write_tl_bytes(x.info)
 }
 
 /// Deserialize MsgsStateInfo fields after the constructor id.
 pub fn decode_MsgsStateInfo_after_id(mut r: Reader) -> MsgsStateInfo fails { TlError } {
     let req_msg_id = r.read_i64()?
-    let info = r.read_tl_string()?
+    let info = r.read_tl_bytes()?
     MsgsStateInfo {
         req_msg_id,
         info,
@@ -981,7 +981,7 @@ pub fn decode_MsgsStateInfo(mut r: Reader) -> MsgsStateInfo fails { TlError } {
 @derive(std.Show)
 pub struct MsgsAllInfo {
     pub msg_ids: Vec<i64>,
-    pub info: str,
+    pub info: Vec<u8>,
 }
 
 /// Serialize MsgsAllInfo.
@@ -992,7 +992,7 @@ pub fn encode_MsgsAllInfo(x: MsgsAllInfo, mut w: Writer) {
     for i0 in 0..x.msg_ids.len() {
         w.write_i64(x.msg_ids[i0])
     }
-    w.write_tl_string(x.info)
+    w.write_tl_bytes(x.info)
 }
 
 /// Deserialize MsgsAllInfo fields after the constructor id.
@@ -1008,7 +1008,7 @@ pub fn decode_MsgsAllInfo_after_id(mut r: Reader) -> MsgsAllInfo fails { TlError
         }
         list0
     }
-    let info = r.read_tl_string()?
+    let info = r.read_tl_bytes()?
     MsgsAllInfo {
         msg_ids,
         info,
@@ -1141,20 +1141,20 @@ pub fn decode_MsgResendReq(mut r: Reader) -> MsgResendReq fails { TlError } {
 @derive(std.Show)
 pub struct RpcError {
     pub error_code: i32,
-    pub error_message: str,
+    pub error_message: Vec<u8>,
 }
 
 /// Serialize RpcError.
 pub fn encode_RpcError(x: RpcError, mut w: Writer) {
     w.write_u32(0x2144ca19u32)
     w.write_i32(x.error_code)
-    w.write_tl_string(x.error_message)
+    w.write_tl_bytes(x.error_message)
 }
 
 /// Deserialize RpcError fields after the constructor id.
 pub fn decode_RpcError_after_id(mut r: Reader) -> RpcError fails { TlError } {
     let error_code = r.read_i32()?
-    let error_message = r.read_tl_string()?
+    let error_message = r.read_tl_bytes()?
     RpcError {
         error_code,
         error_message,
@@ -1557,7 +1557,7 @@ pub fn decode_IpPortSecret(mut r: Reader) -> IpPortSecret fails { TlError } {
 /// TL constructor `accessPointRule` (id 0x4679b65f).
 @derive(std.Show)
 pub struct AccessPointRule {
-    pub phone_prefix_rules: str,
+    pub phone_prefix_rules: Vec<u8>,
     pub dc_id: i32,
     pub ips: Vec<IpPortUnion>,
 }
@@ -1565,7 +1565,7 @@ pub struct AccessPointRule {
 /// Serialize AccessPointRule.
 pub fn encode_AccessPointRule(x: AccessPointRule, mut w: Writer) {
     w.write_u32(0x4679b65fu32)
-    w.write_tl_string(x.phone_prefix_rules)
+    w.write_tl_bytes(x.phone_prefix_rules)
     w.write_i32(x.dc_id)
     w.write_u32(0x1cb5c415u32)
     w.write_u32(x.ips.len().to_u32())
@@ -1576,7 +1576,7 @@ pub fn encode_AccessPointRule(x: AccessPointRule, mut w: Writer) {
 
 /// Deserialize AccessPointRule fields after the constructor id.
 pub fn decode_AccessPointRule_after_id(mut r: Reader) -> AccessPointRule fails { TlError } {
-    let phone_prefix_rules = r.read_tl_string()?
+    let phone_prefix_rules = r.read_tl_bytes()?
     let dc_id = r.read_i32()?
     let ips = {
         let vid0 = r.read_u32()?

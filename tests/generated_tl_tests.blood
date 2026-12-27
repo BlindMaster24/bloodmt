@@ -6,13 +6,13 @@ test "generated ResPQ codec roundtrips and writes the TL id" {
     let fps: Vec<i64> = Vec.new()
     fps.push(123456789i64)
     fps.push(-42i64)
-    let msg = bloodmt.tl.ResPQ { nonce, server_nonce, pq: "abc", server_public_key_fingerprints: fps }
+    let msg = bloodmt.tl.ResPQ { nonce, server_nonce, pq: hb("616263"), server_public_key_fingerprints: fps }
     let w = bloodmt.tl.Writer.new()
     bloodmt.tl.encode_ResPQ(msg, mut w)
     assert rsa_to_hex(w.buf[0..4].clone()) == "63241605"
     let r = bloodmt.tl.Reader.new(w.buf.clone())
     let back = bloodmt.tl.decode_ResPQ(mut r)?
-    assert back.pq == "abc"
+    assert rsa_to_hex(back.pq) == "616263"
     assert rsa_to_hex(back.nonce) == "000102030405060708090a0b0c0d0e0f"
     assert back.server_public_key_fingerprints.len() == 2u64
     assert back.server_public_key_fingerprints[0u64] == 123456789i64
@@ -22,7 +22,7 @@ test "generated ResPQ codec roundtrips and writes the TL id" {
 
 test "generated PQInnerDataUnion encodes and decodes variants" {
     let inner = bloodmt.tl.PQInnerDataDc {
-        pq: "pq", p: "p", q: "q",
+        pq: hb("7071"), p: hb("70"), q: hb("71"),
         nonce: b16("000102030405060708090a0b0c0d0e0f"),
         server_nonce: b16("101112131415161718191a1b1c1d1e1f"),
         new_nonce: k32("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"),
@@ -34,7 +34,7 @@ test "generated PQInnerDataUnion encodes and decodes variants" {
     let r = bloodmt.tl.Reader.new(w.buf.clone())
     let back = bloodmt.tl.decode_PQInnerDataUnion(mut r)?
     let ok = match back {
-        .PQInnerDataDc(v) => v.dc == 2i32 && v.p == "p" && v.q == "q",
+        .PQInnerDataDc(v) => v.dc == 2i32 && rsa_to_hex(v.p) == "70" && rsa_to_hex(v.q) == "71",
         _ => false,
     }
     assert ok
