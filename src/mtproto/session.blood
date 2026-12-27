@@ -204,7 +204,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
 pub fn receive_packet(mut s: Session, packet: [u8]) -> Option<Vec<IncomingEvent>> {
     let msg = decode_encrypted(s.auth_key, false, packet) ?? return Option<Vec<IncomingEvent>>.None
     if msg.session_id != s.session_id { return Option<Vec<IncomingEvent>>.None }
-    if msg.seq_no % 2i32 == 1i32 { s.pending_acks.push(msg.message_id) }
+    if is_content_related(msg.seq_no) { s.pending_acks.push(msg.message_id) }
     let events: Vec<IncomingEvent> = Vec.new()
     let payload = msg.payload
     parse_plain_payload(mut s, payload, mut events)

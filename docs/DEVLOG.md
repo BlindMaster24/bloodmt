@@ -47,3 +47,4 @@
 - Added auth.importAuthorization TL builder; 1 test (102 total); README feature summary updated.
 - Added encode_get_future_salts request builder; 1 test (103 total).
 - Added binary UpdatesState persistence (updates/persist.blood); 1 test (104 total).
+- Added is_content_related and used it in session ack queueing; 1 test (105 total).

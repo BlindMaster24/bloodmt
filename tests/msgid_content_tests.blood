@@ -1,0 +1,8 @@
+namespace bloodmt.tests
+
+test "is_content_related distinguishes odd and even seq_no" {
+    assert bloodmt.mtproto.is_content_related(1i32) == true
+    assert bloodmt.mtproto.is_content_related(3i32) == true
+    assert bloodmt.mtproto.is_content_related(0i32) == false
+    assert bloodmt.mtproto.is_content_related(2i32) == false
+}

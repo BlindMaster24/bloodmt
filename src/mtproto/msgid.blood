@@ -44,3 +44,8 @@ pub fn adjust_time_offset(mut state: MsgState, server_unix: i64, local_unix: i64
     state.time_offset_seconds += diff
     diff
 }
+
+/// Whether a sequence number belongs to a content-related message (odd seq_no).
+pub fn is_content_related(seq_no: i32) -> bool {
+    seq_no % 2i32 == 1i32
+}
