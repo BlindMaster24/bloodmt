@@ -1,0 +1,47 @@
+namespace bloodmt.tests
+
+priv fn ct_hex(bytes: [u8]) -> str {
+    let digits = b"0123456789abcdef"
+    let out = std.bytes.Bytes.new()
+    for i in 0..bytes.len {
+        out.push_byte(digits[(bytes[i] >> 4u8).to_u64()])
+        out.push_byte(digits[(bytes[i] & 15u8).to_u64()])
+    }
+    out.to_str() ?? ""
+}
+
+priv fn ct_bytes(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i + 1u64 < hex.len() {
+        let hi = hex.byte(i)
+        let lo = hex.byte(i + 1u64)
+        let hv = if hi <= '9' { hi - '0' } else if hi <= 'F' { hi - 'A' + 10u8 } else { hi - 'a' + 10u8 }
+        let lv = if lo <= '9' { lo - '0' } else if lo <= 'F' { lo - 'A' + 10u8 } else { lo - 'a' + 10u8 }
+        out.push(hv * 16u8 + lv)
+        i += 2u64
+    }
+    out
+}
+
+priv fn ct_auth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
+
+test "session next_container encrypts two content messages in one container" {
+    let auth = ct_auth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 44i64, 7i64, 0i64)
+    let bodies: Vec<Vec<u8>> = Vec.new()
+    bodies.push(ct_bytes("0102"))
+    bodies.push(ct_bytes("030405"))
+    let sent = bloodmt.mtproto.next_container(mut s, 1_700_000_000_000_000_000u64, bodies) ?? return
+    let outer = bloodmt.mtproto.decode_encrypted(auth, true, sent.packet) ?? return
+    assert outer.seq_no % 2i32 == 0i32
+    let entries = bloodmt.mtproto.decode_container(outer.payload) ?? return
+    assert entries.len() == 2u64
+    assert entries[0u64].seq_no == 1i32 && entries[1u64].seq_no == 3i32
+    assert ct_hex(entries[0u64].body) == "0102" && ct_hex(entries[1u64].body) == "030405"
+    assert entries[1u64].msg_id > entries[0u64].msg_id
+}

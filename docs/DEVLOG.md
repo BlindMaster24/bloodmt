@@ -33,3 +33,4 @@
 - Added src/auth/api.blood TL request builders for auth.importBotAuthorization, auth.logOut and auth.exportAuthorization; 1 test (86 total).
 - Added src/mtproto/pool.blood SessionPool (per-DC auth keys, main/media DC selection) and DcOption; 1 test (87 total).
 - Added src/mtproto/persist.blood: versioned binary encode/decode of Session state; 2 tests (89 total).
+- Added next_container: encrypts outer container with content-related inner entries and outer even seq; 1 test (90 total).

@@ -252,3 +252,27 @@ pub fn call_over_tcp(mut t: bloodmt.transport.TcpTransport, mut s: Session, time
     }
     Option<Result<Vec<u8>, RpcCallError>>.None
 }
+
+/// Build and encrypt one message container (outer seq even) with content-related inner entries.
+pub fn next_container(mut s: Session, timestamp_ns: u64, bodies: Vec<Vec<u8>>) -> Option<SentRequest> {
+    if bodies.len() == 0u64 { return Option<SentRequest>.None }
+    let entries: Vec<ContainerEntry> = Vec.new()
+    for i in 0..bodies.len() {
+        let inner_id = next_msg_id(mut s.msg_state, timestamp_ns) ?? return Option<SentRequest>.None
+        let inner_seq = next_seq_no(mut s.msg_state, true)
+        entries.push(ContainerEntry { msg_id: inner_id.to_i64(), seq_no: inner_seq.to_i32(), body: bodies[i].clone() })
+    }
+    let container_body = encode_container(entries)
+    let outer_id = next_msg_id(mut s.msg_state, timestamp_ns) ?? return Option<SentRequest>.None
+    let outer_seq = next_seq_no(mut s.msg_state, false)
+    let outgoing = OutgoingMessage {
+        salt: s.salt,
+        session_id: s.session_id,
+        message_id: outer_id.to_i64(),
+        seq_no: outer_seq.to_i32(),
+        payload: container_body.clone(),
+    }
+    let pad = padding_len_for(container_body.len())
+    let packet = encode_encrypted(s.auth_key, outgoing, true, pad, s.padding_seed) ?? return Option<SentRequest>.None
+    Option.Some(SentRequest { msg_id: outer_id.to_i64(), packet })
+}
