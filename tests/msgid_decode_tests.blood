@@ -1,0 +1,11 @@
+namespace bloodmt.tests
+
+test "msg_id timestamp helpers decode seconds and nanos" {
+    let id: u64 = (1_700_000_000u64 << 32u64) | (250_000_000u64 << 2u64)
+    assert bloodmt.mtproto.msg_id_seconds(id) == 1_700_000_000i64
+    assert bloodmt.mtproto.msg_id_nanos(id) == 250_000_000u32
+    let st = bloodmt.mtproto.new_msg_state(0i64)
+    let made = bloodmt.mtproto.next_msg_id(mut st, 1_700_000_000_500_000_000u64) ?? return
+    assert bloodmt.mtproto.msg_id_seconds(made) == 1_700_000_000i64
+    assert bloodmt.mtproto.msg_id_nanos(made) == 500_000_000u32
+}

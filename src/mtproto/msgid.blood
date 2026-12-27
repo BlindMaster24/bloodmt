@@ -49,3 +49,13 @@ pub fn adjust_time_offset(mut state: MsgState, server_unix: i64, local_unix: i64
 pub fn is_content_related(seq_no: i32) -> bool {
     seq_no % 2i32 == 1i32
 }
+
+/// Unix seconds encoded in the high 32 bits of an MTProto message id.
+pub fn msg_id_seconds(id: u64) -> i64 {
+    (id >> 32u64).to_i64()
+}
+
+/// Sub-second nanoseconds approximation encoded in the low 32 bits of a message id.
+pub fn msg_id_nanos(id: u64) -> u32 {
+    ((id & 0xFFFFFFFFu64) >> 2u64).to_u32()
+}
