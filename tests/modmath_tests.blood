@@ -1,0 +1,12 @@
+namespace bloodmt.tests
+
+priv fn mi(n: u64) -> std.bigint.BigInt { std.bigint.BigInt.from_u64(n) }
+
+test "mod_inverse finds modular inverses and rejects non-coprime" {
+    let inv = bloodmt.crypto.mod_inverse(mi(3u64), mi(11u64)) ?? return
+    assert inv.to_str() == "4"
+    let inv2 = bloodmt.crypto.mod_inverse(mi(17u64), mi(3120u64)) ?? return
+    assert inv2.to_str() == "2753"
+    assert bloodmt.crypto.mod_inverse(mi(6u64), mi(9u64)) is .None
+    assert bloodmt.crypto.mod_inverse(mi(3u64), mi(0u64)) is .None
+}

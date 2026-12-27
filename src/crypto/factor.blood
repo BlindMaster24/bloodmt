@@ -106,3 +106,11 @@ pub fn factor_semiprime(n: std.bigint.BigInt) -> Option<(std.bigint.BigInt, std.
     let q = try_div(n, p.clone()) ?? return Option<(std.bigint.BigInt, std.bigint.BigInt)>.None
     if p.sub(q.clone()).is_neg() { .Some((p, q)) } else { .Some((q, p)) }
 }
+
+pub fn try_rem_pub(a: std.bigint.BigInt, b: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    try_rem(a, b)
+}
+
+pub fn try_div_pub(a: std.bigint.BigInt, b: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    try_div(a, b)
+}

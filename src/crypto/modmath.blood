@@ -1,0 +1,28 @@
+/// Modular arithmetic helpers on BigInt for Telegram auth (SRP-6a/RSA).
+namespace bloodmt.crypto
+
+/// Modular inverse of a modulo m, or None when gcd(a, m) != 1 or m <= 0.
+pub fn mod_inverse(a: std.bigint.BigInt, m: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    if m.is_neg() || m.is_zero() { return Option<std.bigint.BigInt>.None }
+    let one = std.bigint.BigInt.one()
+    let mm = m.clone()
+    let a_mod = match bloodmt.crypto.try_rem_pub(a, mm.clone()) { .Some(v) => v, .None => return Option<std.bigint.BigInt>.None }
+    let mut_t = std.bigint.BigInt.from_u64(0u64)
+    let mut_newt = one.clone()
+    let mut_r = mm.clone()
+    let mut_newr = a_mod
+    while !mut_newr.is_zero() {
+        let q = match bloodmt.crypto.try_div_pub(mut_r.clone(), mut_newr.clone()) { .Some(v) => v, .None => return Option<std.bigint.BigInt>.None }
+        let tmp_t = mut_t.sub(q.mul(mut_newt.clone()))
+        mut_t = mut_newt
+        mut_newt = tmp_t
+        let r_rem = match bloodmt.crypto.try_rem_pub(mut_r.clone(), mut_newr.clone()) { .Some(v) => v, .None => return Option<std.bigint.BigInt>.None }
+        mut_r = mut_newr
+        mut_newr = r_rem
+    }
+    if !mut_r.sub(one).is_zero() { return Option<std.bigint.BigInt>.None }
+    if mut_t.is_neg() {
+        return bloodmt.crypto.try_rem_pub(mut_t.add(m.clone()), m)
+    }
+    bloodmt.crypto.try_rem_pub(mut_t, m)
+}
