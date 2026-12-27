@@ -1,0 +1,10 @@
+namespace bloodmt.tests
+
+test "MsgState adjusts time offset from server timestamps" {
+    let st = bloodmt.mtproto.new_msg_state(0i64)
+    let diff = bloodmt.mtproto.adjust_time_offset(mut st, 1_700_000_100i64, 1_700_000_000i64)
+    assert diff == 100i64 && st.time_offset_seconds == 100i64
+    let id = bloodmt.mtproto.next_msg_id(mut st, 1_700_000_000_000_000_000u64) ?? return
+    let secs = id >> 32u64
+    assert secs == 1_700_000_100u64
+}

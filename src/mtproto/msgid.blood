@@ -37,3 +37,10 @@ pub fn next_seq_no(mut state: MsgState, content_related: bool) -> u32 {
     }
     state.sequence * 2u32
 }
+
+/// Adjust the session time offset from a server timestamp vs local unix seconds; returns delta applied.
+pub fn adjust_time_offset(mut state: MsgState, server_unix: i64, local_unix: i64) -> i64 {
+    let diff = server_unix - local_unix
+    state.time_offset_seconds += diff
+    diff
+}
