@@ -1,0 +1,47 @@
+namespace bloodmt.tests
+
+priv fn ff_hb(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i + 1u64 < hex.len() {
+        let hi = hex.byte(i)
+        let lo = hex.byte(i + 1u64)
+        let hv = if hi <= '9' { hi - '0' } else if hi <= 'F' { hi - 'A' + 10u8 } else { hi - 'a' + 10u8 }
+        let lv = if lo <= '9' { lo - '0' } else if lo <= 'F' { lo - 'A' + 10u8 } else { lo - 'a' + 10u8 }
+        out.push(hv * 16u8 + lv)
+        i += 2u64
+    }
+    out
+}
+
+test "abridged stream decodes byte-by-byte partial frames" {
+    let s = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Abridged)
+    let frame = bloodmt.transport.encode_abridged(ff_hb("0102030405060708")) ?? []
+    let got: Vec<u8> = Vec.new()
+    for i in 0..frame.len() - 1u64 {
+        let one: Vec<u8> = Vec.new()
+        one.push(frame[i])
+        bloodmt.transport.push_bytes(mut s, one)
+        assert bloodmt.transport.take_frame(mut s) is .NeedMore
+    }
+    let last: Vec<u8> = Vec.new()
+    last.push(frame[frame.len() - 1u64])
+    bloodmt.transport.push_bytes(mut s, last)
+    let ok = match bloodmt.transport.take_frame(mut s) {
+        .Frame { payload, consumed } => payload.len() == 8u64 && consumed == 9u64,
+        _ => false,
+    }
+    assert ok
+    let _ = got
+}
+
+test "framing rejects oversized and corrupted frames" {
+    let big_abridged = ff_hb("7fffffff")
+    assert bloodmt.transport.decode_abridged(big_abridged) is .Invalid
+    let full = bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 1u32, payload: ff_hb("01020304") }) ?? []
+    let bad = full.clone()
+    bad[bad.len() - 1u64] ^= 1u8
+    assert bloodmt.transport.decode_full(bad) is .Invalid
+    let huge_full = ff_hb("000000020000000000000000")
+    assert bloodmt.transport.decode_full(huge_full) is .Invalid
+}
