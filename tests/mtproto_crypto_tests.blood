@@ -1,0 +1,37 @@
+namespace bloodmt.tests
+
+priv fn mt_auth_key() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
+
+test "MTProto msg_key and key/iv derivation match the reference vector" {
+    let auth = mt_auth_key()
+    let pt = hb("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
+    let mk = bloodmt.crypto.msg_key(auth, pt) ?? [0u8; 16]
+    assert rsa_to_hex(mk) == "97691a2ff89b6a1e4ed4596dae57c562"
+    let ki = bloodmt.crypto.calc_key_iv(auth, mk, true) ?? return
+    assert rsa_to_hex(ki.key) == "0a95aa9a0c2114e78f2d32a2ce7b25afd00f7495d7b7f38d47784e5c2addc011"
+    assert rsa_to_hex(ki.iv) == "39239c98b1e30bef2e5ea4991e372a198f76ff6a21c0d4b7c7c578189525d881"
+}
+
+test "MTProto encrypt_payload matches the reference ciphertext and decrypts" {
+    let auth = mt_auth_key()
+    let pt = hb("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
+    let enc = bloodmt.crypto.encrypt_payload(auth, pt, true) ?? return
+    assert rsa_to_hex(enc.msg_key) == "97691a2ff89b6a1e4ed4596dae57c562"
+    assert rsa_to_hex(enc.ciphertext) == "33a326e6e92f91113334fb56cb0812657b1a1c127fb41a2e0140989bfc128d4f"
+    let back = bloodmt.crypto.decrypt_payload(auth, enc.msg_key, enc.ciphertext, true) ?? []
+    assert rsa_to_hex(back) == "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+}
+
+test "MTProto decrypt_payload rejects tampered msg_key and wrong direction" {
+    let auth = mt_auth_key()
+    let pt = hb("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
+    let enc = bloodmt.crypto.encrypt_payload(auth, pt, true) ?? return
+    let bad = enc.msg_key
+    bad[0u64] ^= 1u8
+    assert bloodmt.crypto.decrypt_payload(auth, bad, enc.ciphertext, true) is .None
+    assert bloodmt.crypto.decrypt_payload(auth, enc.msg_key, enc.ciphertext, false) is .None
+}

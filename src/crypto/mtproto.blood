@@ -1,0 +1,83 @@
+/// MTProto 2.0 key derivation (msg_key, AES key/IV) on std.crypto hashes and AES-IGE.
+namespace bloodmt.crypto
+
+/// Derived AES-256-IGE key and 32-byte IV for one MTProto message.
+pub struct MessageKeyIv {
+    pub key: [u8; 32],
+    pub iv: [u8; 32],
+}
+
+/// Result of encrypting one MTProto 2.0 payload.
+pub struct EncryptedPayload {
+    pub msg_key: [u8; 16],
+    pub ciphertext: Vec<u8>,
+}
+
+/// Derive MTProto AES key and IV from auth_key, msg_key and direction.
+/// client=true uses x=0 (client-to-server), client=false uses x=8 (server-to-client).
+pub fn calc_key_iv(auth_key: [u8], msg_key: [u8], client: bool) -> Option<MessageKeyIv> {
+    if auth_key.len != 256u64 || msg_key.len != 16u64 { return Option<MessageKeyIv>.None }
+    let x: u64 = if client { 0u64 } else { 8u64 }
+    let a_in: Vec<u8> = Vec.new()
+    for i in 0..16u64 { a_in.push(msg_key[i]) }
+    for i in 0..32u64 { a_in.push(auth_key[x + i]) }
+    let sha1_a = std.crypto.sha1(a_in)
+
+    let b_in: Vec<u8> = Vec.new()
+    for i in 0..16u64 { b_in.push(auth_key[32u64 + x + i]) }
+    for i in 0..16u64 { b_in.push(msg_key[i]) }
+    for i in 0..16u64 { b_in.push(auth_key[48u64 + x + i]) }
+    let sha1_b = std.crypto.sha1(b_in)
+
+    let c_in: Vec<u8> = Vec.new()
+    for i in 0..32u64 { c_in.push(auth_key[64u64 + x + i]) }
+    for i in 0..16u64 { c_in.push(msg_key[i]) }
+    let sha1_c = std.crypto.sha1(c_in)
+
+    let d_in: Vec<u8> = Vec.new()
+    for i in 0..16u64 { d_in.push(msg_key[i]) }
+    for i in 0..32u64 { d_in.push(auth_key[96u64 + x + i]) }
+    let sha1_d = std.crypto.sha1(d_in)
+
+    let key: [u8; 32] = [0u8; 32]
+    let iv: [u8; 32] = [0u8; 32]
+    for i in 0..8u64 { key[i] = sha1_a[i] }
+    for i in 0..12u64 { key[8u64 + i] = sha1_b[8u64 + i] }
+    for i in 0..12u64 { key[20u64 + i] = sha1_c[4u64 + i] }
+    for i in 0..12u64 { iv[i] = sha1_a[8u64 + i] }
+    for i in 0..8u64 { iv[12u64 + i] = sha1_b[i] }
+    for i in 0..4u64 { iv[20u64 + i] = sha1_c[16u64 + i] }
+    for i in 0..8u64 { iv[24u64 + i] = sha1_d[i] }
+    .Some(MessageKeyIv { key, iv })
+}
+
+/// Compute the 16-byte MTProto 2.0 msg_key for auth_key and plaintext.
+pub fn msg_key(auth_key: [u8], plaintext: [u8]) -> Option<[u8; 16]> {
+    if auth_key.len != 256u64 { return Option<[u8; 16]>.None }
+    let buf: Vec<u8> = Vec.new()
+    for i in 0..32u64 { buf.push(auth_key[88u64 + i]) }
+    for i in 0..plaintext.len() { buf.push(plaintext[i]) }
+    let digest = std.crypto.sha256(buf)
+    let out: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { out[i] = digest[8u64 + i] }
+    .Some(out)
+}
+
+/// Encrypt an already-padded plaintext (length multiple of 16) for MTProto 2.0.
+pub fn encrypt_payload(auth_key: [u8], plaintext: [u8], client: bool) -> Option<EncryptedPayload> {
+    let mk = msg_key(auth_key, plaintext) ?? return Option<EncryptedPayload>.None
+    let ki = calc_key_iv(auth_key, mk, client) ?? return Option<EncryptedPayload>.None
+    let ct = ige_encrypt(ki.key, ki.iv, plaintext) ?? return Option<EncryptedPayload>.None
+    .Some(EncryptedPayload { msg_key: mk, ciphertext: ct })
+}
+
+/// Decrypt ciphertext and verify its msg_key; returns plaintext on success.
+pub fn decrypt_payload(auth_key: [u8], msg_key_value: [u8; 16], ciphertext: [u8], client: bool) -> Option<Vec<u8>> {
+    let ki = calc_key_iv(auth_key, msg_key_value, client) ?? return Option<Vec<u8>>.None
+    let plaintext = ige_decrypt(ki.key, ki.iv, ciphertext) ?? return Option<Vec<u8>>.None
+    let expected = msg_key(auth_key, plaintext) ?? return Option<Vec<u8>>.None
+    let diff: u8 = 0u8
+    for i in 0..16u64 { diff = diff | (expected[i] ^ msg_key_value[i]) }
+    if diff != 0u8 { return Option<Vec<u8>>.None }
+    .Some(plaintext)
+}

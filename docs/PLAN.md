@@ -11,7 +11,7 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 ## Phase 2 — crypto
 - [x] 2.1 AES-256 ECB, IGE and CTR in `src/crypto/aes.blood`; NIST ECB and OpenSSL IGE/CTR vectors; 5 tests.
 - [~] 2.2 BigInt byte encoding, modular exponentiation and RSA PKCS#1 v1.5 encryption with a 2048-bit reference vector; 4 tests; RSA decrypt and SRP-6a pending.
-- [ ] 2.3 SHA1/SHA256/MD5 key derivations, MTProto msg_key/AES key+IV derivation, obfuscated2 init.
+- [~] 2.3 MTProto 2.0 msg_key and AES key/IV derivation with encrypt/decrypt_payload (verified by reference vector); obfuscated2 init and other hashes pending.
 
 ## Phase 3 — transports
 - [ ] 3.1 Abridged, intermediate and full framing; frame length validation and partial-read reassembly.

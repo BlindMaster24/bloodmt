@@ -8,3 +8,4 @@
 - TL parser parses 2755 of 2775 schema lines (20 core lines skipped, 0 failures); verified by `audit_schemas` test and `bloodmt.tlgen.main`.
 - Added AES-256 ECB/IGE/CTR with NIST and OpenSSL vectors; 5 tests. Reason: MTProto payload encryption needs audited AES modes.
 - BigInt big-endian encode/decode, mod_pow, RSA PKCS#1 v1.5 type-2 encryption; verified by small mod_pow tests and a 2048-bit reference ciphertext (4 tests).
+- MTProto 2.0 msg_key, AES key/IV derivation and encrypt/decrypt_payload; verified against an independent OpenSSL-derived vector (3 tests).
