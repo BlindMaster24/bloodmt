@@ -9,7 +9,7 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 - [ ] 1.4 Roundtrip tests for representative types/functions and full-schema compile coverage.
 
 ## Phase 2 — crypto
-- [ ] 2.1 AES-256 IGE and CTR modes (built on std.crypto AES core or own FIPS-validated implementation) with test vectors.
+- [x] 2.1 AES-256 ECB, IGE and CTR in `src/crypto/aes.blood`; NIST ECB and OpenSSL IGE/CTR vectors; 5 tests.
 - [ ] 2.2 BigInt modular exponentiation, RSA PKCS#1 v1.5 encrypt/decrypt, SRP-6a helpers.
 - [ ] 2.3 SHA1/SHA256/MD5 key derivations, MTProto msg_key/AES key+IV derivation, obfuscated2 init.
 

@@ -3,3 +3,7 @@
 ## 2026-12-27
 - Fetched and pinned TL schemas (tdesktop layer 237) with PROVENANCE.md. Reason: reproducible TL generation.
 - Created workspace manifests, hello example, AGENTS/PLAN/DESIGN docs.
+
+## 2026-12-27 — TL parser coverage, AES
+- TL parser parses 2755 of 2775 schema lines (20 core lines skipped, 0 failures); verified by `audit_schemas` test and `bloodmt.tlgen.main`.
+- Added AES-256 ECB/IGE/CTR with NIST and OpenSSL vectors; 5 tests. Reason: MTProto payload encryption needs audited AES modes.

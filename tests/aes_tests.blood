@@ -1,0 +1,79 @@
+namespace bloodmt.tests
+
+priv fn hb(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let n = hex.len()
+    let i: u64 = 0u64
+    while i + 1u64 < n {
+        let hi = std.enc.hex_nibble(hex.byte(i)) ?? 0u8
+        let lo = std.enc.hex_nibble(hex.byte(i + 1u64)) ?? 0u8
+        out.push(hi * 16u8 + lo)
+        i += 2u64
+    }
+    out
+}
+
+priv fn to_hex(bytes: [u8]) -> str {
+    let b = std.bytes.Bytes.new()
+    for i in 0..bytes.len() {
+        b.push_byte(std.enc.hex_digit_lower((bytes[i] >> 4).to_u64()))
+        b.push_byte(std.enc.hex_digit_lower((bytes[i] & 15u8).to_u64()))
+    }
+    b.to_str() ?? ""
+}
+
+priv fn k32(hex: str) -> [u8; 32] {
+    let v = hb(hex)
+    let k: [u8; 32] = [0u8; 32]
+    for i in 0..32u64 { k[i] = v[i] }
+    k
+}
+
+priv fn b16(hex: str) -> [u8; 16] {
+    let v = hb(hex)
+    let k: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { k[i] = v[i] }
+    k
+}
+
+const AES_KEY: str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+
+test "AES-256 encrypts and decrypts the NIST ECB block" {
+    let cipher = match bloodmt.crypto.Aes256.new(hb(AES_KEY)) { .Some(c) => c, .None => return }
+    let pt = b16("00112233445566778899aabbccddeeff")
+    let ct = cipher.encrypt_block(pt)
+    assert to_hex(ct) == "8ea2b7ca516745bfeafc49904b496089"
+    let back = cipher.decrypt_block(ct)
+    assert to_hex(back) == "00112233445566778899aabbccddeeff"
+}
+
+test "AES-256 rejects keys of the wrong length" {
+    assert bloodmt.crypto.Aes256.new(hb("00ff")) is .None
+}
+
+test "AES-256-IGE matches the OpenSSL reference vector" {
+    let key = hb(AES_KEY)
+    let iv = hb("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    let pt = hb("00112233445566778899aabbccddeeffffeeddccbbaa99887766554433221100")
+    let ct = match bloodmt.crypto.ige_encrypt(key, iv, pt) { .Some(v) => v, .None => [] }
+    assert to_hex(ct) == "68f07915956f5244b3f6903843b4e44e32cdbf8d6979b3c0139382a6f288886d"
+    let back = match bloodmt.crypto.ige_decrypt(key, iv, ct) { .Some(v) => v, .None => [] }
+    assert to_hex(back) == "00112233445566778899aabbccddeeffffeeddccbbaa99887766554433221100"
+}
+
+test "AES-256-IGE rejects bad lengths" {
+    let key = hb(AES_KEY)
+    let iv = hb("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    assert bloodmt.crypto.ige_encrypt(key, iv, hb("0011")) is .None
+    assert bloodmt.crypto.ige_encrypt(key, hb("00"), hb("00112233445566778899aabbccddeeff")) is .None
+}
+
+test "AES-256-CTR matches the OpenSSL reference vector and roundtrips" {
+    let key = hb(AES_KEY)
+    let iv = b16("000102030405060708090a0b0c0d0e0f")
+    let data = hb("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00")
+    let out = match bloodmt.crypto.ctr_crypt(key, iv, data) { .Some(v) => v, .None => [] }
+    assert to_hex(out) == "5a7f26644cae17e178b7ff86ce1e486d60e232e687d03e2add8f51eabe38ce301c"
+    let back = match bloodmt.crypto.ctr_crypt(key, iv, out) { .Some(v) => v, .None => [] }
+    assert to_hex(back) == "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00"
+}
