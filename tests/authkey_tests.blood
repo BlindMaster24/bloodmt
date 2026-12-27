@@ -1,0 +1,37 @@
+namespace bloodmt.tests
+
+const TEL_N: str = "aeec36c8ffc109cb099624685b97815415657bd76d8c9c3e398103d7ad16c9bba6f525ed0412d7ae2c2de2b44e77d72cbf4b7438709a4e646a05c43427c7f184debf72947519680e651500890c6832796dd11f772c25ff8f576755afe055b0a3752c696eb7d8da0d8be1faf38c9bdd97ce0a77d3916230c4032167100edd0f9e7a3a9b602d04367b689536af0d64b613ccba7962939d3b57682beb6dae5b608130b2e52aca78ba023cf6ce806b1dc49c72cf928a7199d22e3d7ac84e47bc9427d0236945d10dbd15177bab413fbf0edfda09f014c7a7da088dde9759702ca760af2b8e4e97cc055c617bd74c3d97008635b98dc4d621b4891da9fb0473047927"
+const TEL_E: str = "010001"
+const TEL_FP: str = "a5b7f709355fc30b"
+const TEL_CT: str = "2e9a7d5a229bb99732b5047da48035a917b41560a66fb541810b833cd061caff8327db14f188e0a2d825907849ddc2d5f3881e321a01dbbf40f8c280643fc93405c94d40948c50f4df81895d8f87b1dd3aaca398c750149e50f7b02c5e7458a7b3a358bef4d46fa99436d8b6512da7c692ce4cfe0ae012631b53df8681199178e71de489840668f791edde2cc575dc85aaaba8a235e0303bd00afbd2a65a8b78ce19929fe2aca027de786afb34a8677377155717dba5fa2602255e220380fdc3b8d4cf0fa043b6e234d26b19a3cd63825c1f1b04a4e0c3bc6d3842b2dba1043ccb63e4bf77ca932637a40eaf1f7d381742a3fb3f9d17d6ca6d48b8f726b773c7"
+
+priv fn tel_n_bytes() -> Vec<u8> { hb(TEL_N) }
+priv fn tel_e_bytes() -> Vec<u8> { hb(TEL_E) }
+
+test "rsa_fingerprint matches Telegram's TL-serialized SHA1 fingerprint" {
+    let fp = bloodmt.crypto.rsa_fingerprint(tel_n_bytes(), tel_e_bytes()) ?? [0u8; 8]
+    assert rsa_to_hex(fp) == TEL_FP
+    assert bloodmt.crypto.rsa_fingerprint([], tel_e_bytes()) is .None
+}
+
+test "rsa_encrypt_telegram matches the reference vector" {
+    let data = hb("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    let pad: Vec<u8> = Vec.new()
+    for i in 0..204u64 { pad.push(0u8) }
+    let ct = bloodmt.crypto.rsa_encrypt_telegram(tel_n_bytes(), tel_e_bytes(), data, pad) ?? []
+    assert rsa_to_hex(ct) == TEL_CT
+    let short: Vec<u8> = Vec.new()
+    assert bloodmt.crypto.rsa_encrypt_telegram(tel_n_bytes(), tel_e_bytes(), data, short) is .None
+}
+
+test "aux_hash and calc_new_nonce_hash match Telethon semantics" {
+    let auth = mt_auth_key()
+    let aux = bloodmt.mtproto.aux_hash(auth) ?? 0u64
+    assert aux == 0x688ef7b7bdd61649u64
+    let nonce: Vec<u8> = Vec.new()
+    for i in 0..32u64 { nonce.push(i.to_u8()) }
+    let h1 = bloodmt.mtproto.calc_new_nonce_hash(nonce, 1u8, aux) ?? [0u8; 16]
+    assert rsa_to_hex(h1) == "c2ced2b33e593a55d27f4a5dabee7c67"
+    let h2 = bloodmt.mtproto.calc_new_nonce_hash(nonce, 2u8, aux) ?? [0u8; 16]
+    assert rsa_to_hex(h2) != "c2ced2b33e593a55d27f4a5dabee7c67"
+}

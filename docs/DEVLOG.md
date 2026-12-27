@@ -18,3 +18,4 @@
 - API TL subset generator with dependency closure, flags2 bitfield support and keyword-safe field names; generated 68 structs compile; roundtrip tests for flags, longs, vectors of unions and optional union flags (4 tests); codegen flags2 test.
 - MTProto containers, rpc_result and MsgsAck codecs with malformed-input tests (4 tests).
 - Corrected MTProto 2.0 AES key/IV derivation to SHA-256 (verified against Telethon mtprotostate.py) with regenerated vector; added MsgState msg_id/seq_no generator matched to Telethon semantics (3 tests).
+- Telegram RSA auth encryption (SHA1(data)+data+padding) and RSA fingerprint vectors (first Telegram server key), aux_hash and calc_new_nonce_hash (Telethon semantics); 3 tests.

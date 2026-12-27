@@ -10,7 +10,7 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 
 ## Phase 2 — crypto
 - [x] 2.1 AES-256 ECB, IGE and CTR in `src/crypto/aes.blood`; NIST ECB and OpenSSL IGE/CTR vectors; 5 tests.
-- [~] 2.2 BigInt encoding, mod_pow, RSA PKCS#1 v1.5 encryption, gcd/Miller-Rabin/Pollard rho factorization; 8 tests; SRP-6a pending.
+- [~] 2.2 BigInt, mod_pow, RSA PKCS#1 v1.5, Telegram RSA encryption and fingerprints, aux_hash/new_nonce_hash, gcd/Miller-Rabin/Pollard rho; 11 tests; SRP-6a pending.
 - [~] 2.3 MTProto 2.0 msg_key and AES key/IV derivation with encrypt/decrypt_payload (verified by reference vector); obfuscated2 init and other hashes pending.
 
 ## Phase 3 — transports

@@ -1,0 +1,24 @@
+/// Auth key identifiers and new_nonce hashes for MTProto key exchange.
+namespace bloodmt.mtproto
+
+/// Low 64 bits of SHA1(auth_key) as used for new_nonce_hash computation.
+pub fn aux_hash(auth_key: [u8]) -> Option<u64> {
+    if auth_key.len == 0u64 { return Option<u64>.None }
+    let h = std.crypto.sha1(auth_key)
+    let v: u64 = 0u64
+    for i in 0..8u64 { v = v | (h[i].to_u64() << (i * 8u64)) }
+    .Some(v)
+}
+
+/// new_nonce_hash = SHA1(new_nonce_le + number + aux_hash_le)[4..20].
+pub fn calc_new_nonce_hash(new_nonce_le: [u8], number: u8, aux_hash_value: u64) -> Option<[u8; 16]> {
+    if new_nonce_le.len != 32u64 { return Option<[u8; 16]>.None }
+    let buf: Vec<u8> = Vec.new()
+    for i in 0..32u64 { buf.push(new_nonce_le[i]) }
+    buf.push(number)
+    for i in 0..8u64 { buf.push(((aux_hash_value >> (i * 8u64)) & 0xFFu64).to_u8()) }
+    let h = std.crypto.sha1(buf)
+    let out: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { out[i] = h[4u64 + i] }
+    .Some(out)
+}

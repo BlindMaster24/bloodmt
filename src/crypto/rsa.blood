@@ -1,4 +1,4 @@
-/// BigInt byte encoding, modular exponentiation and RSA PKCS#1 v1.5 encryption.
+/// BigInt byte encoding, modular exponentiation and RSA schemes (Telegram RSA / PKCS#1 v1.5).
 namespace bloodmt.crypto
 
 /// Read a big-endian unsigned integer from bytes.
@@ -68,4 +68,54 @@ pub fn rsa_encrypt_pkcs1_v15(n: std.bigint.BigInt, e: std.bigint.BigInt, width: 
     if !m.sub(n).is_neg() { return Option<Vec<u8>>.None }
     let c = mod_pow(m, e, n) ?? return Option<Vec<u8>>.None
     bigint_to_be(c, width)
+}
+
+priv fn tl_serialize_bytes_local(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let n = data.len
+    let prefix: u64 = if n < 254u64 {
+        out.push(n.to_u8())
+        1u64
+    } else {
+        out.push(0xFEu8)
+        out.push((n & 0xFFu64).to_u8())
+        out.push(((n >> 8u64) & 0xFFu64).to_u8())
+        out.push(((n >> 16u64) & 0xFFu64).to_u8())
+        4u64
+    }
+    for i in 0..n { out.push(data[i]) }
+    let pad = (4u64 - ((prefix + n) % 4u64)) % 4u64
+    for i in 0..pad { out.push(0u8) }
+    out
+}
+
+/// Telegram RSA key fingerprint: last 8 bytes of SHA1(TL_bytes(n) + TL_bytes(e)).
+pub fn rsa_fingerprint(n_be: [u8], e_be: [u8]) -> Option<[u8; 8]> {
+    if n_be.len == 0u64 || e_be.len == 0u64 { return Option<[u8; 8]>.None }
+    let buf: Vec<u8> = Vec.new()
+    let ns = tl_serialize_bytes_local(n_be)
+    for i in 0..ns.len() { buf.push(ns[i]) }
+    let es = tl_serialize_bytes_local(e_be)
+    for i in 0..es.len() { buf.push(es[i]) }
+    let h = std.crypto.sha1(buf)
+    let out: [u8; 8] = [0u8; 8]
+    for i in 0..8u64 { out[i] = h[12u64 + i] }
+    .Some(out)
+}
+
+/// Telegram auth RSA encryption: encrypt SHA1(data) + data + padding (255 bytes) to the key width.
+/// Requires data.len <= 235 and padding.len == 235 - data.len.
+pub fn rsa_encrypt_telegram(n_be: [u8], e_be: [u8], data: [u8], padding: [u8]) -> Option<Vec<u8>> {
+    if n_be.len == 0u64 || e_be.len == 0u64 { return Option<Vec<u8>>.None }
+    if data.len > 235u64 || padding.len != 235u64 - data.len { return Option<Vec<u8>>.None }
+    let block: Vec<u8> = Vec.new()
+    let h = std.crypto.sha1(data)
+    for i in 0..20u64 { block.push(h[i]) }
+    for i in 0..data.len { block.push(data[i]) }
+    for i in 0..padding.len { block.push(padding[i]) }
+    let x = bigint_from_be(block)
+    let n = bigint_from_be(n_be)
+    let e = bigint_from_be(e_be)
+    let c = mod_pow(x, e, n) ?? return Option<Vec<u8>>.None
+    bigint_to_be(c, n_be.len)
 }
