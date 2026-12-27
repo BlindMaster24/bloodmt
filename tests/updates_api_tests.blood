@@ -1,0 +1,15 @@
+namespace bloodmt.tests
+
+test "updates request builders emit valid TL constructors" {
+    let s = bloodmt.updates.get_state()
+    let rs = bloodmt.tl.Reader.new(s)
+    assert rs.read_u32()? == 0xedd4882au32
+    let d = bloodmt.updates.get_difference(100i32, 500i32, 7i32)
+    let rd = bloodmt.tl.Reader.new(d)
+    assert rd.read_u32()? == 0x19c2f763u32
+    assert rd.read_u32()? == 0u32
+    assert rd.read_i32()? == 100i32
+    assert rd.read_i32()? == 500i32
+    assert rd.read_i32()? == 7i32
+    assert rd.remaining() == 0u64
+}

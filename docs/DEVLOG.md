@@ -35,3 +35,4 @@
 - Added src/mtproto/persist.blood: versioned binary encode/decode of Session state; 2 tests (89 total).
 - Added next_container: encrypts outer container with content-related inner entries and outer even seq; 1 test (90 total).
 - Added save_session_file/load_session_file persistence helpers; 1 test (91 total).
+- Added src/updates/api.blood builders get_state/get_difference using generated TL codecs; 1 test (92 total).

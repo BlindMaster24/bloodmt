@@ -1,0 +1,15 @@
+/// TL request builders for Telegram updates.getState/getDifference.
+namespace bloodmt.updates
+
+pub fn get_state() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesGetState(bloodmt.tl.UpdatesGetState {}, mut w)
+    w.buf
+}
+
+pub fn get_difference(pts: i32, date: i32, qts: i32) -> Vec<u8> {
+    let req = bloodmt.tl.UpdatesGetDifference { pts, pts_limit: Option.None, pts_total_limit: Option.None, date, qts, qts_limit: Option.None }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesGetDifference(req, mut w)
+    w.buf
+}
