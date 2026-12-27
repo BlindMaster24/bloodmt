@@ -1,0 +1,11 @@
+namespace bloodmt.tests
+
+test "default DC option tables resolve production and test hosts" {
+    let p2 = bloodmt.mtproto.production_dc(2i32) ?? return
+    assert p2.id == 2i32 && p2.host == "149.154.167.51" && p2.port == 443u16 && p2.test_mode == false
+    let t2 = bloodmt.mtproto.test_dc(2i32) ?? return
+    assert t2.host == "149.154.167.40" && t2.test_mode == true
+    assert bloodmt.mtproto.production_dc(9i32) is .None
+    let d = bloodmt.mtproto.default_dc(1i32, true) ?? return
+    assert d.test_mode == true && d.host == "149.154.175.10"
+}
