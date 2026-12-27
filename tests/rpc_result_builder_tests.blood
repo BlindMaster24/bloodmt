@@ -1,0 +1,11 @@
+namespace bloodmt.tests
+
+test "encode_rpc_result wraps inner payload" {
+    let inner: Vec<u8> = Vec.new()
+    inner.push(0xabu8)
+    inner.push(0xcdu8)
+    let raw = bloodmt.mtproto.encode_rpc_result(77i64, inner)
+    let r = bloodmt.tl.Reader.new(raw)
+    assert r.read_u32()? == 0xf35c6d01u32 && r.read_i64()? == 77i64
+    assert r.read_u8()? == 0xabu8 && r.read_u8()? == 0xcdu8 && r.remaining() == 0u64
+}

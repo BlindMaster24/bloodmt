@@ -1,0 +1,34 @@
+/// High-level blocking MTProto client over obfuscated2 TCP transport.
+namespace bloodmt
+
+/// Client combining a Session with an ObfuscatedTransport and basic RPC helpers.
+pub struct ObfuscatedClient {
+    pub session: bloodmt.mtproto.Session,
+    pub transport: bloodmt.transport.ObfuscatedTransport,
+}
+
+/// Connect via obfuscated2 TCP (abridged framing inside AES-CTR).
+pub fn ObfuscatedClient.connect(addr: u32, port: u16, auth_key: Vec<u8>, random64: [u8], session_id: i64, salt: i64, time_offset_seconds: i64) -> ObfuscatedClient needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let t = bloodmt.transport.ObfuscatedTransport.connect(addr, port, random64)?
+    ObfuscatedClient { session: bloodmt.mtproto.Session.new(auth_key, session_id, salt, time_offset_seconds), transport: t }
+}
+
+pub fn ObfuscatedClient.send_body(mut c: ObfuscatedClient, timestamp_ns: u64, body: [u8]) -> Option<bloodmt.mtproto.SentRequest> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let sent = bloodmt.mtproto.next_request(mut c.session, timestamp_ns, body) ?? return Option<bloodmt.mtproto.SentRequest>.None
+    c.transport.send_packet(sent.packet)?
+    Option.Some(sent)
+}
+
+pub fn ObfuscatedClient.receive_events(mut c: ObfuscatedClient) -> Vec<bloodmt.mtproto.IncomingEvent> needs { std.sys.Net } fails { std.sys.IoError } {
+    match c.transport.recv_packet()? {
+        .Frame(pkt) => match bloodmt.mtproto.receive_packet(mut c.session, pkt) {
+            .Some(evs) => evs,
+            .None => Vec.new(),
+        },
+        _ => Vec.new(),
+    }
+}
+
+pub fn ObfuscatedClient.close(move c: ObfuscatedClient) needs { std.sys.Net } {
+    c.transport.close()
+}
