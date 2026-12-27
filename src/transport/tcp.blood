@@ -1,0 +1,59 @@
+/// Blocking TCP transport with MTProto framing over std.sys.Net.
+namespace bloodmt.transport
+
+/// Result of reading one packet from a transport.
+pub enum RecvStatus {
+    Frame(Vec<u8>)
+    Eof
+    Invalid
+}
+
+/// Blocking TCP connection using abridged, intermediate or full framing.
+pub struct TcpTransport {
+    pub fd: std.os.Fd,
+    pub stream: FrameStream,
+    pub full_seq: u32,
+}
+
+/// Connect to a server and create a transport with the chosen framing.
+pub fn TcpTransport.connect(addr: u32, port: u16, kind: TransportKind) -> TcpTransport needs { std.sys.Net } fails { std.sys.IoError } {
+    let sa = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port)
+    let fd = std.sys.Net.connect(sa, Option.None)?
+    TcpTransport { fd, stream: new_stream(kind), full_seq: 0u32 }
+}
+
+/// Encode and send one framed packet. Payload length must be a multiple of 4.
+pub fn TcpTransport.send_packet(mut t: TcpTransport, payload: [u8]) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let frame: Vec<u8> = match t.stream.kind {
+        .Abridged => encode_abridged(payload) ?? fail bloodmt.tl.TlError { at: 0u64 }
+        .Intermediate => encode_intermediate(payload) ?? fail bloodmt.tl.TlError { at: 0u64 }
+        .Full => {
+            let body: Vec<u8> = Vec.new()
+            for i in 0..payload.len { body.push(payload[i]) }
+            let raw = encode_full(FullFrame { seq_no: t.full_seq, payload: body }) ?? fail bloodmt.tl.TlError { at: 0u64 }
+            t.full_seq += 1u32
+            raw
+        }
+    }
+    std.sys.Net.send(t.fd, frame)?
+}
+
+/// Receive one framed packet, reading more bytes from the socket as needed.
+pub fn TcpTransport.recv_packet(mut t: TcpTransport) -> RecvStatus needs { std.sys.Net } fails { std.sys.IoError } {
+    loop {
+        match take_frame(mut t.stream) {
+            .Frame { payload, .. } => return .Frame(payload),
+            .Invalid => return .Invalid,
+            .NeedMore => {}
+        }
+        let scratch = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(t.fd, mut scratch)?
+        if n == 0u64 { return .Eof }
+        push_bytes(mut t.stream, scratch.view_of())
+    }
+}
+
+/// Close the transport socket.
+pub fn TcpTransport.close(move t: TcpTransport) needs { std.sys.Net } {
+    std.sys.Net.close_quiet(move t.fd)
+}

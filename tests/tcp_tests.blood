@@ -1,0 +1,78 @@
+namespace bloodmt.tests
+
+priv fn tcp_listener() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 8 })?
+    let p = try {
+        std.sys.Net.local_port(l)?
+    } catch {
+        err => {
+            std.sys.Net.close_quiet(move l)
+            fail err
+        }
+    }
+    (l, p)
+}
+
+test "TcpTransport sends and receives framed packets over loopback" {
+    provide { std.sys.Net.Live } {
+        let (listener, port) = tcp_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let client = bloodmt.transport.TcpTransport.connect(0x7f000001u32, port, bloodmt.transport.TransportKind.Abridged)?
+        defer client.close()
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        let payload: Vec<u8> = hb("01020304")
+        client.send_packet(payload)?
+        let got = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(server, mut got)?
+        assert n == 5u64
+        assert rsa_to_hex(got.view_of()) == "0101020304"
+        let frame: Vec<u8> = hb("0105060708")
+        std.sys.Net.send(server, frame)?
+        let status = client.recv_packet()?
+        let ok = match status {
+            .Frame(v) => rsa_to_hex(v) == "05060708",
+            _ => false,
+        }
+        assert ok
+    }
+}
+
+test "TcpTransport intermediate framing roundtrips over loopback" {
+    provide { std.sys.Net.Live } {
+        let (listener, port) = tcp_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let client = bloodmt.transport.TcpTransport.connect(0x7f000001u32, port, bloodmt.transport.TransportKind.Intermediate)?
+        defer client.close()
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        let payload: Vec<u8> = hb("a1a2a3a4")
+        client.send_packet(payload)?
+        let got = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(server, mut got)?
+        assert n == 8u64
+        assert rsa_to_hex(got.view_of()) == "04000000a1a2a3a4"
+        let frame: Vec<u8> = hb("0400000005060708")
+        std.sys.Net.send(server, frame)?
+        let status = client.recv_packet()?
+        let ok = match status {
+            .Frame(v) => rsa_to_hex(v) == "05060708",
+            _ => false,
+        }
+        assert ok
+    }
+}
+
+test "TcpTransport reports Eof when peer closes" {
+    provide { std.sys.Net.Live } {
+        let (listener, port) = tcp_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let client = bloodmt.transport.TcpTransport.connect(0x7f000001u32, port, bloodmt.transport.TransportKind.Abridged)?
+        defer client.close()
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        std.sys.Net.close_quiet(move server)
+        let status = client.recv_packet()?
+        let is_eof = status is .Eof
+        assert is_eof
+    }
+}
