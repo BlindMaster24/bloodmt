@@ -20,7 +20,7 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 
 ## Phase 4 — MTProto session and RPC
 - [ ] 4.1 Auth-key DH exchange, server/client nonce checks, secret derivation.
-- [~] 4.2 Unencrypted and MTProto 2.0 encrypted message envelopes, auth_key_id, salt/session/payload decode, padding validation; 4 tests; containers/msg_id/acks pending.
+- [~] 4.2 Envelopes (unencrypted/encrypted with padding validation), message containers, rpc_result, MsgsAck roundtrip; 8 tests; msg_id/seq_no, acks/resend/bad_server_salt/future salts pending.
 - [ ] 4.3 Session pool, persistence, DC switch (migrate), RPC request/response matching and errors.
 - [ ] 4.4 Updates state (pts/qts/seq/date) and getDifference/getChannelDifference.
 
