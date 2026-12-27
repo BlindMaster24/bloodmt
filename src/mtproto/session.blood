@@ -6,6 +6,7 @@ const RPC_RESULT_CTOR: u32 = 0xf35c6d01u32
 const RPC_ERROR_CTOR: u32 = 0x2144ca19u32
 const MSGS_ACK_CTOR: u32 = 0x62d6b459u32
 const BAD_SERVER_SALT_CTOR: u32 = 0xedab447bu32
+const BAD_MSG_NOTIFICATION_CTOR: u32 = 0xa7eff811u32
 const VECTOR_CTOR: u32 = 0x1cb5c415u32
 
 /// RPC error returned inside an rpc_result.
@@ -22,6 +23,7 @@ pub enum IncomingEvent {
     RpcError { req_msg_id: i64, error: RpcCallError }
     Ack { msg_ids: Vec<i64> }
     BadServerSalt { code: i32, message: str, new_salt: i64 }
+    BadMsgNotification { bad_msg_id: i64, bad_msg_seq_no: i32, error_code: i32 }
     Other
 }
 
@@ -182,6 +184,22 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
                 s.salt = triple.2
                 events.push(IncomingEvent.BadServerSalt { code: triple.0, message: triple.1, new_salt: triple.2 })
             }
+            .None => events.push(IncomingEvent.Other),
+        }
+        return
+    }
+    if ctor == BAD_MSG_NOTIFICATION_CTOR {
+        let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
+        let parsed_bm: Option<(i64, i32, i32)> = try {
+            let id = r.read_u32()?
+            if id != BAD_MSG_NOTIFICATION_CTOR { fail bloodmt.tl.TlError { at: 0u64 } }
+            let bad_msg_id = r.read_i64()?
+            let bad_msg_seq_no = r.read_i32()?
+            let error_code = r.read_i32()?
+            Option.Some((bad_msg_id, bad_msg_seq_no, error_code))
+        } catch { bloodmt.tl.TlError { .. } => Option.None }
+        match parsed_bm {
+            .Some(t) => events.push(IncomingEvent.BadMsgNotification { bad_msg_id: t.0, bad_msg_seq_no: t.1, error_code: t.2 }),
             .None => events.push(IncomingEvent.Other),
         }
         return

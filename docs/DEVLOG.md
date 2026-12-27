@@ -52,3 +52,4 @@
 - - Pre-release development on Blood 0.0.25: crypto/session/transport/updates/auth helpers, tests and docs.
 - Added msg_id_seconds/msg_id_nanos timestamp helpers; 1 test (108 total).
 - Added constant_time_eq crypto helper; 1 test (109 total).
+- Session decodes bad_msg_notification events; 1 test (110 total).

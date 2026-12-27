@@ -1,0 +1,24 @@
+namespace bloodmt.tests
+
+test "session decodes bad_msg_notification event" {
+    let auth = bm_auth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 77i64, 11i64, 0i64)
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xa7eff811u32)
+    w.write_i64(12345i64)
+    w.write_i32(2i32)
+    w.write_i32(16i32)
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 11i64, 77i64, 2000i64, 2i32, w.buf, 0x22u8) ?? []
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    let ok = match evs[0u64].clone() {
+        .BadMsgNotification { bad_msg_id, bad_msg_seq_no, error_code } => bad_msg_id == 12345i64 && bad_msg_seq_no == 2i32 && error_code == 16i32,
+        _ => false,
+    }
+    assert ok
+}
+
+priv fn bm_auth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
