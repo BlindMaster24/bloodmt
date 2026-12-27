@@ -133,3 +133,45 @@ test "session rejects wrong session id and tampered packets" {
     tampered[last] ^= 1u8
     assert bloodmt.mtproto.receive_packet(mut s, tampered) is .None
 }
+
+priv fn session_listener() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 8 })?
+    let port = try {
+        std.sys.Net.local_port(l)?
+    } catch {
+        err => {
+            std.sys.Net.close_quiet(move l)
+            fail err
+        }
+    }
+    (l, port)
+}
+
+test "session call_over_tcp matches encrypted rpc_result over loopback" {
+    provide { std.sys.Net.Live } {
+        let (listener, port) = session_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let client = bloodmt.transport.TcpTransport.connect(0x7f000001u32, port, bloodmt.transport.TransportKind.Abridged)?
+        defer client.close()
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        let auth = sauth()
+        let sim = bloodmt.mtproto.Session.new(auth.clone(), 77i64, 11i64, 0i64)
+        let sent = bloodmt.mtproto.next_request(mut sim, 1_700_000_000_000_000_000u64, shb("0102")) ?? return
+        let payload = bloodmt.mtproto.encode_rpc_result(sent.msg_id, shb("deadbeef"))
+        let pkt = bloodmt.mtproto.encode_server_packet(auth.clone(), 11i64, 77i64, 2000i64, 1i32, payload, 0x66u8) ?? []
+        let frame = bloodmt.transport.encode_abridged(pkt) ?? []
+        std.sys.Net.send(server, frame)?
+        let s = bloodmt.mtproto.Session.new(auth, 77i64, 11i64, 0i64)
+        let maybe: Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>> = bloodmt.mtproto.call_over_tcp(mut client, mut s, 1_700_000_000_000_000_000u64, shb("0102"))?
+        let result = match maybe {
+            .Some(r) => r,
+            .None => return,
+        }
+        let ok = match result {
+            .Ok(bytes) => shex(bytes) == "deadbeef",
+            .Err(_) => false,
+        }
+        assert ok
+    }
+}

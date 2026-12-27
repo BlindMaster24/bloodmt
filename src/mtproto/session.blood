@@ -201,3 +201,33 @@ pub fn encode_server_packet(auth_key: [u8], salt: i64, session_id: i64, message_
     let pad = padding_len_for(payload.len)
     encode_encrypted(auth_key, outgoing, false, pad, padding_seed)
 }
+
+/// Send one RPC request over TcpTransport and wait for the matching rpc_result/rpc_error.
+pub fn call_over_tcp(mut t: bloodmt.transport.TcpTransport, mut s: Session, timestamp_ns: u64, body: [u8]) -> Option<Result<Vec<u8>, RpcCallError>> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let sent = next_request(mut s, timestamp_ns, body) ?? return Option<Result<Vec<u8>, RpcCallError>>.None
+    t.send_packet(sent.packet)?
+    let attempts: u64 = 0u64
+    while attempts < 32u64 {
+        let status = t.recv_packet()?
+        match status {
+            .Eof => return Option<Result<Vec<u8>, RpcCallError>>.None
+            .Invalid => return Option<Result<Vec<u8>, RpcCallError>>.None
+            .Frame(pkt) => {
+                match receive_packet(mut s, pkt) {
+                    .Some(events) => {
+                        for i in 0..events.len() {
+                            match events[i].clone() {
+                                .RpcResult { req_msg_id, result } => if req_msg_id == sent.msg_id { return .Some(.Ok(result)) },
+                                .RpcError { req_msg_id, error } => if req_msg_id == sent.msg_id { return .Some(.Err(error)) },
+                                _ => {}
+                            }
+                        }
+                    }
+                    .None => {}
+                }
+            }
+        }
+        attempts += 1u64
+    }
+    Option<Result<Vec<u8>, RpcCallError>>.None
+}
