@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hashgraph-online/awesome-blood/main/schema/blood-resource-v1.1.0.schema.json",
+  "specVersion": "1.1.0",
+  "name": "bloodmt",
+  "version": "0.1.0",
+  "kind": "package",
+  "summary": "MTProto client framework for the Blood programming language, pinned to Telegram API layer 237.",
+  "url": "https://github.com/BlindMaster24/bloodmt",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BlindMaster24/bloodmt"
+  },
+  "license": "MIT",
+  "blood": {
+    "testedVersions": [
+      "0.0.23"
+    ],
+    "notes": "Work in progress toward v0.1.0 on the pinned Blood 0.0.23 pre-alpha compiler."
+  },
+  "maturity": "experimental",
+  "topics": [
+    "telegram",
+    "mtproto",
+    "client",
+    "tl",
+    "crypto"
+  ],
+  "maintainers": [
+    {
+      "github": "BlindMaster24"
+    }
+  ],
+  "safety": {
+    "notes": [
+      "Pre-alpha software; cryptography and network transports are unaudited; do not use with production accounts yet."
+    ]
+  }
+}
