@@ -1,0 +1,48 @@
+namespace bloodmt.tests
+
+priv fn ffl_hb(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i + 1u64 < hex.len() {
+        let hi = hex.byte(i)
+        let lo = hex.byte(i + 1u64)
+        let hv = if hi <= '9' { hi - '0' } else if hi <= 'F' { hi - 'A' + 10u8 } else { hi - 'a' + 10u8 }
+        let lv = if lo <= '9' { lo - '0' } else if lo <= 'F' { lo - 'A' + 10u8 } else { lo - 'a' + 10u8 }
+        out.push(hv * 16u8 + lv)
+        i += 2u64
+    }
+    out
+}
+
+priv fn ffl_listener() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 8 })?
+    let port = try { std.sys.Net.local_port(l)? } catch { err => { std.sys.Net.close_quiet(move l); fail err } }
+    (l, port)
+}
+
+test "TcpTransport full framing roundtrips over loopback" {
+    provide { std.sys.Net.Live } {
+        let (listener, port) = ffl_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let client = bloodmt.transport.TcpTransport.connect(0x7f000001u32, port, bloodmt.transport.TransportKind.Full)?
+        defer client.close()
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        let payload = ffl_hb("0102030405060708")
+        client.send_packet(payload)?
+        let got = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(server, mut got)?
+        assert n == 20u64
+        let decoded = bloodmt.transport.decode_full(got.view_of())
+        let ok1 = match decoded {
+            .Frame { payload, consumed } => consumed == 20u64 && payload.len() == 8u64 && payload[0u64] == 1u8,
+            _ => false,
+        }
+        assert ok1
+        let frame = bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 5u32, payload: ffl_hb("0a0b0c0d") }) ?? []
+        std.sys.Net.send(server, frame)?
+        let status = client.recv_packet()?
+        let ok2 = match status { .Frame(v) => v.len() == 4u64 && v[0u64] == 10u8, _ => false }
+        assert ok2
+    }
+}
