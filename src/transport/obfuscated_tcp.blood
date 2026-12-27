@@ -1,0 +1,54 @@
+/// Obfuscated2 TCP transport: 64-byte init header + AES-CTR encrypted abridged framing.
+namespace bloodmt.transport
+
+/// Blocking obfuscated2 connection.
+pub struct ObfuscatedTransport {
+    pub inner: TcpTransport,
+    pub encrypt: bloodmt.crypto.CtrStream,
+    pub decrypt: bloodmt.crypto.CtrStream,
+}
+
+/// Connect and send the obfuscated2 header derived from 64 random bytes.
+pub fn ObfuscatedTransport.connect(addr: u32, port: u16, random: [u8]) -> ObfuscatedTransport needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let tag: Vec<u8> = Vec.new()
+    tag.push(0xefu8)
+    tag.push(0xefu8)
+    tag.push(0xefu8)
+    tag.push(0xefu8)
+    let h = init_obfuscated2(random, tag) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    let inner = TcpTransport.connect(addr, port, TransportKind.Abridged)?
+    try {
+        std.sys.Net.send(inner.fd, h.header)?
+    } catch { e => {
+        TcpTransport.close(move inner)
+        fail e
+    } }
+    ObfuscatedTransport { inner, encrypt: h.encrypt, decrypt: h.decrypt }
+}
+
+/// Encode abridged, encrypt with the continuous CTR stream and send.
+pub fn ObfuscatedTransport.send_packet(mut t: ObfuscatedTransport, payload: [u8]) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let frame = encode_abridged(payload) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    let enc = bloodmt.crypto.CtrStream.apply(mut t.encrypt, frame) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    std.sys.Net.send(t.inner.fd, enc)?
+}
+
+/// Receive, decrypt with the continuous CTR stream and decode an abridged frame.
+pub fn ObfuscatedTransport.recv_packet(mut t: ObfuscatedTransport) -> RecvStatus needs { std.sys.Net } fails { std.sys.IoError } {
+    loop {
+        match take_frame(mut t.inner.stream) {
+            .Frame { payload, .. } => return .Frame(payload),
+            .Invalid => return .Invalid,
+            .NeedMore => {}
+        }
+        let scratch = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(t.inner.fd, mut scratch)?
+        if n == 0u64 { return .Eof }
+        let dec = bloodmt.crypto.CtrStream.apply(mut t.decrypt, scratch.view_of()) ?? return .Invalid
+        push_bytes(mut t.inner.stream, dec.view_of())
+    }
+}
+
+pub fn ObfuscatedTransport.close(move t: ObfuscatedTransport) needs { std.sys.Net } {
+    TcpTransport.close(move t.inner)
+}

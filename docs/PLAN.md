@@ -12,7 +12,7 @@ Status: active development on Blood 0.0.25; pinned TL layer 237 (tdesktop 0828b3
 - 100+ tests; CI pinned to Blood v0.0.25.
 
 ## Next
-- [~] Obfuscated2 header + continuous CTR streams (115 tests); TcpTransport integration and WSS pending.
+- [~] Obfuscated2 header/streams and ObfuscatedTransport (loopback test done); WSS pending.
 - [ ] SRP-6a (2FA) and full auth/sign-in flows.
 - [ ] Session pool persistence/DC migration and high-level client RPC helpers.
 - [ ] Updates getDifference/getChannelDifference loop integration.

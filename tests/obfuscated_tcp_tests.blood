@@ -1,0 +1,69 @@
+namespace bloodmt.tests
+
+priv fn ot_rand() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..64u64 { out.push(((i * 13u64 + 7u64) % 256u64).to_u8()) }
+    out
+}
+
+priv fn ot_listener() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 8 })?
+    let port = try { std.sys.Net.local_port(l)? } catch { err => { std.sys.Net.close_quiet(move l); fail err } }
+    (l, port)
+}
+
+test "ObfuscatedTransport encrypts header and abridged frames over loopback" {
+    provide { std.sys.Net.Live } {
+        let (listener, port) = ot_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let r = ot_rand()
+        let client = bloodmt.transport.ObfuscatedTransport.connect(0x7f000001u32, port, r.clone())?
+        defer client.close()
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        let hdr = std.bytes.Bytes.new()
+        let got: u64 = 0u64
+        while got < 64u64 {
+            let n = std.sys.Net.recv(server, mut hdr)?
+            if n == 0u64 { break }
+            got += n
+        }
+        assert got == 64u64
+        let hbytes = hdr.view_of()
+        let enc_key = hbytes[8..40].clone()
+        let enc_iv: [u8; 16] = [0u8; 16]
+        for j in 0..16u64 { enc_iv[j] = hbytes[40u64 + j] }
+        let rev: Vec<u8> = Vec.new()
+        let idx: u64 = 55u64
+        let cur: u64 = idx
+        loop {
+            rev.push(hbytes[cur])
+            if cur == 8u64 { break }
+            let nx = cur - 1u64
+            cur = nx
+        }
+        let dec_key = rev[0..32].clone()
+        let dec_iv: [u8; 16] = [0u8; 16]
+        for j in 0..16u64 { dec_iv[j] = rev[32u64 + j] }
+        let hraw: Vec<u8> = Vec.new()
+        for i in 0..64u64 { hraw.push(hbytes[i]) }
+        let sdec = bloodmt.crypto.CtrStream.new(enc_key, enc_iv) ?? return
+        let _ = bloodmt.crypto.CtrStream.apply(mut sdec, hraw) ?? return
+        let payload: Vec<u8> = Vec.new()
+        for b in 1u8..9u8 { payload.push(b) }
+        client.send_packet(payload)?
+        let cbuf = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(server, mut cbuf)?
+        assert n > 0u64
+        let plain = bloodmt.crypto.CtrStream.apply(mut sdec, cbuf.view_of()) ?? return
+        assert plain[0u64] == 2u8
+        for i in 0..8u64 { assert plain[1u64 + i] == (i + 1u64).to_u8() }
+        let sframe = bloodmt.transport.encode_abridged(payload[0..4].clone()) ?? return
+        let senc = bloodmt.crypto.CtrStream.new(dec_key, dec_iv) ?? return
+        let cipher = bloodmt.crypto.CtrStream.apply(mut senc, sframe) ?? return
+        std.sys.Net.send(server, cipher)?
+        let status = client.recv_packet()?
+        let ok = match status { .Frame(v) => v.len() == 4u64 && v[0u64] == 1u8 && v[3u64] == 4u8, _ => false }
+        assert ok
+    }
+}
