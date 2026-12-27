@@ -60,3 +60,17 @@ pub fn import_authorization(id: i64, bytes: [u8]) -> Vec<u8> {
     w.write_tl_bytes(bytes)
     w.buf
 }
+
+/// Build auth.signIn request bytes.
+pub fn sign_in(phone_number: str, phone_code_hash: str, phone_code: Option<str> = .None) -> Vec<u8> {
+    let code_bytes: Option<Vec<u8>> = match phone_code { .Some(c) => Option.Some(phone_bytes(c)), .None => Option<Vec<u8>>.None }
+    let req = bloodmt.tl.AuthSignIn {
+        phone_number: phone_bytes(phone_number),
+        phone_code_hash: phone_bytes(phone_code_hash),
+        phone_code: code_bytes,
+        email_verification: Option.None,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthSignIn(req, mut w)
+    w.buf
+}

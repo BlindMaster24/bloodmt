@@ -1,0 +1,12 @@
+namespace bloodmt.tests
+
+test "auth.signIn builder emits flags and fields" {
+    let raw = bloodmt.auth.sign_in("+1555", "hash", Option.Some("12345"))
+    let r = bloodmt.tl.Reader.new(raw)
+    assert r.read_u32()? == 0x8d52a951u32
+    assert r.read_u32()? == 1u32
+    assert r.read_tl_string()? == "+1555"
+    assert r.read_tl_string()? == "hash"
+    assert r.read_tl_string()? == "12345"
+    assert r.remaining() == 0u64
+}
