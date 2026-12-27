@@ -90,3 +90,23 @@ pub fn reset_authorizations() -> Vec<u8> {
     w.write_u32(0x9fab0d1au32)
     w.buf
 }
+
+/// Build auth.signUp request bytes.
+pub fn sign_up(phone_number: str, phone_code_hash: str, first_name: str, last_name: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x80eee427u32)
+    w.write_tl_bytes(phone_bytes(phone_number))
+    w.write_tl_bytes(phone_bytes(phone_code_hash))
+    w.write_tl_bytes(phone_bytes(first_name))
+    w.write_tl_bytes(phone_bytes(last_name))
+    w.buf
+}
+
+/// Build auth.cancelCode request bytes.
+pub fn cancel_code(phone_number: str, phone_code_hash: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x1f040578u32)
+    w.write_tl_bytes(phone_bytes(phone_number))
+    w.write_tl_bytes(phone_bytes(phone_code_hash))
+    w.buf
+}

@@ -7,6 +7,7 @@ const RPC_ERROR_CTOR: u32 = 0x2144ca19u32
 const MSGS_ACK_CTOR: u32 = 0x62d6b459u32
 const BAD_SERVER_SALT_CTOR: u32 = 0xedab447bu32
 const BAD_MSG_NOTIFICATION_CTOR: u32 = 0xa7eff811u32
+const PONG_CTOR: u32 = 0x347773c5u32
 const VECTOR_CTOR: u32 = 0x1cb5c415u32
 
 /// RPC error returned inside an rpc_result.
@@ -24,6 +25,7 @@ pub enum IncomingEvent {
     Ack { msg_ids: Vec<i64> }
     BadServerSalt { code: i32, message: str, new_salt: i64 }
     BadMsgNotification { bad_msg_id: i64, bad_msg_seq_no: i32, error_code: i32 }
+    Pong { msg_id: i64, ping_id: i64 }
     Other
 }
 
@@ -204,6 +206,21 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
         }
         return
     }
+    if ctor == PONG_CTOR {
+        let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
+        let parsed_pong: Option<(i64, i64)> = try {
+            let id = r.read_u32()?
+            if id != PONG_CTOR { fail bloodmt.tl.TlError { at: 0u64 } }
+            let msg_id = r.read_i64()?
+            let ping_id = r.read_i64()?
+            Option.Some((msg_id, ping_id))
+        } catch { bloodmt.tl.TlError { .. } => Option.None }
+        match parsed_pong {
+            .Some(t) => events.push(IncomingEvent.Pong { msg_id: t.0, ping_id: t.1 }),
+            .None => events.push(IncomingEvent.Other),
+        }
+        return
+    }
     if ctor == CONTAINER_ID {
         match decode_container(data) {
             .Some(entries) => {
@@ -320,4 +337,13 @@ pub fn Session.send_ping(mut s: Session, timestamp_ns: u64, ping_id: i64) -> Opt
 /// Send an msgs_ack payload for message ids through the session.
 pub fn Session.ack_request(mut s: Session, timestamp_ns: u64, ids: Vec<i64>) -> Option<SentRequest> {
     next_request_kind(mut s, timestamp_ns, encode_msgs_ack(ids), false)
+}
+
+/// Build a pong#347773c5 payload.
+pub fn encode_pong(msg_id: i64, ping_id: i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x347773c5u32)
+    w.write_i64(msg_id)
+    w.write_i64(ping_id)
+    w.buf
 }

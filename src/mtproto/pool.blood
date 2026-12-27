@@ -45,3 +45,49 @@ pub fn SessionPool.upload_dc(p: SessionPool) -> i32 {
     if p.media_dc != 0i32 && p.has_key(p.media_dc) { p.media_dc } else { p.main_dc }
 }
 
+
+const POOL_MAGIC: u32 = 0x4C4F5042u32
+const POOL_VERSION: u32 = 1u32
+
+/// Serialize a SessionPool (main/media DCs and auth keys) into bytes.
+pub fn encode_pool(p: SessionPool) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(POOL_MAGIC)
+    w.write_u32(POOL_VERSION)
+    w.write_i32(p.main_dc)
+    w.write_i32(p.media_dc)
+    let ents = p.keys.entries()
+    w.write_u32(ents.len().to_u32())
+    for i in 0..ents.len() {
+        let pair = ents[i].clone()
+        w.write_i32(pair.0)
+        w.write_tl_bytes(pair.1)
+    }
+    w.buf
+}
+
+/// Parse a SessionPool previously produced by encode_pool.
+pub fn decode_pool(data: [u8]) -> Option<SessionPool> {
+    let raw: Vec<u8> = Vec.new()
+    for i in 0..data.len { raw.push(data[i]) }
+    let r = bloodmt.tl.Reader.new(raw)
+    let parsed: Option<SessionPool> = try {
+        if r.read_u32()? != POOL_MAGIC { fail bloodmt.tl.TlError { at: 0u64 } }
+        if r.read_u32()? != POOL_VERSION { fail bloodmt.tl.TlError { at: 0u64 } }
+        let main_dc = r.read_i32()?
+        let media_dc = r.read_i32()?
+        let count = r.read_u32()?
+        if count > 64u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let pool = SessionPool.new(main_dc, media_dc)
+        let i: u64 = 0u64
+        while i < count {
+            let dc_id = r.read_i32()?
+            let key = r.read_tl_bytes()?
+            pool.set_key(dc_id, key)
+            i += 1u64
+        }
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(pool)
+    } catch { bloodmt.tl.TlError { .. } => Option.None }
+    parsed
+}

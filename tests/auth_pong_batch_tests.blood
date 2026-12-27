@@ -1,0 +1,29 @@
+namespace bloodmt.tests
+
+test "auth.signUp and auth.cancelCode encode fields" {
+    let raw = bloodmt.auth.sign_up("+1555", "h", "Ann", "Lee")
+    let r = bloodmt.tl.Reader.new(raw)
+    assert r.read_u32()? == 0x80eee427u32
+    assert r.read_tl_string()? == "+1555" && r.read_tl_string()? == "h" && r.read_tl_string()? == "Ann" && r.read_tl_string()? == "Lee"
+    let raw2 = bloodmt.auth.cancel_code("+1555", "h")
+    let r2 = bloodmt.tl.Reader.new(raw2)
+    assert r2.read_u32()? == 0x1f040578u32 && r2.read_tl_string()? == "+1555" && r2.read_tl_string()? == "h" && r2.remaining() == 0u64
+}
+
+test "session decodes pong event" {
+    let auth = pg_auth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 31i64, 5i64, 0i64)
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 5i64, 31i64, 2000i64, 2i32, bloodmt.mtproto.encode_pong(77i64, 99i64), 0x11u8) ?? return
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    let ok = match evs[0u64].clone() {
+        .Pong { msg_id, ping_id } => msg_id == 77i64 && ping_id == 99i64,
+        _ => false,
+    }
+    assert ok
+}
+
+priv fn pg_auth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}

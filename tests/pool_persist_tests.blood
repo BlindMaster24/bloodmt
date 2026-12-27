@@ -1,0 +1,19 @@
+namespace bloodmt.tests
+
+test "SessionPool binary persistence roundtrips" {
+    let pool_t = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+    let k2: Vec<u8> = Vec.new()
+    for i in 0..256u64 { k2.push((i * 3u64).to_u8()) }
+    let k4: Vec<u8> = Vec.new()
+    for i in 0..256u64 { k4.push((255u64 - i).to_u8()) }
+    pool_t.set_key(2i32, k2.clone())
+    pool_t.set_key(4i32, k4.clone())
+    let raw = bloodmt.mtproto.encode_pool(pool_t)
+    let back = bloodmt.mtproto.decode_pool(raw) ?? return
+    assert back.main_dc == 2i32 && back.media_dc == 4i32 && back.keys.len() == 2u64
+    let got2 = back.auth_key(2i32) ?? []
+    assert got2.len() == 256u64 && got2[10u64] == k2[10u64]
+    let bad = raw.clone()
+    bad[0u64] ^= 1u8
+    assert bloodmt.mtproto.decode_pool(bad) is .None
+}
