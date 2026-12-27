@@ -316,3 +316,8 @@ pub fn encode_ping(ping_id: i64) -> Vec<u8> {
 pub fn Session.send_ping(mut s: Session, timestamp_ns: u64, ping_id: i64) -> Option<SentRequest> {
     next_request(mut s, timestamp_ns, encode_ping(ping_id))
 }
+
+/// Send an msgs_ack payload for message ids through the session.
+pub fn Session.ack_request(mut s: Session, timestamp_ns: u64, ids: Vec<i64>) -> Option<SentRequest> {
+    next_request_kind(mut s, timestamp_ns, encode_msgs_ack(ids), false)
+}

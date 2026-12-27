@@ -1,0 +1,18 @@
+namespace bloodmt.tests
+
+test "auth.resendCode encodes phone and hash" {
+    let raw = bloodmt.auth.resend_code("+1555", "h")
+    let r = bloodmt.tl.Reader.new(raw)
+    assert r.read_u32()? == 0x3ef1a9bfu32
+    assert r.read_tl_string()? == "+1555"
+    assert r.read_tl_string()? == "h"
+    assert r.remaining() == 0u64
+}
+
+test "auth.resetAuthorizations is a zero-argument constructor" {
+    let raw = bloodmt.auth.reset_authorizations()
+    assert raw.len() == 4u64
+    let r = bloodmt.tl.Reader.new(raw)
+    assert r.read_u32()? == 0x9fab0d1au32
+    assert r.remaining() == 0u64
+}

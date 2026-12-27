@@ -58,3 +58,5 @@
 - Added dc_options.all_production helper; 1 test (113 total).
 - Added stateful AES-256-CTR CtrStream, obfuscated2 header bootstrap + continuous streams, 2 tests (115 total).
 - Added ObfuscatedTransport (header send + encrypted abridged framing) and loopback test; 1 test (116 total); obfuscated2 integration completed, WSS pending.
+- Big batch: Session.ack_request (msgs_ack), auth.resendCode/resetAuthorizations builders; docs/ROADMAP.md 1.0 plan.
+- DEVLOG: docs/ROADMAP.md added (v0.1.0 release criteria -> v1.0.0).

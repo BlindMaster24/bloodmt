@@ -74,3 +74,19 @@ pub fn sign_in(phone_number: str, phone_code_hash: str, phone_code: Option<str> 
     bloodmt.tl.encode_AuthSignIn(req, mut w)
     w.buf
 }
+
+/// Build auth.resendCode request bytes.
+pub fn resend_code(phone_number: str, phone_code_hash: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x3ef1a9bfu32)
+    w.write_tl_bytes(phone_bytes(phone_number))
+    w.write_tl_bytes(phone_bytes(phone_code_hash))
+    w.buf
+}
+
+/// Build auth.resetAuthorizations request bytes (no arguments).
+pub fn reset_authorizations() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x9fab0d1au32)
+    w.buf
+}

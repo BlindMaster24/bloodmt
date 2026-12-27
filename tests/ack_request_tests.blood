@@ -1,0 +1,23 @@
+namespace bloodmt.tests
+
+test "session ack_request emits msgs_ack payload with ids" {
+    let auth = ak_auth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 44i64, 9i64, 0i64)
+    let mut_ids: Vec<i64> = Vec.new()
+    mut_ids.push(101i64)
+    mut_ids.push(202i64)
+    let sent = bloodmt.mtproto.Session.ack_request(mut s, 1_700_000_000_000_000_000u64, mut_ids) ?? return
+    let srv = bloodmt.mtproto.decode_encrypted(auth, true, sent.packet) ?? return
+    let r = bloodmt.tl.Reader.new(srv.payload)
+    assert r.read_u32()? == 0x62d6b459u32
+    assert r.read_u32()? == 0x1cb5c415u32
+    assert r.read_i32()? == 2i32
+    assert r.read_i64()? == 101i64
+    assert r.read_i64()? == 202i64
+}
+
+priv fn ak_auth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
