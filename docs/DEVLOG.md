@@ -53,3 +53,4 @@
 - Added msg_id_seconds/msg_id_nanos timestamp helpers; 1 test (108 total).
 - Added constant_time_eq crypto helper; 1 test (109 total).
 - Session decodes bad_msg_notification events; 1 test (110 total).
+- Added encode_ping and Session.send_ping; 1 test (111 total).

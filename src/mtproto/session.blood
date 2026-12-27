@@ -303,3 +303,16 @@ pub fn Session.apply_future_salts(mut s: Session, data: [u8], unix_time: i32) ->
         .None => false,
     }
 }
+
+/// Build a ping#7abe77ec payload.
+pub fn encode_ping(ping_id: i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x7abe77ecu32)
+    w.write_i64(ping_id)
+    w.buf
+}
+
+/// Send a ping request through the session.
+pub fn Session.send_ping(mut s: Session, timestamp_ns: u64, ping_id: i64) -> Option<SentRequest> {
+    next_request(mut s, timestamp_ns, encode_ping(ping_id))
+}

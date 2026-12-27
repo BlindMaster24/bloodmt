@@ -1,0 +1,17 @@
+namespace bloodmt.tests
+
+test "session send_ping emits encrypt ping payload" {
+    let auth = png_auth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 88i64, 3i64, 0i64)
+    let sent = bloodmt.mtproto.Session.send_ping(mut s, 1_700_000_000_000_000_000u64, 4242i64) ?? return
+    let srv = bloodmt.mtproto.decode_encrypted(auth, true, sent.packet) ?? return
+    let r = bloodmt.tl.Reader.new(srv.payload)
+    assert r.read_u32()? == 0x7abe77ecu32
+    assert r.read_i64()? == 4242i64
+}
+
+priv fn png_auth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
