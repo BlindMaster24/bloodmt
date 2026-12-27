@@ -1,0 +1,14 @@
+/// Hello example: prints the targeted MTProto layer.
+namespace bloodmt.examples.hello
+
+pub fn message() -> str {
+    "hello from bloodmt (MTProto layer ${bloodmt.tl_layer()})"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${message()}\n")?
+}
+
+test "hello names the pinned layer" {
+    assert message() == "hello from bloodmt (MTProto layer 237)"
+}

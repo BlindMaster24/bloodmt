@@ -1,0 +1,229 @@
+/// TL schema parser for bloodmt: combinators, fields, flags, generics and ids.
+namespace bloodmt.tlgen
+
+/// A parsed TL type reference with at most one generic argument.
+@derive(std.Show, std.Eq)
+pub struct TlType {
+    /// Type name, such as `int`, `long`, `InputPeer` or `Vector`.
+    pub name: str
+    /// Generic argument (for example `long` in `Vector<long>`), when present.
+    pub arg: Option<str> = .None
+}
+
+/// One generic parameter of a combinator, such as `{t:Type}`.
+@derive(std.Show, std.Eq)
+pub struct TlGeneric {
+    pub name: str
+    pub bound: str
+}
+
+/// One field of a combinator.
+@derive(std.Show, std.Eq)
+pub struct TlParam {
+    pub name: str
+    pub ty: TlType
+    /// True for the `flags:#` bitmask base field.
+    pub flags_base: bool = false
+    /// Flag bit number when the field is conditional (`flags.N?type`).
+    pub flag_bit: Option<u8> = .None
+}
+
+/// One parsed TL constructor or function.
+@derive(std.Show, std.Eq)
+pub struct TlCombinator {
+    pub name: str
+    pub id: u64
+    pub is_function: bool
+    pub generics: Vec<TlGeneric>
+    pub params: Vec<TlParam>
+    pub result: TlType
+}
+
+/// Parse a hexadecimal TL constructor id.
+pub fn parse_hex_id(hex: str) -> Option<u64> {
+    if hex.len() == 0 || hex.len() > 16 { return Option<u64>.None }
+    let value: u64 = 0
+    for i in 0..hex.len() {
+        let b = hex.byte(i)
+        let digit: u64 = 0
+        if b >= '0' && b <= '9' { digit = (b - '0').to_u64() }
+        else if b >= 'a' && b <= 'f' { digit = (b - 'a' + 10).to_u64() }
+        else if b >= 'A' && b <= 'F' { digit = (b - 'A' + 10).to_u64() }
+        else { return Option<u64>.None }
+        value = value * 16 + digit
+    }
+    .Some(value)
+}
+
+/// Parse a TL type expression such as `int`, `InputPeer` or `Vector<long>`.
+pub fn parse_type(text: str) -> TlType {
+    let lt: Option<u64> = try { .Some(text.find("<")?) } catch { NotFound {} => .None }
+    match lt {
+        .Some(pos) => {
+            if !text.ends_with(">") { return TlType { name: text.clone() } }
+            let name = text[0..pos].clone()
+            let arg = text[pos + 1..text.len() - 1].clone()
+            TlType { name, arg: .Some(arg) }
+        }
+        .None => TlType { name: text.clone() },
+    }
+}
+
+/// Parse a TL combinator line (without section state) into a TlCombinator, or None
+/// for core/placeholder declarations such as `vector ... # [ t ]` or `int ? = Int`.
+pub fn parse_combinator(line: str, is_function: bool) -> Option<TlCombinator> {
+    let mut_trimmed = line.trim()
+    if mut_trimmed.len() == 0 || mut_trimmed.starts_with("//") { return Option<TlCombinator>.None }
+    let body = if mut_trimmed.ends_with(";") { mut_trimmed[0..mut_trimmed.len() - 1].clone() } else { mut_trimmed.clone() }
+    let hash: Option<u64> = try { .Some(body.find("#")?) } catch { NotFound {} => .None }
+    match hash {
+        .None => return Option<TlCombinator>.None,
+        .Some(hpos) => {
+            let name = body[0..hpos].trim().clone()
+            if name.len() == 0 || name.contains(" ") { return Option<TlCombinator>.None }
+            let after = body[hpos + 1..].clone()
+            let after_trim = after.trim()
+            if after_trim.len() == 0 { return Option<TlCombinator>.None }
+            let id_end = first_space(after_trim)
+            let hex = after_trim[0..id_end].clone()
+            let parsed_id = parse_hex_id(hex) ?? return Option<TlCombinator>.None
+            let mut_rest = after_trim[id_end..].trim().clone()
+            let generics: Vec<TlGeneric> = []
+            while mut_rest.starts_with("{") {
+                let close: Option<u64> = try { .Some(mut_rest.find("}")?) } catch { NotFound {} => .None }
+                match close {
+                    .Some(cpos) => {
+                        let inner = mut_rest[1..cpos].clone()
+                        let colon: Option<u64> = try { .Some(inner.find(":")?) } catch { NotFound {} => .None }
+                        match colon {
+                            .Some(cp) => { let gname = inner[0..cp].clone(); let gbound = inner[cp + 1..].clone(); generics.push(TlGeneric { name: gname, bound: gbound }) },
+                            .None => return Option<TlCombinator>.None,
+                        }
+                        mut_rest = mut_rest[cpos + 1..].trim().clone()
+                    }
+                    .None => return Option<TlCombinator>.None,
+                }
+            }
+            if mut_rest.len() == 0 || mut_rest.starts_with("#") || mut_rest.starts_with("*") { return Option<TlCombinator>.None }
+            let eq: Option<u64> = try { .Some(mut_rest.find("=")?) } catch { NotFound {} => .None }
+            let eq_pos = match eq { .Some(p) => p, .None => return Option<TlCombinator>.None }
+            let lhs = mut_rest[0..eq_pos].trim().clone()
+            let rhs = mut_rest[eq_pos + 1..].trim().clone()
+            if lhs.contains("[") || rhs.contains("[") || lhs.contains("*") { return Option<TlCombinator>.None }
+            let params: Vec<TlParam> = []
+            let mut_at = 0u64
+            let n = lhs.len()
+            let mut_pos = 0u64
+            while mut_pos <= n {
+                if mut_pos == n || lhs.byte(mut_pos) == ' ' {
+                    if mut_pos > mut_at {
+                        let tok = lhs[mut_at..mut_pos].clone()
+                        match parse_param(tok) {
+                            .Some(p) => params.push(p),
+                            .None => return Option<TlCombinator>.None,
+                        }
+                    }
+                    mut_at = mut_pos + 1
+                }
+                mut_pos += 1
+            }
+            let result = parse_result(rhs)?
+            return .Some(TlCombinator { name, id: parsed_id, is_function, generics, params, result })
+        }
+    }
+}
+
+priv fn first_space(s: str) -> u64 {
+    let n = s.len()
+    for i in 0..n {
+        if s.byte(i) == ' ' || s.byte(i) == '\t' { return i }
+    }
+    n
+}
+
+priv fn parse_result(text: str) -> Option<TlType> {
+    let t = text.trim()
+    if t.len() == 0 { return Option<TlType>.None }
+    let sp = first_space(t)
+    if sp < t.len() {
+        let head = t[0..sp].clone()
+        let arg = t[sp..].trim().clone()
+        return .Some(TlType { name: head, arg: .Some(arg) })
+    }
+    .Some(parse_type(t))
+}
+
+priv fn parse_param(tok: str) -> Option<TlParam> {
+    let colon: Option<u64> = try { .Some(tok.find(":")?) } catch { NotFound {} => .None }
+    let cp = match colon { .Some(p) => p, .None => return Option<TlParam>.None }
+    let name = tok[0..cp].clone()
+    let type_text = tok[cp + 1..].clone()
+    if name.len() == 0 || type_text.len() == 0 { return Option<TlParam>.None }
+    if name == "flags" && type_text == "#" {
+        return .Some(TlParam { name, ty: TlType { name: "#" }, flags_base: true })
+    }
+    if type_text.starts_with("flags.") {
+        let q: Option<u64> = try { .Some(type_text.find("?")?) } catch { NotFound {} => .None }
+        let qpos = match q { .Some(p) => p, .None => return Option<TlParam>.None }
+        let num = type_text[6..qpos].clone()
+        let bit_opt: Option<u64> = try { .Some(num.parse_u64()?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
+        let bit = match bit_opt { .Some(v) => v, .None => return Option<TlParam>.None }
+        if bit > 31 { return Option<TlParam>.None }
+        let ty_text = type_text[qpos + 1..].clone()
+        return .Some(TlParam { name, ty: parse_type(ty_text), flag_bit: .Some(bit.to_u8()) })
+    }
+    .Some(TlParam { name, ty: parse_type(type_text) })
+}
+
+test "parse_hex_id accepts hex digits and rejects junk" {
+    assert parse_hex_id("bc799737") == .Some(3162085175u64)
+    assert parse_hex_id("zz") is .None
+    assert parse_hex_id("") is .None
+}
+
+test "parse_type parses named and generic types" {
+    let t = parse_type("Vector<long>")
+    assert t.name == "Vector"
+    assert t.arg == .Some("long")
+    assert parse_type("InputPeer").arg is .None
+}
+
+test "parse_combinator parses a flags field and dotted name" {
+    let c = parse_combinator("messages.sentCode#5e002502 flags:# type:auth.SentCodeType phone_code_hash:string = auth.SentCode;", false) ?? TlCombinator { name: "", id: 0, is_function: false, generics: [], params: [], result: parse_type("") }
+    assert c.name == "messages.sentCode"
+    assert c.id == 0x5e002502
+    assert c.params.len() == 3
+    assert c.params[0].flags_base == true
+    assert c.params[1].name == "type"
+    assert c.params[1].ty.name == "auth.SentCodeType"
+    assert c.result.name == "auth.SentCode"
+}
+
+test "parse_combinator records flag bits and vector generic args" {
+    let c = parse_combinator("test#12345678 flags:# note:flags.0?string items:flags.1?Vector<long> flag:flags.2?true = Test;", false) ?? TlCombinator { name: "", id: 0, is_function: false, generics: [], params: [], result: parse_type("") }
+    assert c.params[1].flag_bit == .Some(0)
+    assert c.params[2].flag_bit == .Some(1)
+    assert c.params[2].ty.name == "Vector"
+    assert c.params[2].ty.arg == .Some("long")
+    assert c.params[3].ty.name == "true"
+}
+
+test "parse_combinator parses functions and generics" {
+    let c = parse_combinator("invokeWithLayer#da9b0d0d {t:Type} layer:int query:t = Vector t;", true) ?? TlCombinator { name: "", id: 0, is_function: false, generics: [], params: [], result: parse_type("") }
+    assert c.is_function == true
+    assert c.generics.len() == 1
+    assert c.generics[0].name == "t"
+    assert c.generics[0].bound == "Type"
+    assert c.params.len() == 2
+    assert c.result.name == "Vector"
+    assert c.result.arg == .Some("t")
+}
+
+test "parse_combinator skips core declarations" {
+    assert parse_combinator("int ? = Int;", false) is .None
+    assert parse_combinator("int128 4*[ int ] = Int128;", false) is .None
+    assert parse_combinator("vector#1cb5c415 {t:Type} # [ t ] = Vector t;", false) is .None
+    let b = parse_combinator("boolFalse#bc799737 = Bool;", false) ?? TlCombinator { name: "", id: 0, is_function: false, generics: [], params: [], result: parse_type("") }
+    assert b.name == "boolFalse"
+    assert b.params.len() == 0
+}

@@ -1,0 +1,30 @@
+# bloodmt roadmap
+
+Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 237 (tdesktop 0828b3c1).
+
+## Phase 1 — TL schema and generator
+- [ ] 1.1 Workspace scaffold, CI, cache prune, schema provenance.
+- [ ] 1.2 Blood TL parser: combinator lines, ids, flags, bare types, vectors, generics; 100% of api.tl and mtproto.tl parsed or explicitly categorized.
+- [ ] 1.3 IR + deterministic Blood generator: enums for flags/constructors, structs, functions, serialize/deserialize with TL ids and flag bits.
+- [ ] 1.4 Roundtrip tests for representative types/functions and full-schema compile coverage.
+
+## Phase 2 — crypto
+- [ ] 2.1 AES-256 IGE and CTR modes (built on std.crypto AES core or own FIPS-validated implementation) with test vectors.
+- [ ] 2.2 BigInt modular exponentiation, RSA PKCS#1 v1.5 encrypt/decrypt, SRP-6a helpers.
+- [ ] 2.3 SHA1/SHA256/MD5 key derivations, MTProto msg_key/AES key+IV derivation, obfuscated2 init.
+
+## Phase 3 — transports
+- [ ] 3.1 Abridged, intermediate and full framing; frame length validation and partial-read reassembly.
+- [ ] 3.2 TCP + obfuscated2 transports; WSS via pkg/http.
+- [ ] 3.3 Transport fault tests (partial frames, oversized frames, replay of header).
+
+## Phase 4 — MTProto session and RPC
+- [ ] 4.1 Auth-key DH exchange, server/client nonce checks, secret derivation.
+- [ ] 4.2 Message container serialization, msg_id/seq_no handling, salt, acks, resend, bad_server_salt, future salts.
+- [ ] 4.3 Session pool, persistence, DC switch (migrate), RPC request/response matching and errors.
+- [ ] 4.4 Updates state (pts/qts/seq/date) and getDifference/getChannelDifference.
+
+## Phase 5 — client API and release
+- [ ] 5.1 Auth flows (QR/phone/code/2FA), send_code, sign_in, bot authorization.
+- [ ] 5.2 Files upload/download, DC options, config, simple high-level client helpers.
+- [ ] 5.3 Offline fake DC tests, opt-in live test DC tests, docs, examples, CHANGELOG, tag v0.1.0.

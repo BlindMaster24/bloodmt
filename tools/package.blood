@@ -1,0 +1,5 @@
+/// `bloodmt.tools`: schema code generators for bloodmt.
+Package {
+    name: "bloodmt.tools"
+    version: "0.1.0"
+}
