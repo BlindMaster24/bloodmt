@@ -1,0 +1,145 @@
+/// MTProto auth key exchange helpers (steps 1-3): PQ inner data, DH answer decryption and client DH.
+namespace bloodmt.auth
+
+pub fn copy_bytes(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+/// Encode req_pq_multi#be7e8ef1.
+pub fn encode_req_pq_multi(nonce: [u8; 16]) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ReqPqMulti(bloodmt.tl.ReqPqMulti { nonce }, mut w)
+    w.buf
+}
+
+/// Decode a ResPQ constructor payload.
+pub fn decode_res_pq(data: [u8]) -> Option<bloodmt.tl.ResPQ> {
+    let r = bloodmt.tl.Reader.new(copy_bytes(data))
+    let parsed: Option<bloodmt.tl.ResPQ> = try {
+        .Some(bloodmt.tl.decode_ResPQ(mut r)?)
+    } catch { bloodmt.tl.TlError { .. } => Option<bloodmt.tl.ResPQ>.None }
+    parsed
+}
+
+/// Build TL bytes for the appropriate PQInnerData variant from factors and options.
+pub fn build_pq_inner_data(pq: [u8], p: std.bigint.BigInt, q: std.bigint.BigInt, nonce: [u8; 16], server_nonce: [u8; 16], new_nonce: [u8; 32], dc: Option<i32>, expires_in: Option<i32>) -> Option<Vec<u8>> {
+    let pb = bloodmt.crypto.bigint_to_minimal_be(p) ?? return Option<Vec<u8>>.None
+    let qb = bloodmt.crypto.bigint_to_minimal_be(q) ?? return Option<Vec<u8>>.None
+    let w = bloodmt.tl.Writer.new()
+    match dc {
+        .Some(dc_value) => match expires_in {
+            .Some(exp) => {
+                let msg = bloodmt.tl.PQInnerDataTempDc { pq: copy_bytes(pq), p: pb, q: qb, nonce, server_nonce, new_nonce, dc: dc_value, expires_in: exp }
+                bloodmt.tl.encode_PQInnerDataTempDc(msg, mut w)
+            }
+            .None => {
+                let msg = bloodmt.tl.PQInnerDataDc { pq: copy_bytes(pq), p: pb, q: qb, nonce, server_nonce, new_nonce, dc: dc_value }
+                bloodmt.tl.encode_PQInnerDataDc(msg, mut w)
+            }
+        }
+        .None => match expires_in {
+            .Some(exp) => {
+                let msg = bloodmt.tl.PQInnerDataTemp { pq: copy_bytes(pq), p: pb, q: qb, nonce, server_nonce, new_nonce, expires_in: exp }
+                bloodmt.tl.encode_PQInnerDataTemp(msg, mut w)
+            }
+            .None => {
+                let msg = bloodmt.tl.PQInnerData { pq: copy_bytes(pq), p: pb, q: qb, nonce, server_nonce, new_nonce }
+                bloodmt.tl.encode_PQInnerData(msg, mut w)
+            }
+        }
+    }
+    .Some(w.buf)
+}
+
+/// Decode a ServerDHParams union payload.
+pub fn decode_server_dh_params(data: [u8]) -> Option<bloodmt.tl.ServerDHParamsUnion> {
+    let r = bloodmt.tl.Reader.new(copy_bytes(data))
+    let parsed: Option<bloodmt.tl.ServerDHParamsUnion> = try {
+        .Some(bloodmt.tl.decode_ServerDHParamsUnion(mut r)?)
+    } catch { bloodmt.tl.TlError { .. } => Option<bloodmt.tl.ServerDHParamsUnion>.None }
+    parsed
+}
+
+/// Decrypt server_DH_params encrypted_answer: SHA1(answer) prefix, TL ServerDHInnerData, up to 15 padding bytes.
+pub fn decrypt_server_dh_answer(encrypted_answer: [u8], server_nonce_le: [u8; 16], new_nonce_le: [u8; 32]) -> Option<bloodmt.tl.ServerDHInnerData> {
+    if encrypted_answer.len % 16u64 != 0u64 { return Option<bloodmt.tl.ServerDHInnerData>.None }
+    let kiv = bloodmt.mtproto.derive_key_iv(server_nonce_le, new_nonce_le) ?? return Option<bloodmt.tl.ServerDHInnerData>.None
+    let plain = bloodmt.crypto.ige_decrypt(kiv.key, kiv.iv, encrypted_answer) ?? return Option<bloodmt.tl.ServerDHInnerData>.None
+    if plain.len() < 20u64 { return Option<bloodmt.tl.ServerDHInnerData>.None }
+    let body: Vec<u8> = Vec.new()
+    for i in 20u64..plain.len() { body.push(plain[i]) }
+    let r = bloodmt.tl.Reader.new(body)
+    let parsed: Option<bloodmt.tl.ServerDHInnerData> = try {
+        .Some(bloodmt.tl.decode_ServerDHInnerData(mut r)?)
+    } catch { bloodmt.tl.TlError { .. } => Option<bloodmt.tl.ServerDHInnerData>.None }
+    let inner = parsed ?? return Option<bloodmt.tl.ServerDHInnerData>.None
+    let consumed = r.pos
+    if 20u64 + consumed > plain.len() || plain.len() - (20u64 + consumed) > 15u64 { return Option<bloodmt.tl.ServerDHInnerData>.None }
+    let answer_bytes: Vec<u8> = Vec.new()
+    for i in 0..consumed { answer_bytes.push(plain[20u64 + i]) }
+    let digest = std.crypto.sha1(answer_bytes)
+    for i in 0..20u64 { if digest[i] != plain[i] { return Option<bloodmt.tl.ServerDHInnerData>.None } }
+    .Some(inner)
+}
+
+/// Build the encrypted client_DH_inner_data payload for set_client_DH_params (padded to 16 bytes).
+pub fn build_client_dh_encrypted(nonce: [u8; 16], server_nonce: [u8; 16], retry_id: i64, g_b: std.bigint.BigInt, server_nonce_le: [u8; 16], new_nonce_le: [u8; 32]) -> Option<Vec<u8>> {
+    let gb = bloodmt.crypto.bigint_to_minimal_be(g_b) ?? return Option<Vec<u8>>.None
+    let inner = bloodmt.tl.ClientDHInnerData { nonce, server_nonce, retry_id, g_b: gb }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ClientDHInnerData(inner, mut w)
+    let body = w.buf
+    let plain: Vec<u8> = Vec.new()
+    let digest = std.crypto.sha1(body)
+    for i in 0..20u64 { plain.push(digest[i]) }
+    for i in 0..body.len() { plain.push(body[i]) }
+    let pad = (16u64 - (plain.len() % 16u64)) % 16u64
+    for i in 0..pad { plain.push(0u8) }
+    let kiv = bloodmt.mtproto.derive_key_iv(server_nonce_le, new_nonce_le) ?? return Option<Vec<u8>>.None
+    bloodmt.crypto.ige_encrypt(kiv.key, kiv.iv, plain)
+}
+
+/// Encode set_client_DH_params#f5045f1f.
+pub fn encode_set_client_dh_params(nonce: [u8; 16], server_nonce: [u8; 16], encrypted_data: Vec<u8>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_SetClientDHParams(bloodmt.tl.SetClientDHParams { nonce, server_nonce, encrypted_data: encrypted_data.clone() }, mut w)
+    w.buf
+}
+
+/// Decode a SetClientDHParamsAnswer union payload.
+pub fn decode_dh_gen(data: [u8]) -> Option<bloodmt.tl.SetClientDHParamsAnswerUnion> {
+    let r = bloodmt.tl.Reader.new(copy_bytes(data))
+    let parsed: Option<bloodmt.tl.SetClientDHParamsAnswerUnion> = try {
+        .Some(bloodmt.tl.decode_SetClientDHParamsAnswerUnion(mut r)?)
+    } catch { bloodmt.tl.TlError { .. } => Option<bloodmt.tl.SetClientDHParamsAnswerUnion>.None }
+    parsed
+}
+
+priv fn same16(a: [u8; 16], b: [u8; 16]) -> bool {
+    for i in 0..16u64 { if a[i] != b[i] { return false } }
+    true
+}
+
+/// Verify dh_gen_ok/retry/fail nonces and new_nonce_hash against the derived auth key.
+pub fn verify_dh_gen(gen: bloodmt.tl.SetClientDHParamsAnswerUnion, nonce: [u8; 16], server_nonce: [u8; 16], new_nonce_le: [u8; 32], auth_key: [u8]) -> bool {
+    let aux = bloodmt.mtproto.aux_hash(auth_key) ?? return false
+    match gen {
+        .DhGenOk(v) => {
+            if !same16(v.nonce, nonce) || !same16(v.server_nonce, server_nonce) { return false }
+            let expected = bloodmt.mtproto.calc_new_nonce_hash(new_nonce_le, 1u8, aux) ?? return false
+            same16(v.new_nonce_hash1, expected)
+        }
+        .DhGenRetry(v) => {
+            if !same16(v.nonce, nonce) || !same16(v.server_nonce, server_nonce) { return false }
+            let expected = bloodmt.mtproto.calc_new_nonce_hash(new_nonce_le, 2u8, aux) ?? return false
+            same16(v.new_nonce_hash2, expected)
+        }
+        .DhGenFail(v) => {
+            if !same16(v.nonce, nonce) || !same16(v.server_nonce, server_nonce) { return false }
+            let expected = bloodmt.mtproto.calc_new_nonce_hash(new_nonce_le, 3u8, aux) ?? return false
+            same16(v.new_nonce_hash3, expected)
+        }
+    }
+}

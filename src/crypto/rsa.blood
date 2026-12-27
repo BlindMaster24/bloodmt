@@ -119,3 +119,16 @@ pub fn rsa_encrypt_telegram(n_be: [u8], e_be: [u8], data: [u8], padding: [u8]) -
     let c = mod_pow(x, e, n) ?? return Option<Vec<u8>>.None
     bigint_to_be(c, n_be.len)
 }
+
+/// Encode a non-negative integer as minimal big-endian bytes (zero encodes as one zero byte).
+pub fn bigint_to_minimal_be(x: std.bigint.BigInt) -> Option<Vec<u8>> {
+    if x.is_neg() { return Option<Vec<u8>>.None }
+    if x.is_zero() {
+        let z: Vec<u8> = Vec.new()
+        z.push(0u8)
+        return .Some(z)
+    }
+    let hex = x.to_str_radix(16u32)
+    let width = (hex.len() + 1u64) / 2u64
+    bigint_to_be(x, width)
+}

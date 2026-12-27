@@ -1,0 +1,102 @@
+namespace bloodmt.tests
+
+test "req_pq_multi encodes constructor id and nonce" {
+    let n = b16("000102030405060708090a0b0c0d0e0f")
+    let raw = bloodmt.auth.encode_req_pq_multi(n)
+    assert raw.len() == 20u64
+    assert rsa_to_hex(raw[0..4].clone()) == "f18e7ebe"
+    let r = bloodmt.tl.Reader.new(raw)
+    let msg = bloodmt.tl.decode_ReqPqMulti(mut r)?
+    assert rsa_to_hex(msg.nonce) == "000102030405060708090a0b0c0d0e0f"
+}
+
+test "build_pq_inner_data selects variants and roundtrips" {
+    let nonce = b16("000102030405060708090a0b0c0d0e0f")
+    let sn = b16("101112131415161718191a1b1c1d1e1f")
+    let nn = k32("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    let pq = hb("010203")
+    let raw = bloodmt.auth.build_pq_inner_data(pq, std.bigint.BigInt.from_u64(3u64), std.bigint.BigInt.from_u64(5u64), nonce, sn, nn, Option.None, Option.None) ?? []
+    assert rsa_to_hex(raw[0..4].clone()) == "ec5ac983"
+    let r = bloodmt.tl.Reader.new(raw)
+    let msg = bloodmt.tl.decode_PQInnerData(mut r)?
+    assert rsa_to_hex(msg.pq) == "010203"
+    assert rsa_to_hex(msg.p) == "03" && rsa_to_hex(msg.q) == "05"
+    let raw2 = bloodmt.auth.build_pq_inner_data(hb("09"), std.bigint.BigInt.from_u64(7u64), std.bigint.BigInt.from_u64(11u64), nonce, sn, nn, Option.Some(2i32), Option.Some(60i32)) ?? []
+    let r2 = bloodmt.tl.Reader.new(raw2)
+    let msg2 = bloodmt.tl.decode_PQInnerDataTempDc(mut r2)?
+    assert msg2.dc == 2i32 && msg2.expires_in == 60i32
+    assert rsa_to_hex(msg2.p) == "07" && rsa_to_hex(msg2.q) == "0b"
+}
+
+test "decrypt_server_dh_answer validates hash and decrypts" {
+    let nonce = b16("000102030405060708090a0b0c0d0e0f")
+    let sn = b16("101112131415161718191a1b1c1d1e1f")
+    let nn_vec: Vec<u8> = Vec.new()
+    for i in 0..32u64 { nn_vec.push(i.to_u8()) }
+    let nn = k32("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    let inner = bloodmt.tl.ServerDHInnerData { nonce, server_nonce: sn, g: 3i32, dh_prime: hb("00112233"), g_a: hb("01020304"), server_time: 1700000123i32 }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ServerDHInnerData(inner, mut w)
+    let body = w.buf
+    let digest = std.crypto.sha1(body)
+    let plain: Vec<u8> = Vec.new()
+    for i in 0..20u64 { plain.push(digest[i]) }
+    for i in 0..body.len() { plain.push(body[i]) }
+    for i in 0..5u64 { plain.push(0xAAu8) }
+    let kiv = bloodmt.mtproto.derive_key_iv(sn, nn_vec) ?? return
+    let enc = bloodmt.crypto.ige_encrypt(kiv.key, kiv.iv, plain) ?? []
+    let dec = bloodmt.auth.decrypt_server_dh_answer(enc, sn, nn) ?? return
+    assert dec.g == 3i32 && dec.server_time == 1700000123i32
+    assert rsa_to_hex(dec.dh_prime) == "00112233"
+    assert rsa_to_hex(dec.g_a) == "01020304"
+    let bad = enc.clone()
+    bad[0u64] ^= 1u8
+    assert bloodmt.auth.decrypt_server_dh_answer(bad, sn, nn) is .None
+    assert bloodmt.auth.decrypt_server_dh_answer(hb("0102"), sn, nn) is .None
+}
+
+test "build_client_dh_encrypted produces verifiable encrypted inner data" {
+    let nonce = b16("000102030405060708090a0b0c0d0e0f")
+    let sn = b16("101112131415161718191a1b1c1d1e1f")
+    let nn_vec: Vec<u8> = Vec.new()
+    for i in 0..32u64 { nn_vec.push(i.to_u8()) }
+    let nn = k32("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    let enc = bloodmt.auth.build_client_dh_encrypted(nonce, sn, 7i64, std.bigint.BigInt.from_u64(123456789u64), sn, nn) ?? []
+    let kiv = bloodmt.mtproto.derive_key_iv(sn, nn_vec) ?? return
+    let plain = bloodmt.crypto.ige_decrypt(kiv.key, kiv.iv, enc) ?? []
+    let body: Vec<u8> = Vec.new()
+    for i in 20u64..plain.len() { body.push(plain[i]) }
+    let r = bloodmt.tl.Reader.new(body)
+    let inner = bloodmt.tl.decode_ClientDHInnerData(mut r)?
+    let consumed = r.pos
+    let answer: Vec<u8> = Vec.new()
+    for i in 0..consumed { answer.push(plain[20u64 + i]) }
+    let digest = std.crypto.sha1(answer)
+    for i in 0..20u64 { assert digest[i] == plain[i] }
+    assert plain.len() - (20u64 + consumed) <= 15u64
+    assert inner.retry_id == 7i64
+    assert rsa_to_hex(inner.g_b) == "075bcd15"
+}
+
+test "verify_dh_gen checks hashes for ok, retry and fail" {
+    let auth = mt_auth_key()
+    let nonce = b16("000102030405060708090a0b0c0d0e0f")
+    let sn = b16("101112131415161718191a1b1c1d1e1f")
+    let nn_vec: Vec<u8> = Vec.new()
+    for i in 0..32u64 { nn_vec.push(i.to_u8()) }
+    let nn = k32("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    let aux = bloodmt.mtproto.aux_hash(auth) ?? 0u64
+    let h1 = bloodmt.mtproto.calc_new_nonce_hash(nn_vec, 1u8, aux) ?? [0u8; 16]
+    let ok = bloodmt.tl.SetClientDHParamsAnswerUnion.DhGenOk(bloodmt.tl.DhGenOk { nonce, server_nonce: sn, new_nonce_hash1: h1 })
+    assert bloodmt.auth.verify_dh_gen(ok, nonce, sn, nn, auth) == true
+    let mut_h1 = h1
+    mut_h1[0u64] ^= 1u8
+    let bad = bloodmt.tl.SetClientDHParamsAnswerUnion.DhGenOk(bloodmt.tl.DhGenOk { nonce, server_nonce: sn, new_nonce_hash1: mut_h1 })
+    assert bloodmt.auth.verify_dh_gen(bad, nonce, sn, nn, auth) == false
+    let h2 = bloodmt.mtproto.calc_new_nonce_hash(nn_vec, 2u8, aux) ?? [0u8; 16]
+    let retry = bloodmt.tl.SetClientDHParamsAnswerUnion.DhGenRetry(bloodmt.tl.DhGenRetry { nonce, server_nonce: sn, new_nonce_hash2: h2 })
+    assert bloodmt.auth.verify_dh_gen(retry, nonce, sn, nn, auth) == true
+    let h3 = bloodmt.mtproto.calc_new_nonce_hash(nn_vec, 3u8, aux) ?? [0u8; 16]
+    let fail = bloodmt.tl.SetClientDHParamsAnswerUnion.DhGenFail(bloodmt.tl.DhGenFail { nonce, server_nonce: sn, new_nonce_hash3: h3 })
+    assert bloodmt.auth.verify_dh_gen(fail, nonce, sn, nn, auth) == true
+}

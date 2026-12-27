@@ -16,7 +16,7 @@ pub struct EncryptedPayload {
 /// Derive MTProto AES key and IV from auth_key, msg_key and direction.
 /// client=true uses x=0 (client-to-server), client=false uses x=8 (server-to-client).
 pub fn calc_key_iv(auth_key: [u8], msg_key: [u8], client: bool) -> Option<MessageKeyIv> {
-    if auth_key.len != 256u64 || msg_key.len != 16u64 { return Option<MessageKeyIv>.None }
+    if auth_key.len < 120u64 || msg_key.len != 16u64 { return Option<MessageKeyIv>.None }
     let x: u64 = if client { 0u64 } else { 8u64 }
     let a_in: Vec<u8> = Vec.new()
     for i in 0..16u64 { a_in.push(msg_key[i]) }
@@ -41,7 +41,7 @@ pub fn calc_key_iv(auth_key: [u8], msg_key: [u8], client: bool) -> Option<Messag
 
 /// Compute the 16-byte MTProto 2.0 msg_key for auth_key and plaintext.
 pub fn msg_key(auth_key: [u8], plaintext: [u8]) -> Option<[u8; 16]> {
-    if auth_key.len != 256u64 { return Option<[u8; 16]>.None }
+    if auth_key.len < 120u64 { return Option<[u8; 16]>.None }
     let buf: Vec<u8> = Vec.new()
     for i in 0..32u64 { buf.push(auth_key[88u64 + i]) }
     for i in 0..plaintext.len() { buf.push(plaintext[i]) }
