@@ -1,0 +1,38 @@
+namespace bloodmt.tests
+
+test "check_pts accepts exact continuation and flags duplicates and gaps" {
+    let mut_state = bloodmt.updates.new_updates_state()
+    mut_state.pts = 10i32
+    assert bloodmt.updates.check_pts(mut_state, 12i32, 2i32) is .Apply
+    assert bloodmt.updates.check_pts(mut_state, 11i32, 1i32) is .Apply
+    assert bloodmt.updates.check_pts(mut_state, 10i32, 0i32) is .Apply
+    assert bloodmt.updates.check_pts(mut_state, 9i32, 1i32) is .Duplicate
+    assert bloodmt.updates.check_pts(mut_state, 15i32, 2i32) is .Gap
+    assert bloodmt.updates.check_pts(mut_state, 12i32, 5i32) is .Gap
+    assert bloodmt.updates.check_pts(mut_state, 12i32, -1i32) is .Gap
+}
+
+test "advance_pts and advance_seq are monotonic" {
+    let st = bloodmt.updates.new_updates_state()
+    bloodmt.updates.advance_pts(mut st, 5i32)
+    bloodmt.updates.advance_pts(mut st, 3i32)
+    assert st.pts == 5i32
+    bloodmt.updates.advance_pts(mut st, 8i32)
+    assert st.pts == 8i32
+    bloodmt.updates.advance_seq(mut st, 4i32)
+    bloodmt.updates.advance_seq(mut st, 2i32)
+    assert st.seq == 4i32
+    bloodmt.updates.advance_date(mut st, 1700000000i32)
+    bloodmt.updates.advance_date(mut st, 1699999999i32)
+    assert st.date == 1700000000i32
+}
+
+test "check_seq handles seq 0, next, duplicates and gaps" {
+    let st = bloodmt.updates.new_updates_state()
+    st.seq = 3i32
+    assert bloodmt.updates.check_seq(st, 0i32) is .Ignore
+    assert bloodmt.updates.check_seq(st, 4i32) is .Apply
+    assert bloodmt.updates.check_seq(st, 3i32) is .Duplicate
+    assert bloodmt.updates.check_seq(st, 2i32) is .Duplicate
+    assert bloodmt.updates.check_seq(st, 6i32) is .Gap
+}

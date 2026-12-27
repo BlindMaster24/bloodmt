@@ -1,0 +1,61 @@
+/// MTProto update state (pts/qts/seq/date) validation helpers.
+namespace bloodmt.updates
+
+/// Result of checking an updates.pts/pts_count pair against local state.
+pub enum PtsCheck {
+    Apply
+    Duplicate
+    Gap
+}
+
+/// Result of checking an updates.seq value against local state.
+pub enum SeqCheck {
+    Apply
+    Ignore
+    Duplicate
+    Gap
+}
+
+/// Persistent MTProto update state fields.
+@derive(std.Show, std.Eq, Copy)
+pub struct UpdatesState {
+    pub pts: i32
+    pub qts: i32
+    pub seq: i32
+    pub date: i32
+}
+
+pub fn new_updates_state() -> UpdatesState {
+    UpdatesState { pts: 0i32, qts: 0i32, seq: 0i32, date: 0i32 }
+}
+
+/// Check whether an update with pts/pts_count applies cleanly, is duplicate, or needs getDifference.
+pub fn check_pts(state: UpdatesState, pts: i32, pts_count: i32) -> PtsCheck {
+    if pts_count < 0i32 { return .Gap }
+    if pts - pts_count == state.pts { return .Apply }
+    if pts <= state.pts { return .Duplicate }
+    .Gap
+}
+
+/// Advance state.pts and state.qts monotonically to pts (no-op when not greater).
+pub fn advance_pts(mut state: UpdatesState, pts: i32) {
+    if pts > state.pts { state.pts = pts }
+}
+
+/// Check an updates.seq value: seq 0 is unsequenced/ignored, next expected applies, higher is a gap.
+pub fn check_seq(state: UpdatesState, seq: i32) -> SeqCheck {
+    if seq == 0i32 { return .Ignore }
+    if seq <= state.seq { return .Duplicate }
+    if seq == state.seq + 1i32 { return .Apply }
+    .Gap
+}
+
+/// Advance state.seq monotonically when seq is greater.
+pub fn advance_seq(mut state: UpdatesState, seq: i32) {
+    if seq > state.seq { state.seq = seq }
+}
+
+/// Advance state.date monotonically when date is greater.
+pub fn advance_date(mut state: UpdatesState, date: i32) {
+    if date > state.date { state.date = date }
+}

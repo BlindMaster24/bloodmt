@@ -24,6 +24,9 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 - [ ] 4.3 Session pool, persistence, DC switch (migrate), RPC request/response matching and errors.
 - [ ] 4.4 Updates state (pts/qts/seq/date) and getDifference/getChannelDifference.
 
+## Phase 4.5 — Updates state
+- [~] 4.5 UpdatesState pts/qts/seq/date pure state helpers (check_pts, check_seq, advance_*); 3 tests; getDifference loop pending.
+
 ## Phase 5 — client API and release
 - [ ] 5.1 Auth flows (QR/phone/code/2FA), send_code, sign_in, bot authorization.
 - [ ] 5.2 Files upload/download, DC options, config, simple high-level client helpers.
