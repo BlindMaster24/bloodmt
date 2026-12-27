@@ -37,3 +37,19 @@ priv fn sauth_persist() -> Vec<u8> {
     for i in 0..256u64 { out.push(i.to_u8()) }
     out
 }
+
+test "session state file save and load roundtrip" {
+    provide { std.sys.MemFs } {
+        let auth = sauth_persist()
+        let s = bloodmt.mtproto.Session.new(auth.clone(), 123i64, 456i64, 7i64)
+        bloodmt.mtproto.save_session_file("/session.bin", s.clone())?
+        let loaded = bloodmt.mtproto.load_session_file("/session.bin")?
+        let back = match loaded { .Some(v) => v, .None => return }
+        assert back.session_id == 123i64 && back.salt == 456i64 && back.msg_state.time_offset_seconds == 7i64
+        let bad_bytes: Vec<u8> = Vec.new()
+        bad_bytes.push(1u8)
+        std.sys.Fs.write("/bad.bin", bad_bytes)?
+        let bad = bloodmt.mtproto.load_session_file("/bad.bin")?
+        assert bad is .None
+    }
+}
