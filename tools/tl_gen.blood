@@ -227,3 +227,67 @@ test "parse_combinator skips core declarations" {
     assert b.name == "boolFalse"
     assert b.params.len() == 0
 }
+
+/// Coverage statistics of parsing the pinned schemas.
+@derive(std.Show, std.Eq)
+pub struct SchemaStats {
+    pub total: u64
+    pub parsed: u64
+    pub core: u64
+    pub failed: u64
+    pub failures: Vec<str>
+}
+
+/// Parse both pinned TL schemas and return coverage statistics.
+pub fn audit_schemas() -> SchemaStats needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let total: u64 = 0
+    let parsed: u64 = 0
+    let core_count: u64 = 0
+    let failed: u64 = 0
+    let failures: Vec<str> = []
+    let files = ["schema/api.tl", "schema/mtproto.tl"]
+    for fi in 0..files.len() {
+        let text = std.sys.Fs.read_text(files[fi])?
+        let lines = std.text.lines(text)
+        let is_function: bool = false
+        for i in 0..lines.len() {
+            let raw = lines[i].trim().clone()
+            if raw.len() == 0 || raw.starts_with("//") { continue }
+            if raw == "---functions---" { is_function = true; continue }
+            if raw == "---types---" { is_function = false; continue }
+            total += 1
+            match parse_combinator(raw.clone(), is_function) {
+                .Some(_) => parsed += 1
+                .None => {
+                    if !raw.contains("#") || raw.contains("[") || raw.contains("*") {
+                        core_count += 1
+                    } else {
+                        failed += 1
+                        failures.push(raw)
+                    }
+                }
+            }
+        }
+    }
+    SchemaStats { total, parsed, core: core_count, failed, failures }
+}
+
+/// Parse both pinned TL schemas and report coverage; fails on unexpected unparsed lines.
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let stats = audit_schemas()?
+    for i in 0..stats.failures.len() {
+        if i < 10 { std.sys.Stdio.eprintln("unparsed: ${stats.failures[i]}") }
+    }
+    std.sys.Stdio.write_out("tl parse: total=${stats.total} parsed=${stats.parsed} core=${stats.core} failed=${stats.failed}\n")?
+    if stats.failed > 0 { fail std.Malformed { at: stats.failed } }
+}
+
+test "parser covers the pinned TL schemas" {
+    provide { std.sys.SystemFs } {
+        let stats = audit_schemas()?
+        assert stats.total == 2775
+        assert stats.parsed == 2755
+        assert stats.core == 20
+        assert stats.failed == 0
+    }
+}
