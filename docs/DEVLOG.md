@@ -29,3 +29,4 @@
 - UpdatesState tracker: check_pts/pts advance, check_seq/seq advance, date advance with monotonic behavior; 3 tests.
 - Session layer (src/mtproto/session.blood): Session state, next_request encrypts RPC request with seq/msg_id/salt, receive_packet decrypts server packets, detects rpc_result/rpc_error/msgs_ack/bad_server_salt/containers, updates salt; 5 tests.
 - Added call_over_tcp: sends RPC request over TcpTransport, decrypts incoming packets, matches rpc_result/rpc_error by msg_id; loopback encrypted test. 6 session tests (84 total).
+- Session acks: content-related server messages (odd seq_no) queue ack ids; drain_acks builds a content-unrelated msgs_ack envelope (even seq_no) and clears queue; 1 test (85 total).

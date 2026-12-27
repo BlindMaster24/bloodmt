@@ -32,6 +32,7 @@ pub struct Session {
     pub salt: i64
     pub msg_state: MsgState
     pub padding_seed: u8 = 0x5Au8
+    pub pending_acks: Vec<i64> = Vec.new()
 }
 
 /// One outgoing RPC request: assigned message id and encrypted packet to send.
@@ -58,10 +59,10 @@ pub fn padding_len_for(payload_len: u64) -> u64 {
     if base < 12u64 { base + 16u64 } else { base }
 }
 
-/// Build and encrypt one client-to-server RPC request.
-pub fn next_request(mut s: Session, timestamp_ns: u64, body: [u8]) -> Option<SentRequest> {
+/// Build and encrypt one client-to-server message; content_related controls seq_no parity.
+pub fn next_request_kind(mut s: Session, timestamp_ns: u64, body: [u8], content_related: bool) -> Option<SentRequest> {
     let msg_id = next_msg_id(mut s.msg_state, timestamp_ns) ?? return Option<SentRequest>.None
-    let seq = next_seq_no(mut s.msg_state, true)
+    let seq = next_seq_no(mut s.msg_state, content_related)
     let payload: Vec<u8> = Vec.new()
     for i in 0..body.len { payload.push(body[i]) }
     let outgoing = OutgoingMessage {
@@ -74,6 +75,25 @@ pub fn next_request(mut s: Session, timestamp_ns: u64, body: [u8]) -> Option<Sen
     let pad = padding_len_for(body.len)
     let packet = encode_encrypted(s.auth_key, outgoing, true, pad, s.padding_seed) ?? return Option<SentRequest>.None
     .Some(SentRequest { msg_id: msg_id.to_i64(), packet })
+}
+
+/// Build and encrypt one client-to-server RPC request (content-related).
+pub fn next_request(mut s: Session, timestamp_ns: u64, body: [u8]) -> Option<SentRequest> {
+    next_request_kind(mut s, timestamp_ns, body, true)
+}
+
+/// Build a msgs_ack request for all received content-related message ids, clearing the queue.
+pub fn drain_acks(mut s: Session, timestamp_ns: u64) -> Option<SentRequest> {
+    if s.pending_acks.len() == 0u64 { return Option<SentRequest>.None }
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(MSGS_ACK_CTOR)
+    w.write_u32(VECTOR_CTOR)
+    w.write_u32(s.pending_acks.len().to_u32())
+    for i in 0..s.pending_acks.len() { w.write_i64(s.pending_acks[i]) }
+    let body = w.buf
+    let sent = next_request_kind(mut s, timestamp_ns, body, false) ?? return Option<SentRequest>.None
+    s.pending_acks = Vec.new()
+    .Some(sent)
 }
 
 /// Encode an rpc_error#2144ca19 payload.
@@ -189,6 +209,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
 pub fn receive_packet(mut s: Session, packet: [u8]) -> Option<Vec<IncomingEvent>> {
     let msg = decode_encrypted(s.auth_key, false, packet) ?? return Option<Vec<IncomingEvent>>.None
     if msg.session_id != s.session_id { return Option<Vec<IncomingEvent>>.None }
+    if msg.seq_no % 2i32 == 1i32 { s.pending_acks.push(msg.message_id) }
     let events: Vec<IncomingEvent> = Vec.new()
     let payload = msg.payload
     parse_plain_payload(mut s, payload, mut events)

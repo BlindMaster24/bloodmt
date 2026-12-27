@@ -20,7 +20,7 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 
 ## Phase 4 — MTProto session and RPC
 - [x] 4.1 Auth-key DH exchange, server/client nonce checks, secret derivation (auth/exchange.blood + auth/handshake.blood with offline simulated server handshake).
-- [~] 4.2 Envelopes, containers, rpc_result/rpc_error, MsgsAck, msg_id/seq_no, session requests/reception, bad_server_salt update, containers; 16 tests; future salts/resend/ack emission pending.
+- [~] 4.2 Envelopes, containers, rpc_result/rpc_error, MsgsAck, msg_id/seq_no, session requests/reception, bad_server_salt update, containers, outgoing msgs_ack drain; 17 tests; future salts/resend pending.
 - [~] 4.3 RPC request/result/error matching and server salt handling in session.blood; session pool, persistence and DC switch pending.
 - [~] 4.4 UpdatesState pts/qts/seq/date pure helpers (check_pts/check_seq/advance); getDifference/getChannelDifference loop pending.
 

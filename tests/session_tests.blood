@@ -175,3 +175,25 @@ test "session call_over_tcp matches encrypted rpc_result over loopback" {
         assert ok
     }
 }
+
+test "session queues acks for content messages and drains them" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 55i64, 3i64, 0i64)
+    let payload = bloodmt.mtproto.encode_rpc_result(10i64, shb("01"))
+    let content_pkt = bloodmt.mtproto.encode_server_packet(auth.clone(), 3i64, 55i64, 1000i64, 1i32, payload, 0x77u8) ?? []
+    let _ = bloodmt.mtproto.receive_packet(mut s, content_pkt) ?? []
+    assert s.pending_acks.len() == 1u64 && s.pending_acks[0u64] == 1000i64
+    let ack_sent = bloodmt.mtproto.drain_acks(mut s, 1_700_000_000_000_000_000u64) ?? return
+    assert s.pending_acks.len() == 0u64
+    let on_server = bloodmt.mtproto.decode_encrypted(auth.clone(), true, ack_sent.packet) ?? return
+    assert on_server.seq_no % 2i32 == 0i32
+    let r = bloodmt.tl.Reader.new(on_server.payload.clone())
+    assert r.read_u32()? == 0x62d6b459u32
+    assert r.read_u32()? == 0x1cb5c415u32
+    assert r.read_u32()? == 1u32
+    assert r.read_i64()? == 1000i64
+    let non_content = bloodmt.mtproto.encode_server_packet(auth, 3i64, 55i64, 1004i64, 2i32, payload, 0x78u8) ?? []
+    let _ = bloodmt.mtproto.receive_packet(mut s, non_content) ?? []
+    assert s.pending_acks.len() == 0u64
+    assert bloodmt.mtproto.drain_acks(mut s, 1_700_000_000_000_000_000u64) is .None
+}
