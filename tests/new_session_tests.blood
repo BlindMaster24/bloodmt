@@ -1,0 +1,20 @@
+namespace bloodmt.tests
+
+test "session decodes new_session_created and updates salt" {
+    let auth = nsc_auth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 21i64, 5i64, 0i64)
+    let payload = bloodmt.mtproto.encode_new_session_created(500i64, 900i64, 777i64)
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 5i64, 21i64, 3000i64, 2i32, payload, 0x33u8) ?? return
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    let ok = match evs[0u64].clone() {
+        .NewSessionCreated { first_message_id, unique_id, server_salt } => first_message_id == 500i64 && unique_id == 900i64 && server_salt == 777i64,
+        _ => false,
+    }
+    assert ok && s.salt == 777i64
+}
+
+priv fn nsc_auth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}

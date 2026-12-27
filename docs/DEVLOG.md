@@ -62,3 +62,4 @@
 - DEVLOG: docs/ROADMAP.md added (v0.1.0 release criteria -> v1.0.0).
 - Added flood_wait_seconds/is_flood_wait RpcCallError helpers; 1 test (120 total).
 - Added auth.signUp/cancelCode builders, Pong incoming event + encode_pong, SessionPool binary persistence; 3 tests (123 total).
+- Added new_session_created event/salt update + encoder, high-level bloodmt.Client (connect/send_body/receive_events/rpc/close), loopback RPC test; 2 tests (125 total).

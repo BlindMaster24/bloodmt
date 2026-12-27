@@ -1,0 +1,57 @@
+/// High-level blocking MTProto client over plain TCP abridged transport.
+namespace bloodmt
+
+/// Client combining a Session with a TCP transport and basic RPC helpers.
+pub struct Client {
+    pub session: bloodmt.mtproto.Session,
+    pub transport: bloodmt.transport.TcpTransport,
+}
+
+/// Connect over abridged TCP and initialize a session with the given auth key.
+pub fn Client.connect(addr: u32, port: u16, auth_key: Vec<u8>, session_id: i64, salt: i64, time_offset_seconds: i64) -> Client needs { std.sys.Net } fails { std.sys.IoError } {
+    let t = bloodmt.transport.TcpTransport.connect(addr, port, bloodmt.transport.TransportKind.Abridged)?
+    Client { session: bloodmt.mtproto.Session.new(auth_key, session_id, salt, time_offset_seconds), transport: t }
+}
+
+/// Send a body through the session and transport, returning the assigned request.
+pub fn Client.send_body(mut c: Client, timestamp_ns: u64, body: [u8]) -> Option<bloodmt.mtproto.SentRequest> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let sent = bloodmt.mtproto.next_request(mut c.session, timestamp_ns, body) ?? return Option<bloodmt.mtproto.SentRequest>.None
+    c.transport.send_packet(sent.packet)?
+    Option.Some(sent)
+}
+
+/// Receive one transport packet and decode session events.
+pub fn Client.receive_events(mut c: Client) -> Vec<bloodmt.mtproto.IncomingEvent> needs { std.sys.Net } fails { std.sys.IoError } {
+    match c.transport.recv_packet()? {
+        .Frame(pkt) => match bloodmt.mtproto.receive_packet(mut c.session, pkt) {
+            .Some(evs) => evs,
+            .None => Vec.new(),
+        },
+        _ => Vec.new(),
+    }
+}
+
+/// Send one RPC request and wait for its rpc_result/rpc_error (up to 32 packets).
+pub fn Client.rpc(mut c: Client, timestamp_ns: u64, body: [u8]) -> Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let sent: bloodmt.mtproto.SentRequest = match c.send_body(timestamp_ns, body)? {
+        .Some(s) => s,
+        .None => return Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None,
+    }
+    let attempts: u64 = 0u64
+    while attempts < 32u64 {
+        let events = c.receive_events()?
+        for i in 0..events.len() {
+            match events[i].clone() {
+                .RpcResult { req_msg_id, result } => if req_msg_id == sent.msg_id { return Option.Some(Result.Ok(result)) },
+                .RpcError { req_msg_id, error } => if req_msg_id == sent.msg_id { return Option.Some(Result.Err(error)) },
+                _ => {}
+            }
+        }
+        attempts += 1u64
+    }
+    Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None
+}
+
+pub fn Client.close(move c: Client) needs { std.sys.Net } {
+    c.transport.close()
+}

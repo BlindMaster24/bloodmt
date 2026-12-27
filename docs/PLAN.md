@@ -14,6 +14,6 @@ Status: active development on Blood 0.0.25; pinned TL layer 237 (tdesktop 0828b3
 ## Next
 - [~] Obfuscated2 header/streams and ObfuscatedTransport (loopback test done); WSS pending.
 - [ ] SRP-6a (2FA) and full auth/sign-in flows.
-- [ ] Session pool persistence/DC migration and high-level client RPC helpers.
+- [~] SessionPool binary persistence done, high-level bloodmt.Client plain RPC done; obfuscated/WSS client and DC migration pending.
 - [ ] Updates getDifference/getChannelDifference loop integration.
 - [ ] Offline fake DC, opt-in live tests, examples, release v0.1.0.

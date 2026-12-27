@@ -1,0 +1,47 @@
+namespace bloodmt.tests
+
+priv fn cl_listener() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 8 })?
+    let port = try { std.sys.Net.local_port(l)? } catch { err => { std.sys.Net.close_quiet(move l); fail err } }
+    (l, port)
+}
+
+priv fn cl_auth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
+
+test "bloodmt.Client performs plain RPC over loopback" {
+    provide { std.sys.Net.Live } {
+        let (listener, port) = cl_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let auth = cl_auth()
+        let client = bloodmt.Client.connect(0x7f000001u32, port, auth.clone(), 77i64, 5i64, 0i64)?
+        defer client.close()
+        let sfd: std.os.Fd = std.sys.Net.accept(listener)?
+        let srv_stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Abridged)
+        let server = bloodmt.transport.TcpTransport { fd: sfd, stream: srv_stream, full_seq: 0u32 }
+        defer server.close()
+        let w = bloodmt.tl.Writer.new()
+        w.write_u32(0x7abe77ecu32)
+        w.write_i64(42i64)
+        let _ = client.send_body(1_700_000_000_000_000_000u64, w.buf) ?? return
+        let status = server.recv_packet()?
+        let frame = match status { .Frame(v) => v, _ => return }
+        let decoded = bloodmt.mtproto.decode_encrypted(auth.clone(), true, frame) ?? return
+        assert decoded.payload.len() == 12u64
+        let res_w = bloodmt.tl.Writer.new()
+        res_w.write_u32(0xf35c6d01u32)
+        res_w.write_i64(decoded.message_id)
+        res_w.write_u32(0x12345678u32)
+        let server_pkt = bloodmt.mtproto.encode_server_packet(auth, 5i64, 77i64, 5000i64, 2i32, res_w.buf, 0x44u8) ?? return
+        server.send_packet(server_pkt)?
+        let events = client.receive_events()?
+        let ok = match events[0u64].clone() {
+            .RpcResult { req_msg_id, result } => req_msg_id == decoded.message_id && result.len() == 4u64,
+            _ => false,
+        }
+        assert ok
+    }
+}
