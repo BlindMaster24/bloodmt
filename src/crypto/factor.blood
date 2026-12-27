@@ -1,0 +1,108 @@
+/// BigInt number theory helpers for Telegram auth: gcd, primality and Pollard rho factorization.
+namespace bloodmt.crypto
+
+priv fn try_rem(a: std.bigint.BigInt, b: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    try { .Some(a.rem(b)?) } catch { std.DivByZero { .. } => Option<std.bigint.BigInt>.None }
+}
+
+priv fn try_div(a: std.bigint.BigInt, b: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    try { .Some(a.div(b)?) } catch { std.DivByZero { .. } => Option<std.bigint.BigInt>.None }
+}
+
+priv fn big_eq(a: std.bigint.BigInt, b: std.bigint.BigInt) -> bool {
+    a.sub(b).is_zero()
+}
+
+/// Greatest common divisor of two integers.
+pub fn gcd(a: std.bigint.BigInt, b: std.bigint.BigInt) -> std.bigint.BigInt {
+    let x = a.abs()
+    let y = b.abs()
+    while !y.is_zero() {
+        let r = try_rem(x, y) ?? return x
+        x = y
+        y = r
+    }
+    x
+}
+
+/// Miller-Rabin probable primality test using deterministic small bases.
+pub fn is_probable_prime(n: std.bigint.BigInt, rounds: u64) -> bool {
+    if n.is_neg() || n.is_zero() { return false }
+    let one = std.bigint.BigInt.one()
+    let two = std.bigint.BigInt.from_u64(2u64)
+    if big_eq(n, one) { return false }
+    if big_eq(n, two) { return true }
+    let even = try_rem(n.clone(), two) ?? return false
+    if even.is_zero() { return false }
+    let nm1 = n.sub(one)
+    let d: std.bigint.BigInt = nm1.clone()
+    let s: u64 = 0u64
+    loop {
+        let r = try_rem(d, two) ?? break
+        if !r.is_zero() { break }
+        d = try_div(d, two) ?? break
+        s += 1u64
+    }
+    let bases: [u64; 12] = [2u64, 3u64, 5u64, 7u64, 11u64, 13u64, 17u64, 19u64, 23u64, 29u64, 31u64, 37u64]
+    let used = if rounds < 12u64 { rounds } else { 12u64 }
+    for bi in 0..used {
+        let b = std.bigint.BigInt.from_u64(bases[bi])
+        let bmod = try_rem(b, n) ?? continue
+        if bmod.is_zero() { continue }
+        let x = mod_pow(bmod, d, n) ?? return false
+        if big_eq(x, one) || big_eq(x, nm1) { continue }
+        let reached = false
+        let cur = x
+        let r: u64 = 1u64
+        while r < s {
+            let sq = cur.mul(cur)
+            cur = try_rem(sq, n) ?? return false
+            if big_eq(cur, nm1) {
+                reached = true
+                break
+            }
+            if big_eq(cur, one) { return false }
+            r += 1u64
+        }
+        if !reached && !big_eq(cur, nm1) { return false }
+    }
+    true
+}
+
+/// Pollard rho: find a non-trivial factor of odd composite n, or None.
+pub fn pollard_rho(n: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    let one = std.bigint.BigInt.one()
+    let c: u64 = 1u64
+    while c <= 16u64 {
+        let x = std.bigint.BigInt.from_u64(2u64)
+        let y = std.bigint.BigInt.from_u64(2u64)
+        let d = one.clone()
+        let steps: u64 = 0u64
+        while steps < 200000u64 && big_eq(d, one) {
+            let x2 = try_rem(x.mul(x), n) ?? return Option<std.bigint.BigInt>.None
+            x = x2.add(std.bigint.BigInt.from_u64(c))
+            let y2 = try_rem(y.mul(y), n) ?? return Option<std.bigint.BigInt>.None
+            let y3 = y2.add(std.bigint.BigInt.from_u64(c))
+            y = try_rem(y3.mul(y3), n) ?? return Option<std.bigint.BigInt>.None
+            let diff = x.sub(y)
+            d = gcd(diff.abs(), n)
+            steps += 1u64
+        }
+        if !big_eq(d, one) && !big_eq(d, n) { return .Some(d.clone()) }
+        c += 1u64
+    }
+    Option<std.bigint.BigInt>.None
+}
+
+/// Factor a semiprime into two non-trivial factors, smaller first.
+pub fn factor_semiprime(n: std.bigint.BigInt) -> Option<(std.bigint.BigInt, std.bigint.BigInt)> {
+    let two = std.bigint.BigInt.from_u64(2u64)
+    let even = try_rem(n.clone(), two) ?? return Option<(std.bigint.BigInt, std.bigint.BigInt)>.None
+    if even.is_zero() {
+        let q = try_div(n, two) ?? return Option<(std.bigint.BigInt, std.bigint.BigInt)>.None
+        return .Some((two, q))
+    }
+    let p = pollard_rho(n.clone()) ?? return Option<(std.bigint.BigInt, std.bigint.BigInt)>.None
+    let q = try_div(n, p.clone()) ?? return Option<(std.bigint.BigInt, std.bigint.BigInt)>.None
+    if p.sub(q.clone()).is_neg() { .Some((p, q)) } else { .Some((q, p)) }
+}

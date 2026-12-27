@@ -1,0 +1,34 @@
+namespace bloodmt.tests
+
+priv fn bi(n: u64) -> std.bigint.BigInt { std.bigint.BigInt.from_u64(n) }
+
+test "gcd computes the greatest common divisor" {
+    assert bloodmt.crypto.gcd(bi(48u64), bi(18u64)).to_str() == "6"
+    assert bloodmt.crypto.gcd(bi(17u64), bi(13u64)).to_str() == "1"
+    assert bloodmt.crypto.gcd(bi(0u64), bi(9u64)).to_str() == "9"
+}
+
+test "is_probable_prime classifies primes and composites" {
+    assert bloodmt.crypto.is_probable_prime(bi(97u64), 12u64) == true
+    assert bloodmt.crypto.is_probable_prime(bi(1000003u64), 12u64) == true
+    assert bloodmt.crypto.is_probable_prime(bi(561u64), 12u64) == false
+    assert bloodmt.crypto.is_probable_prime(bi(1u64), 12u64) == false
+    assert bloodmt.crypto.is_probable_prime(bi(2u64), 12u64) == true
+    assert bloodmt.crypto.is_probable_prime(bi(1000000007u64), 12u64) == true
+}
+
+test "factor_semiprime factors small and 64-bit semiprimes" {
+    let a = bloodmt.crypto.factor_semiprime(bi(15u64)) ?? (bi(0u64), bi(0u64))
+    assert a.0.to_str() == "3" && a.1.to_str() == "5"
+    let b = bloodmt.crypto.factor_semiprime(bi(14u64)) ?? (bi(0u64), bi(0u64))
+    assert b.0.to_str() == "2" && b.1.to_str() == "7"
+    let big = bi(1000003u64).mul(bi(1000033u64))
+    let f = bloodmt.crypto.factor_semiprime(big) ?? (bi(0u64), bi(0u64))
+    assert f.0.to_str() == "1000003"
+    assert f.1.to_str() == "1000033"
+}
+
+test "pollard_rho returns a non-trivial factor" {
+    let f = bloodmt.crypto.pollard_rho(bi(8051u64)) ?? bi(0u64)
+    assert f.to_str() == "83" || f.to_str() == "97"
+}
