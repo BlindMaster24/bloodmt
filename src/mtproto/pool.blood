@@ -1,0 +1,47 @@
+/// Data-center options and authorization key pool for MTProto sessions.
+namespace bloodmt.mtproto
+
+@derive(std.Eq, std.Show)
+pub struct DcOption {
+    pub id: i32
+    pub host: str
+    pub port: u16
+    pub test_mode: bool = false
+}
+
+/// In-memory map of DC id -> 256-byte auth key plus main/media DC selection.
+pub struct SessionPool {
+    pub main_dc: i32
+    pub media_dc: i32
+    pub keys: Map<i32, Vec<u8>>
+}
+
+pub fn SessionPool.new(main_dc: i32, media_dc: i32) -> SessionPool {
+    SessionPool { main_dc, media_dc, keys: Map.new<i32, Vec<u8>>() }
+}
+
+pub fn SessionPool.set_key(mut p: SessionPool, dc_id: i32, auth_key: Vec<u8>) {
+    p.keys.insert(dc_id, auth_key.clone())
+}
+
+pub fn SessionPool.auth_key(p: SessionPool, dc_id: i32) -> Option<Vec<u8>> {
+    match p.keys.lookup(dc_id) {
+        .Some(k) => Option.Some(k.clone()),
+        .None => Option.None,
+    }
+}
+
+pub fn SessionPool.has_key(p: SessionPool, dc_id: i32) -> bool {
+    p.keys.lookup(dc_id).is_some()
+}
+
+/// Pick the DC for a download: media DC when it has a key, otherwise main.
+pub fn SessionPool.download_dc(p: SessionPool) -> i32 {
+    if p.media_dc != 0i32 && p.has_key(p.media_dc) { p.media_dc } else { p.main_dc }
+}
+
+/// Pick the DC for an upload: main DC (media DC gets uploads only if media_dc configured).
+pub fn SessionPool.upload_dc(p: SessionPool) -> i32 {
+    if p.media_dc != 0i32 && p.has_key(p.media_dc) { p.media_dc } else { p.main_dc }
+}
+

@@ -1,0 +1,17 @@
+namespace bloodmt.tests
+
+test "session pool stores keys per DC and selects media DC" {
+    let p = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+    assert !p.has_key(2i32) && p.download_dc() == 2i32 && p.upload_dc() == 2i32
+    let k1: Vec<u8> = Vec.new()
+    k1.push(1u8)
+    k1.push(2u8)
+    p.set_key(2i32, k1.clone())
+    p.set_key(4i32, k1.clone())
+    assert p.has_key(2i32) && p.has_key(4i32)
+    assert p.download_dc() == 4i32 && p.upload_dc() == 4i32
+    let got = p.auth_key(2i32) ?? return
+    assert got.len() == 2u64 && got[1u64] == 2u8
+    assert p.auth_key(9i32) is .None
+    assert bloodmt.mtproto.DcOption { id: 2i32, host: "127.0.0.1", port: 443u16 }.port == 443u16
+}
