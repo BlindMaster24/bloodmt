@@ -1,0 +1,64 @@
+namespace bloodmt.tests
+
+priv fn ob_key() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..32u64 { out.push((i * 3u64 + 1u64).to_u8()) }
+    out
+}
+
+priv fn ob_iv() -> [u8; 16] {
+    let out: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { out[i] = (i * 5u64 + 2u64).to_u8() }
+    out
+}
+
+test "CtrStream matches one-shot ctr_crypt across chunks" {
+    let key = ob_key()
+    let iv = ob_iv()
+    let data: Vec<u8> = Vec.new()
+    for i in 0..40u64 { data.push((i * 7u64 + 3u64).to_u8()) }
+    let one = bloodmt.crypto.ctr_crypt(key.clone(), iv, data.clone()) ?? return
+    let c1 = bloodmt.crypto.CtrStream.new(key.clone(), iv) ?? return
+    let s = c1
+    let out: Vec<u8> = Vec.new()
+    let p1 = bloodmt.crypto.CtrStream.apply(mut s, data[0..5].clone()) ?? return
+    for b in p1 { out.push(b) }
+    let p2 = bloodmt.crypto.CtrStream.apply(mut s, data[5..16].clone()) ?? return
+    for b in p2 { out.push(b) }
+    let p3 = bloodmt.crypto.CtrStream.apply(mut s, data[16..40].clone()) ?? return
+    for b in p3 { out.push(b) }
+    assert out.len() == one.len()
+    for i in 0..out.len() { assert out[i] == one[i] }
+}
+
+test "obfuscated2 header rejects forbidden prefixes and builds tag" {
+    let r: Vec<u8> = Vec.new()
+    for i in 0..64u64 { r.push((i * 11u64 + 5u64).to_u8()) }
+    let tag: Vec<u8> = Vec.new()
+    tag.push(0xefu8)
+    tag.push(0xefu8)
+    tag.push(0xefu8)
+    tag.push(0xefu8)
+    let h = bloodmt.transport.init_obfuscated2(r.clone(), tag.clone()) ?? return
+    assert h.header.len() == 64u64
+    for i in 0..56u64 { assert h.header[i] == r[i] }
+    let pre = r.clone()
+    for j in 0..4u64 { pre[56u64 + j] = tag[j] }
+    let enc_key = r[8..40].clone()
+    let enc_iv: [u8; 16] = [0u8; 16]
+    for j in 0..16u64 { enc_iv[j] = r[40u64 + j] }
+    let expected = bloodmt.crypto.ctr_crypt(enc_key, enc_iv, pre) ?? return
+    for i in 56u64..64u64 { assert h.header[i] == expected[i] }
+    let bad = r.clone()
+    bad[0u64] = 0xefu8
+    assert bloodmt.transport.init_obfuscated2(bad, tag.clone()) is .None
+    let bad2 = r.clone()
+    bad2[0u64] = 'G'
+    bad2[1u64] = 'E'
+    bad2[2u64] = 'T'
+    bad2[3u64] = ' '
+    assert bloodmt.transport.init_obfuscated2(bad2, tag.clone()) is .None
+    let bad3 = r.clone()
+    for i in 4..8u64 { bad3[i] = 0u8 }
+    assert bloodmt.transport.init_obfuscated2(bad3, tag) is .None
+}

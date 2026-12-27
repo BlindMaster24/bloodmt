@@ -1,0 +1,65 @@
+/// Obfuscated2 transport header initialization and stream helpers.
+namespace bloodmt.transport
+
+priv fn copy_range(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+priv fn arr16(data: [u8], start: u64) -> [u8; 16] {
+    let out: [u8; 16] = [0u8; 16]
+    for j in 0..16u64 { out[j] = data[start + j] }
+    out
+}
+
+priv fn forbidden_keyword(random: [u8]) -> bool {
+    let b0 = random[0]
+    let b1 = random[1]
+    let b2 = random[2]
+    let b3 = random[3]
+    let pvrg = b0 == 'P' && b1 == 'V' && b2 == 'r' && b3 == 'G'
+    let get = b0 == 'G' && b1 == 'E' && b2 == 'T' && b3 == ' '
+    let post = b0 == 'P' && b1 == 'O' && b2 == 'S' && b3 == 'T'
+    let eeee = b0 == 0xeeu8 && b1 == 0xeeu8 && b2 == 0xeeu8 && b3 == 0xeeu8
+    pvrg || get || post || eeee
+}
+
+/// Initialized obfuscated2 header with advanced continuous encrypt/decrypt streams.
+pub struct ObfuscatedHeader {
+    pub header: Vec<u8>
+    pub encrypt: bloodmt.crypto.CtrStream
+    pub decrypt: bloodmt.crypto.CtrStream
+}
+
+/// Build an obfuscated2 header from 64 random bytes and a 4-byte transport tag.
+pub fn init_obfuscated2(random: [u8], tag: [u8]) -> Option<ObfuscatedHeader> {
+    if random.len != 64u64 || tag.len != 4u64 { return Option<ObfuscatedHeader>.None }
+    if random[0] == 0xefu8 { return Option<ObfuscatedHeader>.None }
+    if forbidden_keyword(random) { return Option<ObfuscatedHeader>.None }
+    if random[4] == 0u8 && random[5] == 0u8 && random[6] == 0u8 && random[7] == 0u8 {
+        return Option<ObfuscatedHeader>.None
+    }
+    let enc_key = copy_range(random, 8u64, 40u64)
+    let enc_iv = arr16(random, 40u64)
+    let reversed: Vec<u8> = Vec.new()
+    let mut_idx: u64 = 55u64
+    loop {
+        reversed.push(random[mut_idx])
+        if mut_idx == 8u64 { break }
+        mut_idx -= 1u64
+    }
+    let dec_key = copy_range(reversed, 0u64, 32u64)
+    let dec_iv = arr16(reversed, 32u64)
+    let mut_enc = bloodmt.crypto.CtrStream.new(enc_key, enc_iv) ?? return Option<ObfuscatedHeader>.None
+    let dec = bloodmt.crypto.CtrStream.new(dec_key, dec_iv) ?? return Option<ObfuscatedHeader>.None
+    let mut_header = copy_range(random, 0u64, 64u64)
+    for j in 0..4u64 { mut_header[56u64 + j] = tag[j] }
+    let encrypted = bloodmt.crypto.CtrStream.apply(mut mut_enc, mut_header.clone()) ?? return Option<ObfuscatedHeader>.None
+    for j in 56u64..64u64 { mut_header[j] = encrypted[j] }
+    .Some(ObfuscatedHeader { header: mut_header, encrypt: mut_enc, decrypt: dec })
+}

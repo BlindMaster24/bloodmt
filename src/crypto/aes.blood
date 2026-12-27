@@ -263,3 +263,43 @@ pub fn ctr_crypt(key: [u8], iv: [u8; 16], data: [u8]) -> Option<Vec<u8>> {
     }
     .Some(out)
 }
+
+/// Stateful AES-256-CTR stream (continuous across chunks, big-endian counter).
+pub struct CtrStream {
+    priv key: Vec<u8>,
+    priv counter: [u8; 16],
+    priv keystream: [u8; 16],
+    priv pos: u64,
+}
+
+/// Create a continuous CTR stream from a 32-byte key and 16-byte IV.
+pub fn CtrStream.new(key: [u8], iv: [u8; 16]) -> Option<CtrStream> {
+    let k: Vec<u8> = Vec.new()
+    for i in 0..key.len { k.push(key[i]) }
+    .Some(CtrStream { key: k, counter: iv, keystream: [0u8; 16], pos: 16u64 })
+}
+
+/// XOR data with the next bytes of the continuous keystream.
+pub fn CtrStream.apply(mut s: CtrStream, data: [u8]) -> Option<Vec<u8>> {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i < data.len {
+        if s.pos == 16u64 {
+            let cipher = Aes256.new(s.key) ?? return Option<Vec<u8>>.None
+            s.keystream = cipher.encrypt_block(s.counter)
+            let mut_pos: u64 = 16u64
+            loop {
+                if mut_pos == 0u64 { break }
+                mut_pos -= 1u64
+                let next = s.counter[mut_pos] + 1u8
+                s.counter[mut_pos] = next
+                if next != 0u8 { break }
+            }
+            s.pos = 0u64
+        }
+        out.push(data[i] ^ s.keystream[s.pos])
+        s.pos += 1u64
+        i += 1u64
+    }
+    .Some(out)
+}

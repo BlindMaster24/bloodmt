@@ -56,3 +56,4 @@
 - Added encode_ping and Session.send_ping; 1 test (111 total).
 - Added auth.signIn request builder; 1 test (112 total).
 - Added dc_options.all_production helper; 1 test (113 total).
+- Added stateful AES-256-CTR CtrStream, obfuscated2 header bootstrap + continuous streams, 2 tests (115 total).
