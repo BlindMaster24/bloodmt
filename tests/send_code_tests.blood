@@ -1,0 +1,11 @@
+namespace bloodmt.tests
+
+test "auth.sendCode builder emits constructor and fields" {
+    let b = bloodmt.auth.send_code("+1555123", 42i32, "hash")
+    let r = bloodmt.tl.Reader.new(b)
+    assert r.read_u32()? == 0xa677244fu32
+    assert r.read_tl_string()? == "+1555123"
+    assert r.read_i32()? == 42i32
+    assert r.read_tl_string()? == "hash"
+    assert r.read_u32()? == 0xad253d78u32
+}
