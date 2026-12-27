@@ -5,7 +5,7 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 ## Phase 1 — TL schema and generator
 - [ ] 1.1 Workspace scaffold, CI, cache prune, schema provenance.
 - [ ] 1.2 Blood TL parser: combinator lines, ids, flags, bare types, vectors, generics; 100% of api.tl and mtproto.tl parsed or explicitly categorized.
-- [ ] 1.3 IR + deterministic Blood generator: enums for flags/constructors, structs, functions, serialize/deserialize with TL ids and flag bits.
+- [~] 1.3 Generator emits core `mtproto.tl` structs, unions and binary codecs (constructor ids, LE ints, vectors, strings, bytes); 4 tests; flags and full `api.tl` generation pending.
 - [ ] 1.4 Roundtrip tests for representative types/functions and full-schema compile coverage.
 
 ## Phase 2 — crypto

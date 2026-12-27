@@ -1,0 +1,67 @@
+namespace bloodmt.tests
+
+test "generated ResPQ codec roundtrips and writes the TL id" {
+    let nonce = b16("000102030405060708090a0b0c0d0e0f")
+    let server_nonce = b16("101112131415161718191a1b1c1d1e1f")
+    let fps: Vec<i64> = Vec.new()
+    fps.push(123456789i64)
+    fps.push(-42i64)
+    let msg = bloodmt.tl.ResPQ { nonce, server_nonce, pq: "abc", server_public_key_fingerprints: fps }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ResPQ(msg, mut w)
+    assert rsa_to_hex(w.buf[0..4].clone()) == "63241605"
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_ResPQ(mut r)?
+    assert back.pq == "abc"
+    assert rsa_to_hex(back.nonce) == "000102030405060708090a0b0c0d0e0f"
+    assert back.server_public_key_fingerprints.len() == 2u64
+    assert back.server_public_key_fingerprints[0u64] == 123456789i64
+    assert back.server_public_key_fingerprints[1u64] == -42i64
+    assert r.remaining() == 0u64
+}
+
+test "generated PQInnerDataUnion encodes and decodes variants" {
+    let inner = bloodmt.tl.PQInnerDataDc {
+        pq: "pq", p: "p", q: "q",
+        nonce: b16("000102030405060708090a0b0c0d0e0f"),
+        server_nonce: b16("101112131415161718191a1b1c1d1e1f"),
+        new_nonce: k32("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"),
+        dc: 2i32,
+    }
+    let val = bloodmt.tl.PQInnerDataUnion.PQInnerDataDc(inner)
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_PQInnerDataUnion(val, mut w)
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_PQInnerDataUnion(mut r)?
+    let ok = match back {
+        .PQInnerDataDc(v) => v.dc == 2i32 && v.p == "p" && v.q == "q",
+        _ => false,
+    }
+    assert ok
+    assert r.remaining() == 0u64
+}
+
+test "generated vector fields roundtrip" {
+    let salts: Vec<bloodmt.tl.FutureSalt> = Vec.new()
+    salts.push(bloodmt.tl.FutureSalt { valid_since: 10i32, valid_until: 20i32, salt: 99i64 })
+    salts.push(bloodmt.tl.FutureSalt { valid_since: 30i32, valid_until: 40i32, salt: 123456789012i64 })
+    let msg = bloodmt.tl.FutureSalts { req_msg_id: 5i64, now: 1700000000i32, salts }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_FutureSalts(msg, mut w)
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_FutureSalts(mut r)?
+    assert back.salts.len() == 2u64
+    assert back.salts[1u64].salt == 123456789012i64
+    assert r.remaining() == 0u64
+}
+
+test "generated codec rejects truncated frames" {
+    let w = bloodmt.tl.Writer.new()
+    let msg = bloodmt.tl.FutureSalt { valid_since: 1i32, valid_until: 2i32, salt: 3i64 }
+    bloodmt.tl.encode_FutureSalt(msg, mut w)
+    let cut: Vec<u8> = Vec.new()
+    for i in 0..10u64 { cut.push(w.buf[i]) }
+    let r = bloodmt.tl.Reader.new(cut)
+    let failed = try { let _ = bloodmt.tl.decode_FutureSalt(mut r)?; false } catch { bloodmt.tl.TlError { .. } => true }
+    assert failed
+}

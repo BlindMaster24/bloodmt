@@ -1,0 +1,6 @@
+/// Program entry for the TL code generator.
+namespace bloodmt.tlgen.codegen
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    bloodmt.tlgen.codegen_main()?
+}

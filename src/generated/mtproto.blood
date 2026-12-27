@@ -1,0 +1,1997 @@
+/// Generated TL types and codecs. Do not edit by hand.
+namespace bloodmt.tl
+
+/// TL constructor `resPQ` (id 0x05162463).
+@derive(std.Show)
+pub struct ResPQ {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub pq: str,
+    pub server_public_key_fingerprints: Vec<i64>,
+}
+
+/// Serialize ResPQ.
+pub fn encode_ResPQ(x: ResPQ, mut w: Writer) {
+    w.write_u32(0x05162463u32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_tl_string(x.pq)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.server_public_key_fingerprints.len().to_u32())
+    for i0 in 0..x.server_public_key_fingerprints.len() {
+        w.write_i64(x.server_public_key_fingerprints[i0])
+    }
+}
+
+/// Deserialize ResPQ fields after the constructor id.
+pub fn decode_ResPQ_after_id(mut r: Reader) -> ResPQ fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let pq = r.read_tl_string()?
+    let server_public_key_fingerprints = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i64>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i64()?)
+        }
+        list0
+    }
+    ResPQ {
+        nonce,
+        server_nonce,
+        pq,
+        server_public_key_fingerprints,
+    }
+}
+
+/// Deserialize ResPQ including the constructor id.
+pub fn decode_ResPQ(mut r: Reader) -> ResPQ fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x05162463u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ResPQ_after_id(mut r)?
+}
+
+/// TL constructor `p_q_inner_data` (id 0x83c95aec).
+@derive(std.Show)
+pub struct PQInnerData {
+    pub pq: str,
+    pub p: str,
+    pub q: str,
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub new_nonce: [u8; 32],
+}
+
+/// Serialize PQInnerData.
+pub fn encode_PQInnerData(x: PQInnerData, mut w: Writer) {
+    w.write_u32(0x83c95aecu32)
+    w.write_tl_string(x.pq)
+    w.write_tl_string(x.p)
+    w.write_tl_string(x.q)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_bytes32(x.new_nonce)
+}
+
+/// Deserialize PQInnerData fields after the constructor id.
+pub fn decode_PQInnerData_after_id(mut r: Reader) -> PQInnerData fails { TlError } {
+    let pq = r.read_tl_string()?
+    let p = r.read_tl_string()?
+    let q = r.read_tl_string()?
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let new_nonce = r.read_bytes32()?
+    PQInnerData {
+        pq,
+        p,
+        q,
+        nonce,
+        server_nonce,
+        new_nonce,
+    }
+}
+
+/// Deserialize PQInnerData including the constructor id.
+pub fn decode_PQInnerData(mut r: Reader) -> PQInnerData fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x83c95aecu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_PQInnerData_after_id(mut r)?
+}
+
+/// TL constructor `p_q_inner_data_dc` (id 0xa9f55f95).
+@derive(std.Show)
+pub struct PQInnerDataDc {
+    pub pq: str,
+    pub p: str,
+    pub q: str,
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub new_nonce: [u8; 32],
+    pub dc: i32,
+}
+
+/// Serialize PQInnerDataDc.
+pub fn encode_PQInnerDataDc(x: PQInnerDataDc, mut w: Writer) {
+    w.write_u32(0xa9f55f95u32)
+    w.write_tl_string(x.pq)
+    w.write_tl_string(x.p)
+    w.write_tl_string(x.q)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_bytes32(x.new_nonce)
+    w.write_i32(x.dc)
+}
+
+/// Deserialize PQInnerDataDc fields after the constructor id.
+pub fn decode_PQInnerDataDc_after_id(mut r: Reader) -> PQInnerDataDc fails { TlError } {
+    let pq = r.read_tl_string()?
+    let p = r.read_tl_string()?
+    let q = r.read_tl_string()?
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let new_nonce = r.read_bytes32()?
+    let dc = r.read_i32()?
+    PQInnerDataDc {
+        pq,
+        p,
+        q,
+        nonce,
+        server_nonce,
+        new_nonce,
+        dc,
+    }
+}
+
+/// Deserialize PQInnerDataDc including the constructor id.
+pub fn decode_PQInnerDataDc(mut r: Reader) -> PQInnerDataDc fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xa9f55f95u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_PQInnerDataDc_after_id(mut r)?
+}
+
+/// TL constructor `p_q_inner_data_temp` (id 0x3c6a84d4).
+@derive(std.Show)
+pub struct PQInnerDataTemp {
+    pub pq: str,
+    pub p: str,
+    pub q: str,
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub new_nonce: [u8; 32],
+    pub expires_in: i32,
+}
+
+/// Serialize PQInnerDataTemp.
+pub fn encode_PQInnerDataTemp(x: PQInnerDataTemp, mut w: Writer) {
+    w.write_u32(0x3c6a84d4u32)
+    w.write_tl_string(x.pq)
+    w.write_tl_string(x.p)
+    w.write_tl_string(x.q)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_bytes32(x.new_nonce)
+    w.write_i32(x.expires_in)
+}
+
+/// Deserialize PQInnerDataTemp fields after the constructor id.
+pub fn decode_PQInnerDataTemp_after_id(mut r: Reader) -> PQInnerDataTemp fails { TlError } {
+    let pq = r.read_tl_string()?
+    let p = r.read_tl_string()?
+    let q = r.read_tl_string()?
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let new_nonce = r.read_bytes32()?
+    let expires_in = r.read_i32()?
+    PQInnerDataTemp {
+        pq,
+        p,
+        q,
+        nonce,
+        server_nonce,
+        new_nonce,
+        expires_in,
+    }
+}
+
+/// Deserialize PQInnerDataTemp including the constructor id.
+pub fn decode_PQInnerDataTemp(mut r: Reader) -> PQInnerDataTemp fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x3c6a84d4u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_PQInnerDataTemp_after_id(mut r)?
+}
+
+/// TL constructor `p_q_inner_data_temp_dc` (id 0x56fddf88).
+@derive(std.Show)
+pub struct PQInnerDataTempDc {
+    pub pq: str,
+    pub p: str,
+    pub q: str,
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub new_nonce: [u8; 32],
+    pub dc: i32,
+    pub expires_in: i32,
+}
+
+/// Serialize PQInnerDataTempDc.
+pub fn encode_PQInnerDataTempDc(x: PQInnerDataTempDc, mut w: Writer) {
+    w.write_u32(0x56fddf88u32)
+    w.write_tl_string(x.pq)
+    w.write_tl_string(x.p)
+    w.write_tl_string(x.q)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_bytes32(x.new_nonce)
+    w.write_i32(x.dc)
+    w.write_i32(x.expires_in)
+}
+
+/// Deserialize PQInnerDataTempDc fields after the constructor id.
+pub fn decode_PQInnerDataTempDc_after_id(mut r: Reader) -> PQInnerDataTempDc fails { TlError } {
+    let pq = r.read_tl_string()?
+    let p = r.read_tl_string()?
+    let q = r.read_tl_string()?
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let new_nonce = r.read_bytes32()?
+    let dc = r.read_i32()?
+    let expires_in = r.read_i32()?
+    PQInnerDataTempDc {
+        pq,
+        p,
+        q,
+        nonce,
+        server_nonce,
+        new_nonce,
+        dc,
+        expires_in,
+    }
+}
+
+/// Deserialize PQInnerDataTempDc including the constructor id.
+pub fn decode_PQInnerDataTempDc(mut r: Reader) -> PQInnerDataTempDc fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x56fddf88u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_PQInnerDataTempDc_after_id(mut r)?
+}
+
+/// TL constructor `bind_auth_key_inner` (id 0x75a3f765).
+@derive(std.Show)
+pub struct BindAuthKeyInner {
+    pub nonce: i64,
+    pub temp_auth_key_id: i64,
+    pub perm_auth_key_id: i64,
+    pub temp_session_id: i64,
+    pub expires_at: i32,
+}
+
+/// Serialize BindAuthKeyInner.
+pub fn encode_BindAuthKeyInner(x: BindAuthKeyInner, mut w: Writer) {
+    w.write_u32(0x75a3f765u32)
+    w.write_i64(x.nonce)
+    w.write_i64(x.temp_auth_key_id)
+    w.write_i64(x.perm_auth_key_id)
+    w.write_i64(x.temp_session_id)
+    w.write_i32(x.expires_at)
+}
+
+/// Deserialize BindAuthKeyInner fields after the constructor id.
+pub fn decode_BindAuthKeyInner_after_id(mut r: Reader) -> BindAuthKeyInner fails { TlError } {
+    let nonce = r.read_i64()?
+    let temp_auth_key_id = r.read_i64()?
+    let perm_auth_key_id = r.read_i64()?
+    let temp_session_id = r.read_i64()?
+    let expires_at = r.read_i32()?
+    BindAuthKeyInner {
+        nonce,
+        temp_auth_key_id,
+        perm_auth_key_id,
+        temp_session_id,
+        expires_at,
+    }
+}
+
+/// Deserialize BindAuthKeyInner including the constructor id.
+pub fn decode_BindAuthKeyInner(mut r: Reader) -> BindAuthKeyInner fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x75a3f765u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_BindAuthKeyInner_after_id(mut r)?
+}
+
+/// TL constructor `server_DH_params_fail` (id 0x79cb045d).
+@derive(std.Show)
+pub struct ServerDHParamsFail {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub new_nonce_hash: [u8; 16],
+}
+
+/// Serialize ServerDHParamsFail.
+pub fn encode_ServerDHParamsFail(x: ServerDHParamsFail, mut w: Writer) {
+    w.write_u32(0x79cb045du32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_bytes16(x.new_nonce_hash)
+}
+
+/// Deserialize ServerDHParamsFail fields after the constructor id.
+pub fn decode_ServerDHParamsFail_after_id(mut r: Reader) -> ServerDHParamsFail fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let new_nonce_hash = r.read_bytes16()?
+    ServerDHParamsFail {
+        nonce,
+        server_nonce,
+        new_nonce_hash,
+    }
+}
+
+/// Deserialize ServerDHParamsFail including the constructor id.
+pub fn decode_ServerDHParamsFail(mut r: Reader) -> ServerDHParamsFail fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x79cb045du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ServerDHParamsFail_after_id(mut r)?
+}
+
+/// TL constructor `server_DH_params_ok` (id 0xd0e8075c).
+@derive(std.Show)
+pub struct ServerDHParamsOk {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub encrypted_answer: str,
+}
+
+/// Serialize ServerDHParamsOk.
+pub fn encode_ServerDHParamsOk(x: ServerDHParamsOk, mut w: Writer) {
+    w.write_u32(0xd0e8075cu32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_tl_string(x.encrypted_answer)
+}
+
+/// Deserialize ServerDHParamsOk fields after the constructor id.
+pub fn decode_ServerDHParamsOk_after_id(mut r: Reader) -> ServerDHParamsOk fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let encrypted_answer = r.read_tl_string()?
+    ServerDHParamsOk {
+        nonce,
+        server_nonce,
+        encrypted_answer,
+    }
+}
+
+/// Deserialize ServerDHParamsOk including the constructor id.
+pub fn decode_ServerDHParamsOk(mut r: Reader) -> ServerDHParamsOk fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd0e8075cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ServerDHParamsOk_after_id(mut r)?
+}
+
+/// TL constructor `server_DH_inner_data` (id 0xb5890dba).
+@derive(std.Show)
+pub struct ServerDHInnerData {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub g: i32,
+    pub dh_prime: str,
+    pub g_a: str,
+    pub server_time: i32,
+}
+
+/// Serialize ServerDHInnerData.
+pub fn encode_ServerDHInnerData(x: ServerDHInnerData, mut w: Writer) {
+    w.write_u32(0xb5890dbau32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_i32(x.g)
+    w.write_tl_string(x.dh_prime)
+    w.write_tl_string(x.g_a)
+    w.write_i32(x.server_time)
+}
+
+/// Deserialize ServerDHInnerData fields after the constructor id.
+pub fn decode_ServerDHInnerData_after_id(mut r: Reader) -> ServerDHInnerData fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let g = r.read_i32()?
+    let dh_prime = r.read_tl_string()?
+    let g_a = r.read_tl_string()?
+    let server_time = r.read_i32()?
+    ServerDHInnerData {
+        nonce,
+        server_nonce,
+        g,
+        dh_prime,
+        g_a,
+        server_time,
+    }
+}
+
+/// Deserialize ServerDHInnerData including the constructor id.
+pub fn decode_ServerDHInnerData(mut r: Reader) -> ServerDHInnerData fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb5890dbau32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ServerDHInnerData_after_id(mut r)?
+}
+
+/// TL constructor `client_DH_inner_data` (id 0x6643b654).
+@derive(std.Show)
+pub struct ClientDHInnerData {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub retry_id: i64,
+    pub g_b: str,
+}
+
+/// Serialize ClientDHInnerData.
+pub fn encode_ClientDHInnerData(x: ClientDHInnerData, mut w: Writer) {
+    w.write_u32(0x6643b654u32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_i64(x.retry_id)
+    w.write_tl_string(x.g_b)
+}
+
+/// Deserialize ClientDHInnerData fields after the constructor id.
+pub fn decode_ClientDHInnerData_after_id(mut r: Reader) -> ClientDHInnerData fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let retry_id = r.read_i64()?
+    let g_b = r.read_tl_string()?
+    ClientDHInnerData {
+        nonce,
+        server_nonce,
+        retry_id,
+        g_b,
+    }
+}
+
+/// Deserialize ClientDHInnerData including the constructor id.
+pub fn decode_ClientDHInnerData(mut r: Reader) -> ClientDHInnerData fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x6643b654u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ClientDHInnerData_after_id(mut r)?
+}
+
+/// TL constructor `dh_gen_ok` (id 0x3bcbf734).
+@derive(std.Show)
+pub struct DhGenOk {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub new_nonce_hash1: [u8; 16],
+}
+
+/// Serialize DhGenOk.
+pub fn encode_DhGenOk(x: DhGenOk, mut w: Writer) {
+    w.write_u32(0x3bcbf734u32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_bytes16(x.new_nonce_hash1)
+}
+
+/// Deserialize DhGenOk fields after the constructor id.
+pub fn decode_DhGenOk_after_id(mut r: Reader) -> DhGenOk fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let new_nonce_hash1 = r.read_bytes16()?
+    DhGenOk {
+        nonce,
+        server_nonce,
+        new_nonce_hash1,
+    }
+}
+
+/// Deserialize DhGenOk including the constructor id.
+pub fn decode_DhGenOk(mut r: Reader) -> DhGenOk fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x3bcbf734u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DhGenOk_after_id(mut r)?
+}
+
+/// TL constructor `dh_gen_retry` (id 0x46dc1fb9).
+@derive(std.Show)
+pub struct DhGenRetry {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub new_nonce_hash2: [u8; 16],
+}
+
+/// Serialize DhGenRetry.
+pub fn encode_DhGenRetry(x: DhGenRetry, mut w: Writer) {
+    w.write_u32(0x46dc1fb9u32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_bytes16(x.new_nonce_hash2)
+}
+
+/// Deserialize DhGenRetry fields after the constructor id.
+pub fn decode_DhGenRetry_after_id(mut r: Reader) -> DhGenRetry fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let new_nonce_hash2 = r.read_bytes16()?
+    DhGenRetry {
+        nonce,
+        server_nonce,
+        new_nonce_hash2,
+    }
+}
+
+/// Deserialize DhGenRetry including the constructor id.
+pub fn decode_DhGenRetry(mut r: Reader) -> DhGenRetry fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x46dc1fb9u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DhGenRetry_after_id(mut r)?
+}
+
+/// TL constructor `dh_gen_fail` (id 0xa69dae02).
+@derive(std.Show)
+pub struct DhGenFail {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub new_nonce_hash3: [u8; 16],
+}
+
+/// Serialize DhGenFail.
+pub fn encode_DhGenFail(x: DhGenFail, mut w: Writer) {
+    w.write_u32(0xa69dae02u32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_bytes16(x.new_nonce_hash3)
+}
+
+/// Deserialize DhGenFail fields after the constructor id.
+pub fn decode_DhGenFail_after_id(mut r: Reader) -> DhGenFail fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let new_nonce_hash3 = r.read_bytes16()?
+    DhGenFail {
+        nonce,
+        server_nonce,
+        new_nonce_hash3,
+    }
+}
+
+/// Deserialize DhGenFail including the constructor id.
+pub fn decode_DhGenFail(mut r: Reader) -> DhGenFail fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xa69dae02u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DhGenFail_after_id(mut r)?
+}
+
+/// TL constructor `destroy_auth_key_ok` (id 0xf660e1d4).
+@derive(std.Show)
+pub struct DestroyAuthKeyOk {
+}
+
+/// Serialize DestroyAuthKeyOk.
+pub fn encode_DestroyAuthKeyOk(x: DestroyAuthKeyOk, mut w: Writer) {
+    w.write_u32(0xf660e1d4u32)
+}
+
+/// Deserialize DestroyAuthKeyOk fields after the constructor id.
+pub fn decode_DestroyAuthKeyOk_after_id(mut r: Reader) -> DestroyAuthKeyOk fails { TlError } {
+    DestroyAuthKeyOk {
+    }
+}
+
+/// Deserialize DestroyAuthKeyOk including the constructor id.
+pub fn decode_DestroyAuthKeyOk(mut r: Reader) -> DestroyAuthKeyOk fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf660e1d4u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DestroyAuthKeyOk_after_id(mut r)?
+}
+
+/// TL constructor `destroy_auth_key_none` (id 0x0a9f2259).
+@derive(std.Show)
+pub struct DestroyAuthKeyNone {
+}
+
+/// Serialize DestroyAuthKeyNone.
+pub fn encode_DestroyAuthKeyNone(x: DestroyAuthKeyNone, mut w: Writer) {
+    w.write_u32(0x0a9f2259u32)
+}
+
+/// Deserialize DestroyAuthKeyNone fields after the constructor id.
+pub fn decode_DestroyAuthKeyNone_after_id(mut r: Reader) -> DestroyAuthKeyNone fails { TlError } {
+    DestroyAuthKeyNone {
+    }
+}
+
+/// Deserialize DestroyAuthKeyNone including the constructor id.
+pub fn decode_DestroyAuthKeyNone(mut r: Reader) -> DestroyAuthKeyNone fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x0a9f2259u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DestroyAuthKeyNone_after_id(mut r)?
+}
+
+/// TL constructor `destroy_auth_key_fail` (id 0xea109b13).
+@derive(std.Show)
+pub struct DestroyAuthKeyFail {
+}
+
+/// Serialize DestroyAuthKeyFail.
+pub fn encode_DestroyAuthKeyFail(x: DestroyAuthKeyFail, mut w: Writer) {
+    w.write_u32(0xea109b13u32)
+}
+
+/// Deserialize DestroyAuthKeyFail fields after the constructor id.
+pub fn decode_DestroyAuthKeyFail_after_id(mut r: Reader) -> DestroyAuthKeyFail fails { TlError } {
+    DestroyAuthKeyFail {
+    }
+}
+
+/// Deserialize DestroyAuthKeyFail including the constructor id.
+pub fn decode_DestroyAuthKeyFail(mut r: Reader) -> DestroyAuthKeyFail fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xea109b13u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DestroyAuthKeyFail_after_id(mut r)?
+}
+
+/// TL constructor `req_pq` (id 0x60469778).
+@derive(std.Show)
+pub struct ReqPq {
+    pub nonce: [u8; 16],
+}
+
+/// Serialize ReqPq.
+pub fn encode_ReqPq(x: ReqPq, mut w: Writer) {
+    w.write_u32(0x60469778u32)
+    w.write_bytes16(x.nonce)
+}
+
+/// Deserialize ReqPq fields after the constructor id.
+pub fn decode_ReqPq_after_id(mut r: Reader) -> ReqPq fails { TlError } {
+    let nonce = r.read_bytes16()?
+    ReqPq {
+        nonce,
+    }
+}
+
+/// Deserialize ReqPq including the constructor id.
+pub fn decode_ReqPq(mut r: Reader) -> ReqPq fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x60469778u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ReqPq_after_id(mut r)?
+}
+
+/// TL constructor `req_pq_multi` (id 0xbe7e8ef1).
+@derive(std.Show)
+pub struct ReqPqMulti {
+    pub nonce: [u8; 16],
+}
+
+/// Serialize ReqPqMulti.
+pub fn encode_ReqPqMulti(x: ReqPqMulti, mut w: Writer) {
+    w.write_u32(0xbe7e8ef1u32)
+    w.write_bytes16(x.nonce)
+}
+
+/// Deserialize ReqPqMulti fields after the constructor id.
+pub fn decode_ReqPqMulti_after_id(mut r: Reader) -> ReqPqMulti fails { TlError } {
+    let nonce = r.read_bytes16()?
+    ReqPqMulti {
+        nonce,
+    }
+}
+
+/// Deserialize ReqPqMulti including the constructor id.
+pub fn decode_ReqPqMulti(mut r: Reader) -> ReqPqMulti fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xbe7e8ef1u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ReqPqMulti_after_id(mut r)?
+}
+
+/// TL constructor `req_DH_params` (id 0xd712e4be).
+@derive(std.Show)
+pub struct ReqDHParams {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub p: str,
+    pub q: str,
+    pub public_key_fingerprint: i64,
+    pub encrypted_data: str,
+}
+
+/// Serialize ReqDHParams.
+pub fn encode_ReqDHParams(x: ReqDHParams, mut w: Writer) {
+    w.write_u32(0xd712e4beu32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_tl_string(x.p)
+    w.write_tl_string(x.q)
+    w.write_i64(x.public_key_fingerprint)
+    w.write_tl_string(x.encrypted_data)
+}
+
+/// Deserialize ReqDHParams fields after the constructor id.
+pub fn decode_ReqDHParams_after_id(mut r: Reader) -> ReqDHParams fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let p = r.read_tl_string()?
+    let q = r.read_tl_string()?
+    let public_key_fingerprint = r.read_i64()?
+    let encrypted_data = r.read_tl_string()?
+    ReqDHParams {
+        nonce,
+        server_nonce,
+        p,
+        q,
+        public_key_fingerprint,
+        encrypted_data,
+    }
+}
+
+/// Deserialize ReqDHParams including the constructor id.
+pub fn decode_ReqDHParams(mut r: Reader) -> ReqDHParams fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd712e4beu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ReqDHParams_after_id(mut r)?
+}
+
+/// TL constructor `set_client_DH_params` (id 0xf5045f1f).
+@derive(std.Show)
+pub struct SetClientDHParams {
+    pub nonce: [u8; 16],
+    pub server_nonce: [u8; 16],
+    pub encrypted_data: str,
+}
+
+/// Serialize SetClientDHParams.
+pub fn encode_SetClientDHParams(x: SetClientDHParams, mut w: Writer) {
+    w.write_u32(0xf5045f1fu32)
+    w.write_bytes16(x.nonce)
+    w.write_bytes16(x.server_nonce)
+    w.write_tl_string(x.encrypted_data)
+}
+
+/// Deserialize SetClientDHParams fields after the constructor id.
+pub fn decode_SetClientDHParams_after_id(mut r: Reader) -> SetClientDHParams fails { TlError } {
+    let nonce = r.read_bytes16()?
+    let server_nonce = r.read_bytes16()?
+    let encrypted_data = r.read_tl_string()?
+    SetClientDHParams {
+        nonce,
+        server_nonce,
+        encrypted_data,
+    }
+}
+
+/// Deserialize SetClientDHParams including the constructor id.
+pub fn decode_SetClientDHParams(mut r: Reader) -> SetClientDHParams fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf5045f1fu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_SetClientDHParams_after_id(mut r)?
+}
+
+/// TL constructor `destroy_auth_key` (id 0xd1435160).
+@derive(std.Show)
+pub struct DestroyAuthKey {
+}
+
+/// Serialize DestroyAuthKey.
+pub fn encode_DestroyAuthKey(x: DestroyAuthKey, mut w: Writer) {
+    w.write_u32(0xd1435160u32)
+}
+
+/// Deserialize DestroyAuthKey fields after the constructor id.
+pub fn decode_DestroyAuthKey_after_id(mut r: Reader) -> DestroyAuthKey fails { TlError } {
+    DestroyAuthKey {
+    }
+}
+
+/// Deserialize DestroyAuthKey including the constructor id.
+pub fn decode_DestroyAuthKey(mut r: Reader) -> DestroyAuthKey fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd1435160u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DestroyAuthKey_after_id(mut r)?
+}
+
+/// TL constructor `msgs_ack` (id 0x62d6b459).
+@derive(std.Show)
+pub struct MsgsAck {
+    pub msg_ids: Vec<i64>,
+}
+
+/// Serialize MsgsAck.
+pub fn encode_MsgsAck(x: MsgsAck, mut w: Writer) {
+    w.write_u32(0x62d6b459u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.msg_ids.len().to_u32())
+    for i0 in 0..x.msg_ids.len() {
+        w.write_i64(x.msg_ids[i0])
+    }
+}
+
+/// Deserialize MsgsAck fields after the constructor id.
+pub fn decode_MsgsAck_after_id(mut r: Reader) -> MsgsAck fails { TlError } {
+    let msg_ids = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i64>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i64()?)
+        }
+        list0
+    }
+    MsgsAck {
+        msg_ids,
+    }
+}
+
+/// Deserialize MsgsAck including the constructor id.
+pub fn decode_MsgsAck(mut r: Reader) -> MsgsAck fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x62d6b459u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MsgsAck_after_id(mut r)?
+}
+
+/// TL constructor `bad_msg_notification` (id 0xa7eff811).
+@derive(std.Show)
+pub struct BadMsgNotification {
+    pub bad_msg_id: i64,
+    pub bad_msg_seqno: i32,
+    pub error_code: i32,
+}
+
+/// Serialize BadMsgNotification.
+pub fn encode_BadMsgNotification(x: BadMsgNotification, mut w: Writer) {
+    w.write_u32(0xa7eff811u32)
+    w.write_i64(x.bad_msg_id)
+    w.write_i32(x.bad_msg_seqno)
+    w.write_i32(x.error_code)
+}
+
+/// Deserialize BadMsgNotification fields after the constructor id.
+pub fn decode_BadMsgNotification_after_id(mut r: Reader) -> BadMsgNotification fails { TlError } {
+    let bad_msg_id = r.read_i64()?
+    let bad_msg_seqno = r.read_i32()?
+    let error_code = r.read_i32()?
+    BadMsgNotification {
+        bad_msg_id,
+        bad_msg_seqno,
+        error_code,
+    }
+}
+
+/// Deserialize BadMsgNotification including the constructor id.
+pub fn decode_BadMsgNotification(mut r: Reader) -> BadMsgNotification fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xa7eff811u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_BadMsgNotification_after_id(mut r)?
+}
+
+/// TL constructor `bad_server_salt` (id 0xedab447b).
+@derive(std.Show)
+pub struct BadServerSalt {
+    pub bad_msg_id: i64,
+    pub bad_msg_seqno: i32,
+    pub error_code: i32,
+    pub new_server_salt: i64,
+}
+
+/// Serialize BadServerSalt.
+pub fn encode_BadServerSalt(x: BadServerSalt, mut w: Writer) {
+    w.write_u32(0xedab447bu32)
+    w.write_i64(x.bad_msg_id)
+    w.write_i32(x.bad_msg_seqno)
+    w.write_i32(x.error_code)
+    w.write_i64(x.new_server_salt)
+}
+
+/// Deserialize BadServerSalt fields after the constructor id.
+pub fn decode_BadServerSalt_after_id(mut r: Reader) -> BadServerSalt fails { TlError } {
+    let bad_msg_id = r.read_i64()?
+    let bad_msg_seqno = r.read_i32()?
+    let error_code = r.read_i32()?
+    let new_server_salt = r.read_i64()?
+    BadServerSalt {
+        bad_msg_id,
+        bad_msg_seqno,
+        error_code,
+        new_server_salt,
+    }
+}
+
+/// Deserialize BadServerSalt including the constructor id.
+pub fn decode_BadServerSalt(mut r: Reader) -> BadServerSalt fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xedab447bu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_BadServerSalt_after_id(mut r)?
+}
+
+/// TL constructor `msgs_state_req` (id 0xda69fb52).
+@derive(std.Show)
+pub struct MsgsStateReq {
+    pub msg_ids: Vec<i64>,
+}
+
+/// Serialize MsgsStateReq.
+pub fn encode_MsgsStateReq(x: MsgsStateReq, mut w: Writer) {
+    w.write_u32(0xda69fb52u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.msg_ids.len().to_u32())
+    for i0 in 0..x.msg_ids.len() {
+        w.write_i64(x.msg_ids[i0])
+    }
+}
+
+/// Deserialize MsgsStateReq fields after the constructor id.
+pub fn decode_MsgsStateReq_after_id(mut r: Reader) -> MsgsStateReq fails { TlError } {
+    let msg_ids = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i64>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i64()?)
+        }
+        list0
+    }
+    MsgsStateReq {
+        msg_ids,
+    }
+}
+
+/// Deserialize MsgsStateReq including the constructor id.
+pub fn decode_MsgsStateReq(mut r: Reader) -> MsgsStateReq fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xda69fb52u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MsgsStateReq_after_id(mut r)?
+}
+
+/// TL constructor `msgs_state_info` (id 0x04deb57d).
+@derive(std.Show)
+pub struct MsgsStateInfo {
+    pub req_msg_id: i64,
+    pub info: str,
+}
+
+/// Serialize MsgsStateInfo.
+pub fn encode_MsgsStateInfo(x: MsgsStateInfo, mut w: Writer) {
+    w.write_u32(0x04deb57du32)
+    w.write_i64(x.req_msg_id)
+    w.write_tl_string(x.info)
+}
+
+/// Deserialize MsgsStateInfo fields after the constructor id.
+pub fn decode_MsgsStateInfo_after_id(mut r: Reader) -> MsgsStateInfo fails { TlError } {
+    let req_msg_id = r.read_i64()?
+    let info = r.read_tl_string()?
+    MsgsStateInfo {
+        req_msg_id,
+        info,
+    }
+}
+
+/// Deserialize MsgsStateInfo including the constructor id.
+pub fn decode_MsgsStateInfo(mut r: Reader) -> MsgsStateInfo fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x04deb57du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MsgsStateInfo_after_id(mut r)?
+}
+
+/// TL constructor `msgs_all_info` (id 0x8cc0d131).
+@derive(std.Show)
+pub struct MsgsAllInfo {
+    pub msg_ids: Vec<i64>,
+    pub info: str,
+}
+
+/// Serialize MsgsAllInfo.
+pub fn encode_MsgsAllInfo(x: MsgsAllInfo, mut w: Writer) {
+    w.write_u32(0x8cc0d131u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.msg_ids.len().to_u32())
+    for i0 in 0..x.msg_ids.len() {
+        w.write_i64(x.msg_ids[i0])
+    }
+    w.write_tl_string(x.info)
+}
+
+/// Deserialize MsgsAllInfo fields after the constructor id.
+pub fn decode_MsgsAllInfo_after_id(mut r: Reader) -> MsgsAllInfo fails { TlError } {
+    let msg_ids = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i64>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i64()?)
+        }
+        list0
+    }
+    let info = r.read_tl_string()?
+    MsgsAllInfo {
+        msg_ids,
+        info,
+    }
+}
+
+/// Deserialize MsgsAllInfo including the constructor id.
+pub fn decode_MsgsAllInfo(mut r: Reader) -> MsgsAllInfo fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x8cc0d131u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MsgsAllInfo_after_id(mut r)?
+}
+
+/// TL constructor `msg_detailed_info` (id 0x276d3ec6).
+@derive(std.Show)
+pub struct MsgDetailedInfo {
+    pub msg_id: i64,
+    pub answer_msg_id: i64,
+    pub bytes: i32,
+    pub status: i32,
+}
+
+/// Serialize MsgDetailedInfo.
+pub fn encode_MsgDetailedInfo(x: MsgDetailedInfo, mut w: Writer) {
+    w.write_u32(0x276d3ec6u32)
+    w.write_i64(x.msg_id)
+    w.write_i64(x.answer_msg_id)
+    w.write_i32(x.bytes)
+    w.write_i32(x.status)
+}
+
+/// Deserialize MsgDetailedInfo fields after the constructor id.
+pub fn decode_MsgDetailedInfo_after_id(mut r: Reader) -> MsgDetailedInfo fails { TlError } {
+    let msg_id = r.read_i64()?
+    let answer_msg_id = r.read_i64()?
+    let bytes = r.read_i32()?
+    let status = r.read_i32()?
+    MsgDetailedInfo {
+        msg_id,
+        answer_msg_id,
+        bytes,
+        status,
+    }
+}
+
+/// Deserialize MsgDetailedInfo including the constructor id.
+pub fn decode_MsgDetailedInfo(mut r: Reader) -> MsgDetailedInfo fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x276d3ec6u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MsgDetailedInfo_after_id(mut r)?
+}
+
+/// TL constructor `msg_new_detailed_info` (id 0x809db6df).
+@derive(std.Show)
+pub struct MsgNewDetailedInfo {
+    pub answer_msg_id: i64,
+    pub bytes: i32,
+    pub status: i32,
+}
+
+/// Serialize MsgNewDetailedInfo.
+pub fn encode_MsgNewDetailedInfo(x: MsgNewDetailedInfo, mut w: Writer) {
+    w.write_u32(0x809db6dfu32)
+    w.write_i64(x.answer_msg_id)
+    w.write_i32(x.bytes)
+    w.write_i32(x.status)
+}
+
+/// Deserialize MsgNewDetailedInfo fields after the constructor id.
+pub fn decode_MsgNewDetailedInfo_after_id(mut r: Reader) -> MsgNewDetailedInfo fails { TlError } {
+    let answer_msg_id = r.read_i64()?
+    let bytes = r.read_i32()?
+    let status = r.read_i32()?
+    MsgNewDetailedInfo {
+        answer_msg_id,
+        bytes,
+        status,
+    }
+}
+
+/// Deserialize MsgNewDetailedInfo including the constructor id.
+pub fn decode_MsgNewDetailedInfo(mut r: Reader) -> MsgNewDetailedInfo fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x809db6dfu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MsgNewDetailedInfo_after_id(mut r)?
+}
+
+/// TL constructor `msg_resend_req` (id 0x7d861a08).
+@derive(std.Show)
+pub struct MsgResendReq {
+    pub msg_ids: Vec<i64>,
+}
+
+/// Serialize MsgResendReq.
+pub fn encode_MsgResendReq(x: MsgResendReq, mut w: Writer) {
+    w.write_u32(0x7d861a08u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.msg_ids.len().to_u32())
+    for i0 in 0..x.msg_ids.len() {
+        w.write_i64(x.msg_ids[i0])
+    }
+}
+
+/// Deserialize MsgResendReq fields after the constructor id.
+pub fn decode_MsgResendReq_after_id(mut r: Reader) -> MsgResendReq fails { TlError } {
+    let msg_ids = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i64>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i64()?)
+        }
+        list0
+    }
+    MsgResendReq {
+        msg_ids,
+    }
+}
+
+/// Deserialize MsgResendReq including the constructor id.
+pub fn decode_MsgResendReq(mut r: Reader) -> MsgResendReq fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x7d861a08u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MsgResendReq_after_id(mut r)?
+}
+
+/// TL constructor `rpc_error` (id 0x2144ca19).
+@derive(std.Show)
+pub struct RpcError {
+    pub error_code: i32,
+    pub error_message: str,
+}
+
+/// Serialize RpcError.
+pub fn encode_RpcError(x: RpcError, mut w: Writer) {
+    w.write_u32(0x2144ca19u32)
+    w.write_i32(x.error_code)
+    w.write_tl_string(x.error_message)
+}
+
+/// Deserialize RpcError fields after the constructor id.
+pub fn decode_RpcError_after_id(mut r: Reader) -> RpcError fails { TlError } {
+    let error_code = r.read_i32()?
+    let error_message = r.read_tl_string()?
+    RpcError {
+        error_code,
+        error_message,
+    }
+}
+
+/// Deserialize RpcError including the constructor id.
+pub fn decode_RpcError(mut r: Reader) -> RpcError fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x2144ca19u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_RpcError_after_id(mut r)?
+}
+
+/// TL constructor `rpc_answer_unknown` (id 0x5e2ad36e).
+@derive(std.Show)
+pub struct RpcAnswerUnknown {
+}
+
+/// Serialize RpcAnswerUnknown.
+pub fn encode_RpcAnswerUnknown(x: RpcAnswerUnknown, mut w: Writer) {
+    w.write_u32(0x5e2ad36eu32)
+}
+
+/// Deserialize RpcAnswerUnknown fields after the constructor id.
+pub fn decode_RpcAnswerUnknown_after_id(mut r: Reader) -> RpcAnswerUnknown fails { TlError } {
+    RpcAnswerUnknown {
+    }
+}
+
+/// Deserialize RpcAnswerUnknown including the constructor id.
+pub fn decode_RpcAnswerUnknown(mut r: Reader) -> RpcAnswerUnknown fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5e2ad36eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_RpcAnswerUnknown_after_id(mut r)?
+}
+
+/// TL constructor `rpc_answer_dropped_running` (id 0xcd78e586).
+@derive(std.Show)
+pub struct RpcAnswerDroppedRunning {
+}
+
+/// Serialize RpcAnswerDroppedRunning.
+pub fn encode_RpcAnswerDroppedRunning(x: RpcAnswerDroppedRunning, mut w: Writer) {
+    w.write_u32(0xcd78e586u32)
+}
+
+/// Deserialize RpcAnswerDroppedRunning fields after the constructor id.
+pub fn decode_RpcAnswerDroppedRunning_after_id(mut r: Reader) -> RpcAnswerDroppedRunning fails { TlError } {
+    RpcAnswerDroppedRunning {
+    }
+}
+
+/// Deserialize RpcAnswerDroppedRunning including the constructor id.
+pub fn decode_RpcAnswerDroppedRunning(mut r: Reader) -> RpcAnswerDroppedRunning fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xcd78e586u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_RpcAnswerDroppedRunning_after_id(mut r)?
+}
+
+/// TL constructor `rpc_answer_dropped` (id 0xa43ad8b7).
+@derive(std.Show)
+pub struct RpcAnswerDropped {
+    pub msg_id: i64,
+    pub seq_no: i32,
+    pub bytes: i32,
+}
+
+/// Serialize RpcAnswerDropped.
+pub fn encode_RpcAnswerDropped(x: RpcAnswerDropped, mut w: Writer) {
+    w.write_u32(0xa43ad8b7u32)
+    w.write_i64(x.msg_id)
+    w.write_i32(x.seq_no)
+    w.write_i32(x.bytes)
+}
+
+/// Deserialize RpcAnswerDropped fields after the constructor id.
+pub fn decode_RpcAnswerDropped_after_id(mut r: Reader) -> RpcAnswerDropped fails { TlError } {
+    let msg_id = r.read_i64()?
+    let seq_no = r.read_i32()?
+    let bytes = r.read_i32()?
+    RpcAnswerDropped {
+        msg_id,
+        seq_no,
+        bytes,
+    }
+}
+
+/// Deserialize RpcAnswerDropped including the constructor id.
+pub fn decode_RpcAnswerDropped(mut r: Reader) -> RpcAnswerDropped fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xa43ad8b7u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_RpcAnswerDropped_after_id(mut r)?
+}
+
+/// TL constructor `future_salt` (id 0x0949d9dc).
+@derive(std.Show)
+pub struct FutureSalt {
+    pub valid_since: i32,
+    pub valid_until: i32,
+    pub salt: i64,
+}
+
+/// Serialize FutureSalt.
+pub fn encode_FutureSalt(x: FutureSalt, mut w: Writer) {
+    w.write_u32(0x0949d9dcu32)
+    w.write_i32(x.valid_since)
+    w.write_i32(x.valid_until)
+    w.write_i64(x.salt)
+}
+
+/// Deserialize FutureSalt fields after the constructor id.
+pub fn decode_FutureSalt_after_id(mut r: Reader) -> FutureSalt fails { TlError } {
+    let valid_since = r.read_i32()?
+    let valid_until = r.read_i32()?
+    let salt = r.read_i64()?
+    FutureSalt {
+        valid_since,
+        valid_until,
+        salt,
+    }
+}
+
+/// Deserialize FutureSalt including the constructor id.
+pub fn decode_FutureSalt(mut r: Reader) -> FutureSalt fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x0949d9dcu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_FutureSalt_after_id(mut r)?
+}
+
+/// TL constructor `future_salts` (id 0xae500895).
+@derive(std.Show)
+pub struct FutureSalts {
+    pub req_msg_id: i64,
+    pub now: i32,
+    pub salts: Vec<FutureSalt>,
+}
+
+/// Serialize FutureSalts.
+pub fn encode_FutureSalts(x: FutureSalts, mut w: Writer) {
+    w.write_u32(0xae500895u32)
+    w.write_i64(x.req_msg_id)
+    w.write_i32(x.now)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.salts.len().to_u32())
+    for i0 in 0..x.salts.len() {
+        encode_FutureSalt(x.salts[i0], mut w)
+    }
+}
+
+/// Deserialize FutureSalts fields after the constructor id.
+pub fn decode_FutureSalts_after_id(mut r: Reader) -> FutureSalts fails { TlError } {
+    let req_msg_id = r.read_i64()?
+    let now = r.read_i32()?
+    let salts = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<FutureSalt>()
+        for i0 in 0..n0 {
+            list0.push(decode_FutureSalt(mut r)?)
+        }
+        list0
+    }
+    FutureSalts {
+        req_msg_id,
+        now,
+        salts,
+    }
+}
+
+/// Deserialize FutureSalts including the constructor id.
+pub fn decode_FutureSalts(mut r: Reader) -> FutureSalts fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xae500895u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_FutureSalts_after_id(mut r)?
+}
+
+/// TL constructor `pong` (id 0x347773c5).
+@derive(std.Show)
+pub struct Pong {
+    pub msg_id: i64,
+    pub ping_id: i64,
+}
+
+/// Serialize Pong.
+pub fn encode_Pong(x: Pong, mut w: Writer) {
+    w.write_u32(0x347773c5u32)
+    w.write_i64(x.msg_id)
+    w.write_i64(x.ping_id)
+}
+
+/// Deserialize Pong fields after the constructor id.
+pub fn decode_Pong_after_id(mut r: Reader) -> Pong fails { TlError } {
+    let msg_id = r.read_i64()?
+    let ping_id = r.read_i64()?
+    Pong {
+        msg_id,
+        ping_id,
+    }
+}
+
+/// Deserialize Pong including the constructor id.
+pub fn decode_Pong(mut r: Reader) -> Pong fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x347773c5u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_Pong_after_id(mut r)?
+}
+
+/// TL constructor `destroy_session_ok` (id 0xe22045fc).
+@derive(std.Show)
+pub struct DestroySessionOk {
+    pub session_id: i64,
+}
+
+/// Serialize DestroySessionOk.
+pub fn encode_DestroySessionOk(x: DestroySessionOk, mut w: Writer) {
+    w.write_u32(0xe22045fcu32)
+    w.write_i64(x.session_id)
+}
+
+/// Deserialize DestroySessionOk fields after the constructor id.
+pub fn decode_DestroySessionOk_after_id(mut r: Reader) -> DestroySessionOk fails { TlError } {
+    let session_id = r.read_i64()?
+    DestroySessionOk {
+        session_id,
+    }
+}
+
+/// Deserialize DestroySessionOk including the constructor id.
+pub fn decode_DestroySessionOk(mut r: Reader) -> DestroySessionOk fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe22045fcu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DestroySessionOk_after_id(mut r)?
+}
+
+/// TL constructor `destroy_session_none` (id 0x62d350c9).
+@derive(std.Show)
+pub struct DestroySessionNone {
+    pub session_id: i64,
+}
+
+/// Serialize DestroySessionNone.
+pub fn encode_DestroySessionNone(x: DestroySessionNone, mut w: Writer) {
+    w.write_u32(0x62d350c9u32)
+    w.write_i64(x.session_id)
+}
+
+/// Deserialize DestroySessionNone fields after the constructor id.
+pub fn decode_DestroySessionNone_after_id(mut r: Reader) -> DestroySessionNone fails { TlError } {
+    let session_id = r.read_i64()?
+    DestroySessionNone {
+        session_id,
+    }
+}
+
+/// Deserialize DestroySessionNone including the constructor id.
+pub fn decode_DestroySessionNone(mut r: Reader) -> DestroySessionNone fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x62d350c9u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DestroySessionNone_after_id(mut r)?
+}
+
+/// TL constructor `new_session_created` (id 0x9ec20908).
+@derive(std.Show)
+pub struct NewSessionCreated {
+    pub first_msg_id: i64,
+    pub unique_id: i64,
+    pub server_salt: i64,
+}
+
+/// Serialize NewSessionCreated.
+pub fn encode_NewSessionCreated(x: NewSessionCreated, mut w: Writer) {
+    w.write_u32(0x9ec20908u32)
+    w.write_i64(x.first_msg_id)
+    w.write_i64(x.unique_id)
+    w.write_i64(x.server_salt)
+}
+
+/// Deserialize NewSessionCreated fields after the constructor id.
+pub fn decode_NewSessionCreated_after_id(mut r: Reader) -> NewSessionCreated fails { TlError } {
+    let first_msg_id = r.read_i64()?
+    let unique_id = r.read_i64()?
+    let server_salt = r.read_i64()?
+    NewSessionCreated {
+        first_msg_id,
+        unique_id,
+        server_salt,
+    }
+}
+
+/// Deserialize NewSessionCreated including the constructor id.
+pub fn decode_NewSessionCreated(mut r: Reader) -> NewSessionCreated fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9ec20908u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_NewSessionCreated_after_id(mut r)?
+}
+
+/// TL constructor `http_wait` (id 0x9299359f).
+@derive(std.Show)
+pub struct HttpWait {
+    pub max_delay: i32,
+    pub wait_after: i32,
+    pub max_wait: i32,
+}
+
+/// Serialize HttpWait.
+pub fn encode_HttpWait(x: HttpWait, mut w: Writer) {
+    w.write_u32(0x9299359fu32)
+    w.write_i32(x.max_delay)
+    w.write_i32(x.wait_after)
+    w.write_i32(x.max_wait)
+}
+
+/// Deserialize HttpWait fields after the constructor id.
+pub fn decode_HttpWait_after_id(mut r: Reader) -> HttpWait fails { TlError } {
+    let max_delay = r.read_i32()?
+    let wait_after = r.read_i32()?
+    let max_wait = r.read_i32()?
+    HttpWait {
+        max_delay,
+        wait_after,
+        max_wait,
+    }
+}
+
+/// Deserialize HttpWait including the constructor id.
+pub fn decode_HttpWait(mut r: Reader) -> HttpWait fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9299359fu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_HttpWait_after_id(mut r)?
+}
+
+/// TL constructor `ipPort` (id 0xd433ad73).
+@derive(std.Show)
+pub struct IpPort {
+    pub ipv4: i32,
+    pub port: i32,
+}
+
+/// Serialize IpPort.
+pub fn encode_IpPort(x: IpPort, mut w: Writer) {
+    w.write_u32(0xd433ad73u32)
+    w.write_i32(x.ipv4)
+    w.write_i32(x.port)
+}
+
+/// Deserialize IpPort fields after the constructor id.
+pub fn decode_IpPort_after_id(mut r: Reader) -> IpPort fails { TlError } {
+    let ipv4 = r.read_i32()?
+    let port = r.read_i32()?
+    IpPort {
+        ipv4,
+        port,
+    }
+}
+
+/// Deserialize IpPort including the constructor id.
+pub fn decode_IpPort(mut r: Reader) -> IpPort fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd433ad73u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_IpPort_after_id(mut r)?
+}
+
+/// TL constructor `ipPortSecret` (id 0x37982646).
+@derive(std.Show)
+pub struct IpPortSecret {
+    pub ipv4: i32,
+    pub port: i32,
+    pub secret: Vec<u8>,
+}
+
+/// Serialize IpPortSecret.
+pub fn encode_IpPortSecret(x: IpPortSecret, mut w: Writer) {
+    w.write_u32(0x37982646u32)
+    w.write_i32(x.ipv4)
+    w.write_i32(x.port)
+    w.write_tl_bytes(x.secret)
+}
+
+/// Deserialize IpPortSecret fields after the constructor id.
+pub fn decode_IpPortSecret_after_id(mut r: Reader) -> IpPortSecret fails { TlError } {
+    let ipv4 = r.read_i32()?
+    let port = r.read_i32()?
+    let secret = r.read_tl_bytes()?
+    IpPortSecret {
+        ipv4,
+        port,
+        secret,
+    }
+}
+
+/// Deserialize IpPortSecret including the constructor id.
+pub fn decode_IpPortSecret(mut r: Reader) -> IpPortSecret fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x37982646u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_IpPortSecret_after_id(mut r)?
+}
+
+/// TL constructor `accessPointRule` (id 0x4679b65f).
+@derive(std.Show)
+pub struct AccessPointRule {
+    pub phone_prefix_rules: str,
+    pub dc_id: i32,
+    pub ips: Vec<IpPortUnion>,
+}
+
+/// Serialize AccessPointRule.
+pub fn encode_AccessPointRule(x: AccessPointRule, mut w: Writer) {
+    w.write_u32(0x4679b65fu32)
+    w.write_tl_string(x.phone_prefix_rules)
+    w.write_i32(x.dc_id)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.ips.len().to_u32())
+    for i0 in 0..x.ips.len() {
+        encode_IpPortUnion(x.ips[i0], mut w)
+    }
+}
+
+/// Deserialize AccessPointRule fields after the constructor id.
+pub fn decode_AccessPointRule_after_id(mut r: Reader) -> AccessPointRule fails { TlError } {
+    let phone_prefix_rules = r.read_tl_string()?
+    let dc_id = r.read_i32()?
+    let ips = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<IpPortUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_IpPortUnion(mut r)?)
+        }
+        list0
+    }
+    AccessPointRule {
+        phone_prefix_rules,
+        dc_id,
+        ips,
+    }
+}
+
+/// Deserialize AccessPointRule including the constructor id.
+pub fn decode_AccessPointRule(mut r: Reader) -> AccessPointRule fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x4679b65fu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccessPointRule_after_id(mut r)?
+}
+
+/// TL constructor `help.configSimple` (id 0x5a592a6c).
+@derive(std.Show)
+pub struct HelpConfigSimple {
+    pub date: i32,
+    pub expires: i32,
+    pub rules: Vec<AccessPointRule>,
+}
+
+/// Serialize HelpConfigSimple.
+pub fn encode_HelpConfigSimple(x: HelpConfigSimple, mut w: Writer) {
+    w.write_u32(0x5a592a6cu32)
+    w.write_i32(x.date)
+    w.write_i32(x.expires)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.rules.len().to_u32())
+    for i0 in 0..x.rules.len() {
+        encode_AccessPointRule(x.rules[i0], mut w)
+    }
+}
+
+/// Deserialize HelpConfigSimple fields after the constructor id.
+pub fn decode_HelpConfigSimple_after_id(mut r: Reader) -> HelpConfigSimple fails { TlError } {
+    let date = r.read_i32()?
+    let expires = r.read_i32()?
+    let rules = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<AccessPointRule>()
+        for i0 in 0..n0 {
+            list0.push(decode_AccessPointRule(mut r)?)
+        }
+        list0
+    }
+    HelpConfigSimple {
+        date,
+        expires,
+        rules,
+    }
+}
+
+/// Deserialize HelpConfigSimple including the constructor id.
+pub fn decode_HelpConfigSimple(mut r: Reader) -> HelpConfigSimple fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5a592a6cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_HelpConfigSimple_after_id(mut r)?
+}
+
+/// TL constructor `rpc_drop_answer` (id 0x58e4a740).
+@derive(std.Show)
+pub struct RpcDropAnswer {
+    pub req_msg_id: i64,
+}
+
+/// Serialize RpcDropAnswer.
+pub fn encode_RpcDropAnswer(x: RpcDropAnswer, mut w: Writer) {
+    w.write_u32(0x58e4a740u32)
+    w.write_i64(x.req_msg_id)
+}
+
+/// Deserialize RpcDropAnswer fields after the constructor id.
+pub fn decode_RpcDropAnswer_after_id(mut r: Reader) -> RpcDropAnswer fails { TlError } {
+    let req_msg_id = r.read_i64()?
+    RpcDropAnswer {
+        req_msg_id,
+    }
+}
+
+/// Deserialize RpcDropAnswer including the constructor id.
+pub fn decode_RpcDropAnswer(mut r: Reader) -> RpcDropAnswer fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x58e4a740u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_RpcDropAnswer_after_id(mut r)?
+}
+
+/// TL constructor `get_future_salts` (id 0xb921bd04).
+@derive(std.Show)
+pub struct GetFutureSalts {
+    pub num: i32,
+}
+
+/// Serialize GetFutureSalts.
+pub fn encode_GetFutureSalts(x: GetFutureSalts, mut w: Writer) {
+    w.write_u32(0xb921bd04u32)
+    w.write_i32(x.num)
+}
+
+/// Deserialize GetFutureSalts fields after the constructor id.
+pub fn decode_GetFutureSalts_after_id(mut r: Reader) -> GetFutureSalts fails { TlError } {
+    let num = r.read_i32()?
+    GetFutureSalts {
+        num,
+    }
+}
+
+/// Deserialize GetFutureSalts including the constructor id.
+pub fn decode_GetFutureSalts(mut r: Reader) -> GetFutureSalts fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb921bd04u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_GetFutureSalts_after_id(mut r)?
+}
+
+/// TL constructor `ping` (id 0x7abe77ec).
+@derive(std.Show)
+pub struct Ping {
+    pub ping_id: i64,
+}
+
+/// Serialize Ping.
+pub fn encode_Ping(x: Ping, mut w: Writer) {
+    w.write_u32(0x7abe77ecu32)
+    w.write_i64(x.ping_id)
+}
+
+/// Deserialize Ping fields after the constructor id.
+pub fn decode_Ping_after_id(mut r: Reader) -> Ping fails { TlError } {
+    let ping_id = r.read_i64()?
+    Ping {
+        ping_id,
+    }
+}
+
+/// Deserialize Ping including the constructor id.
+pub fn decode_Ping(mut r: Reader) -> Ping fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x7abe77ecu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_Ping_after_id(mut r)?
+}
+
+/// TL constructor `ping_delay_disconnect` (id 0xf3427b8c).
+@derive(std.Show)
+pub struct PingDelayDisconnect {
+    pub ping_id: i64,
+    pub disconnect_delay: i32,
+}
+
+/// Serialize PingDelayDisconnect.
+pub fn encode_PingDelayDisconnect(x: PingDelayDisconnect, mut w: Writer) {
+    w.write_u32(0xf3427b8cu32)
+    w.write_i64(x.ping_id)
+    w.write_i32(x.disconnect_delay)
+}
+
+/// Deserialize PingDelayDisconnect fields after the constructor id.
+pub fn decode_PingDelayDisconnect_after_id(mut r: Reader) -> PingDelayDisconnect fails { TlError } {
+    let ping_id = r.read_i64()?
+    let disconnect_delay = r.read_i32()?
+    PingDelayDisconnect {
+        ping_id,
+        disconnect_delay,
+    }
+}
+
+/// Deserialize PingDelayDisconnect including the constructor id.
+pub fn decode_PingDelayDisconnect(mut r: Reader) -> PingDelayDisconnect fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf3427b8cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_PingDelayDisconnect_after_id(mut r)?
+}
+
+/// TL constructor `destroy_session` (id 0xe7512126).
+@derive(std.Show)
+pub struct DestroySession {
+    pub session_id: i64,
+}
+
+/// Serialize DestroySession.
+pub fn encode_DestroySession(x: DestroySession, mut w: Writer) {
+    w.write_u32(0xe7512126u32)
+    w.write_i64(x.session_id)
+}
+
+/// Deserialize DestroySession fields after the constructor id.
+pub fn decode_DestroySession_after_id(mut r: Reader) -> DestroySession fails { TlError } {
+    let session_id = r.read_i64()?
+    DestroySession {
+        session_id,
+    }
+}
+
+/// Deserialize DestroySession including the constructor id.
+pub fn decode_DestroySession(mut r: Reader) -> DestroySession fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe7512126u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DestroySession_after_id(mut r)?
+}
+
+/// TL union for result type P_Q_inner_data.
+@derive(std.Show)
+pub enum PQInnerDataUnion {
+    PQInnerData(PQInnerData),
+    PQInnerDataDc(PQInnerDataDc),
+    PQInnerDataTemp(PQInnerDataTemp),
+    PQInnerDataTempDc(PQInnerDataTempDc),
+}
+
+pub fn encode_PQInnerDataUnion(x: PQInnerDataUnion, mut w: Writer) {
+    match x {
+        .PQInnerData(v) => encode_PQInnerData(v, mut w),
+        .PQInnerDataDc(v) => encode_PQInnerDataDc(v, mut w),
+        .PQInnerDataTemp(v) => encode_PQInnerDataTemp(v, mut w),
+        .PQInnerDataTempDc(v) => encode_PQInnerDataTempDc(v, mut w),
+    }
+}
+
+pub fn decode_PQInnerDataUnion(mut r: Reader) -> PQInnerDataUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x83c95aecu32 { return .PQInnerData(decode_PQInnerData_after_id(mut r)?) }
+    if id == 0xa9f55f95u32 { return .PQInnerDataDc(decode_PQInnerDataDc_after_id(mut r)?) }
+    if id == 0x3c6a84d4u32 { return .PQInnerDataTemp(decode_PQInnerDataTemp_after_id(mut r)?) }
+    if id == 0x56fddf88u32 { return .PQInnerDataTempDc(decode_PQInnerDataTempDc_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type Server_DH_Params.
+@derive(std.Show)
+pub enum ServerDHParamsUnion {
+    ServerDHParamsFail(ServerDHParamsFail),
+    ServerDHParamsOk(ServerDHParamsOk),
+}
+
+pub fn encode_ServerDHParamsUnion(x: ServerDHParamsUnion, mut w: Writer) {
+    match x {
+        .ServerDHParamsFail(v) => encode_ServerDHParamsFail(v, mut w),
+        .ServerDHParamsOk(v) => encode_ServerDHParamsOk(v, mut w),
+    }
+}
+
+pub fn decode_ServerDHParamsUnion(mut r: Reader) -> ServerDHParamsUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x79cb045du32 { return .ServerDHParamsFail(decode_ServerDHParamsFail_after_id(mut r)?) }
+    if id == 0xd0e8075cu32 { return .ServerDHParamsOk(decode_ServerDHParamsOk_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type Set_client_DH_params_answer.
+@derive(std.Show)
+pub enum SetClientDHParamsAnswerUnion {
+    DhGenOk(DhGenOk),
+    DhGenRetry(DhGenRetry),
+    DhGenFail(DhGenFail),
+}
+
+pub fn encode_SetClientDHParamsAnswerUnion(x: SetClientDHParamsAnswerUnion, mut w: Writer) {
+    match x {
+        .DhGenOk(v) => encode_DhGenOk(v, mut w),
+        .DhGenRetry(v) => encode_DhGenRetry(v, mut w),
+        .DhGenFail(v) => encode_DhGenFail(v, mut w),
+    }
+}
+
+pub fn decode_SetClientDHParamsAnswerUnion(mut r: Reader) -> SetClientDHParamsAnswerUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x3bcbf734u32 { return .DhGenOk(decode_DhGenOk_after_id(mut r)?) }
+    if id == 0x46dc1fb9u32 { return .DhGenRetry(decode_DhGenRetry_after_id(mut r)?) }
+    if id == 0xa69dae02u32 { return .DhGenFail(decode_DhGenFail_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type DestroyAuthKeyRes.
+@derive(std.Show)
+pub enum DestroyAuthKeyResUnion {
+    DestroyAuthKeyOk(DestroyAuthKeyOk),
+    DestroyAuthKeyNone(DestroyAuthKeyNone),
+    DestroyAuthKeyFail(DestroyAuthKeyFail),
+}
+
+pub fn encode_DestroyAuthKeyResUnion(x: DestroyAuthKeyResUnion, mut w: Writer) {
+    match x {
+        .DestroyAuthKeyOk(v) => encode_DestroyAuthKeyOk(v, mut w),
+        .DestroyAuthKeyNone(v) => encode_DestroyAuthKeyNone(v, mut w),
+        .DestroyAuthKeyFail(v) => encode_DestroyAuthKeyFail(v, mut w),
+    }
+}
+
+pub fn decode_DestroyAuthKeyResUnion(mut r: Reader) -> DestroyAuthKeyResUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xf660e1d4u32 { return .DestroyAuthKeyOk(decode_DestroyAuthKeyOk_after_id(mut r)?) }
+    if id == 0x0a9f2259u32 { return .DestroyAuthKeyNone(decode_DestroyAuthKeyNone_after_id(mut r)?) }
+    if id == 0xea109b13u32 { return .DestroyAuthKeyFail(decode_DestroyAuthKeyFail_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type BadMsgNotification.
+@derive(std.Show)
+pub enum BadMsgNotificationUnion {
+    BadMsgNotification(BadMsgNotification),
+    BadServerSalt(BadServerSalt),
+}
+
+pub fn encode_BadMsgNotificationUnion(x: BadMsgNotificationUnion, mut w: Writer) {
+    match x {
+        .BadMsgNotification(v) => encode_BadMsgNotification(v, mut w),
+        .BadServerSalt(v) => encode_BadServerSalt(v, mut w),
+    }
+}
+
+pub fn decode_BadMsgNotificationUnion(mut r: Reader) -> BadMsgNotificationUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xa7eff811u32 { return .BadMsgNotification(decode_BadMsgNotification_after_id(mut r)?) }
+    if id == 0xedab447bu32 { return .BadServerSalt(decode_BadServerSalt_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type MsgDetailedInfo.
+@derive(std.Show)
+pub enum MsgDetailedInfoUnion {
+    MsgDetailedInfo(MsgDetailedInfo),
+    MsgNewDetailedInfo(MsgNewDetailedInfo),
+}
+
+pub fn encode_MsgDetailedInfoUnion(x: MsgDetailedInfoUnion, mut w: Writer) {
+    match x {
+        .MsgDetailedInfo(v) => encode_MsgDetailedInfo(v, mut w),
+        .MsgNewDetailedInfo(v) => encode_MsgNewDetailedInfo(v, mut w),
+    }
+}
+
+pub fn decode_MsgDetailedInfoUnion(mut r: Reader) -> MsgDetailedInfoUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x276d3ec6u32 { return .MsgDetailedInfo(decode_MsgDetailedInfo_after_id(mut r)?) }
+    if id == 0x809db6dfu32 { return .MsgNewDetailedInfo(decode_MsgNewDetailedInfo_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type RpcDropAnswer.
+@derive(std.Show)
+pub enum RpcDropAnswerUnion {
+    RpcAnswerUnknown(RpcAnswerUnknown),
+    RpcAnswerDroppedRunning(RpcAnswerDroppedRunning),
+    RpcAnswerDropped(RpcAnswerDropped),
+}
+
+pub fn encode_RpcDropAnswerUnion(x: RpcDropAnswerUnion, mut w: Writer) {
+    match x {
+        .RpcAnswerUnknown(v) => encode_RpcAnswerUnknown(v, mut w),
+        .RpcAnswerDroppedRunning(v) => encode_RpcAnswerDroppedRunning(v, mut w),
+        .RpcAnswerDropped(v) => encode_RpcAnswerDropped(v, mut w),
+    }
+}
+
+pub fn decode_RpcDropAnswerUnion(mut r: Reader) -> RpcDropAnswerUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x5e2ad36eu32 { return .RpcAnswerUnknown(decode_RpcAnswerUnknown_after_id(mut r)?) }
+    if id == 0xcd78e586u32 { return .RpcAnswerDroppedRunning(decode_RpcAnswerDroppedRunning_after_id(mut r)?) }
+    if id == 0xa43ad8b7u32 { return .RpcAnswerDropped(decode_RpcAnswerDropped_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type DestroySessionRes.
+@derive(std.Show)
+pub enum DestroySessionResUnion {
+    DestroySessionOk(DestroySessionOk),
+    DestroySessionNone(DestroySessionNone),
+}
+
+pub fn encode_DestroySessionResUnion(x: DestroySessionResUnion, mut w: Writer) {
+    match x {
+        .DestroySessionOk(v) => encode_DestroySessionOk(v, mut w),
+        .DestroySessionNone(v) => encode_DestroySessionNone(v, mut w),
+    }
+}
+
+pub fn decode_DestroySessionResUnion(mut r: Reader) -> DestroySessionResUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xe22045fcu32 { return .DestroySessionOk(decode_DestroySessionOk_after_id(mut r)?) }
+    if id == 0x62d350c9u32 { return .DestroySessionNone(decode_DestroySessionNone_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type IpPort.
+@derive(std.Show)
+pub enum IpPortUnion {
+    IpPort(IpPort),
+    IpPortSecret(IpPortSecret),
+}
+
+pub fn encode_IpPortUnion(x: IpPortUnion, mut w: Writer) {
+    match x {
+        .IpPort(v) => encode_IpPort(v, mut w),
+        .IpPortSecret(v) => encode_IpPortSecret(v, mut w),
+    }
+}
+
+pub fn decode_IpPortUnion(mut r: Reader) -> IpPortUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xd433ad73u32 { return .IpPort(decode_IpPort_after_id(mut r)?) }
+    if id == 0x37982646u32 { return .IpPortSecret(decode_IpPortSecret_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
