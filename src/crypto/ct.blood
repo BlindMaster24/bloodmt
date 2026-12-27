@@ -1,0 +1,10 @@
+/// Constant-time byte comparison helper for MAC/hash checks.
+namespace bloodmt.crypto
+
+/// Compare two byte slices without data-dependent early exit on contents.
+pub fn constant_time_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let diff: u8 = 0u8
+    for i in 0..a.len { diff = diff | (a[i] ^ b[i]) }
+    diff == 0u8
+}

@@ -51,3 +51,4 @@
 - Added full-framing TcpTransport loopback test; 1 test (106 total).
 - - Pre-release development on Blood 0.0.25: crypto/session/transport/updates/auth helpers, tests and docs.
 - Added msg_id_seconds/msg_id_nanos timestamp helpers; 1 test (108 total).
+- Added constant_time_eq crypto helper; 1 test (109 total).

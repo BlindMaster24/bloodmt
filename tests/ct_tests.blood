@@ -1,0 +1,16 @@
+namespace bloodmt.tests
+
+test "constant_time_eq compares byte slices" {
+    let a: Vec<u8> = Vec.new()
+    a.push(1u8)
+    a.push(2u8)
+    let b: Vec<u8> = Vec.new()
+    b.push(1u8)
+    b.push(2u8)
+    assert bloodmt.crypto.constant_time_eq(a, b) == true
+    let c: Vec<u8> = Vec.new()
+    c.push(1u8)
+    c.push(3u8)
+    assert bloodmt.crypto.constant_time_eq(a, c) == false
+    assert bloodmt.crypto.constant_time_eq(a, c[0..1].clone()) == false
+}
