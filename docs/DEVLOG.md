@@ -46,3 +46,4 @@
 - Added Session.apply_future_salts using future_salts decode + pick_salt; 1 test (101 total).
 - Added auth.importAuthorization TL builder; 1 test (102 total); README feature summary updated.
 - Added encode_get_future_salts request builder; 1 test (103 total).
+- Added binary UpdatesState persistence (updates/persist.blood); 1 test (104 total).

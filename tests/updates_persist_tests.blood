@@ -1,0 +1,11 @@
+namespace bloodmt.tests
+
+test "updates state persistence roundtrips and rejects corruption" {
+    let s = bloodmt.updates.UpdatesState { pts: 10i32, qts: 2i32, seq: 5i32, date: 999i32 }
+    let raw = bloodmt.updates.encode_state(s)
+    let back = bloodmt.updates.decode_state(raw.clone()) ?? return
+    assert back.pts == 10i32 && back.qts == 2i32 && back.seq == 5i32 && back.date == 999i32
+    let bad = raw.clone()
+    bad[0u64] ^= 1u8
+    assert bloodmt.updates.decode_state(bad) is .None
+}

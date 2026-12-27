@@ -1,0 +1,33 @@
+/// Binary persistence for UpdatesState.
+namespace bloodmt.updates
+
+const UPDATES_MAGIC: u32 = 0x424c5553u32
+const UPDATES_VERSION: u32 = 1u32
+
+pub fn encode_state(s: UpdatesState) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(UPDATES_MAGIC)
+    w.write_u32(UPDATES_VERSION)
+    w.write_i32(s.pts)
+    w.write_i32(s.qts)
+    w.write_i32(s.seq)
+    w.write_i32(s.date)
+    w.buf
+}
+
+pub fn decode_state(data: [u8]) -> Option<UpdatesState> {
+    let raw: Vec<u8> = Vec.new()
+    for i in 0..data.len { raw.push(data[i]) }
+    let r = bloodmt.tl.Reader.new(raw)
+    let parsed: Option<UpdatesState> = try {
+        if r.read_u32()? != UPDATES_MAGIC { fail bloodmt.tl.TlError { at: 0u64 } }
+        if r.read_u32()? != UPDATES_VERSION { fail bloodmt.tl.TlError { at: 0u64 } }
+        let pts = r.read_i32()?
+        let qts = r.read_i32()?
+        let seq = r.read_i32()?
+        let date = r.read_i32()?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(UpdatesState { pts, qts, seq, date })
+    } catch { bloodmt.tl.TlError { .. } => Option.None }
+    parsed
+}
