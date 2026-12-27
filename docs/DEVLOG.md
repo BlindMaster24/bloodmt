@@ -13,3 +13,4 @@
 - TL binary codec primitives (little-endian ints, TL bytes/strings with alignment, fixed arrays, TlError); 4 tests.
 - TL generator for core `mtproto.tl`: typed structs/unions and encode/decode functions; generated code compiles and roundtrips ResPQ, PQInnerDataUnion, FutureSalts and truncation error (4 tests).
 - TL generator supports flags bitmasks, optional fields and true flags; unit tests cover pascal naming, flags output and union enums.
+- MTProto envelopes: auth_key_id, unencrypted messages, encrypted roundtrip with tamper/wrong-direction rejection; 4 tests.

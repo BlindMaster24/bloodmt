@@ -1,0 +1,115 @@
+/// MTProto message envelopes: unencrypted messages and MTProto 2.0 encrypted payloads.
+namespace bloodmt.mtproto
+
+/// MTProto auth_key_id: the last 8 bytes of SHA1(auth_key).
+pub fn auth_key_id(auth_key: [u8]) -> Option<[u8; 8]> {
+    if auth_key.len == 0u64 { return Option<[u8; 8]>.None }
+    let digest = std.crypto.sha1(auth_key)
+    let out: [u8; 8] = [0u8; 8]
+    for i in 0..8u64 { out[i] = digest[12u64 + i] }
+    .Some(out)
+}
+
+/// Decoded unencrypted MTProto message.
+pub struct UnencryptedMessage {
+    pub message_id: i64,
+    pub payload: Vec<u8>,
+}
+
+/// Encode an unencrypted MTProto message (auth_key_id 0).
+pub fn encode_unencrypted(message_id: i64, payload: [u8]) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    for i in 0..8u64 { w.write_u8(0u8) }
+    w.write_i64(message_id)
+    w.write_u32(payload.len.to_u32())
+    w.write_fixed(payload)
+    w.buf
+}
+
+/// Decode an unencrypted MTProto message.
+pub fn decode_unencrypted(mut r: bloodmt.tl.Reader) -> UnencryptedMessage fails { bloodmt.tl.TlError } {
+    let id: [u8; 8] = [0u8; 8]
+    for i in 0..8u64 { id[i] = r.read_u8()? }
+    for i in 0..8u64 { if id[i] != 0u8 { fail bloodmt.tl.TlError { at: i } } }
+    let message_id = r.read_i64()?
+    let len = r.read_u32()?.to_u64()
+    if len > 16u64 * 1024u64 * 1024u64 || r.remaining() < len { fail bloodmt.tl.TlError { at: r.pos } }
+    let payload: Vec<u8> = Vec.new()
+    for i in 0..len { payload.push(r.read_u8()?) }
+    UnencryptedMessage { message_id, payload }
+}
+
+/// Fields of an outgoing encrypted MTProto message.
+pub struct OutgoingMessage {
+    pub salt: i64,
+    pub session_id: i64,
+    pub message_id: i64,
+    pub seq_no: i32,
+    pub payload: Vec<u8>,
+}
+
+/// Decrypted incoming MTProto message fields.
+pub struct IncomingMessage {
+    pub salt: i64,
+    pub session_id: i64,
+    pub message_id: i64,
+    pub seq_no: i32,
+    pub payload: Vec<u8>,
+    pub msg_key: [u8; 16],
+}
+
+/// Encode an MTProto 2.0 encrypted message envelope (auth_key_id + msg_key + ciphertext).
+/// padding_len must be 12..=1024 and align 32 + payload.len + padding_len to 16 bytes.
+pub fn encode_encrypted(auth_key: [u8], outgoing: OutgoingMessage, client: bool, padding_len: u64, padding_seed: u8) -> Option<Vec<u8>> {
+    if auth_key.len != 256u64 { return Option<Vec<u8>>.None }
+    if padding_len < 12u64 || padding_len > 1024u64 { return Option<Vec<u8>>.None }
+    let total = 32u64 + outgoing.payload.len() + padding_len
+    if total % 16u64 != 0u64 { return Option<Vec<u8>>.None }
+    let inner = bloodmt.tl.Writer.new()
+    inner.write_i64(outgoing.salt)
+    inner.write_i64(outgoing.session_id)
+    inner.write_i64(outgoing.message_id)
+    inner.write_i32(outgoing.seq_no)
+    inner.write_u32(outgoing.payload.len().to_u32())
+    inner.write_fixed(outgoing.payload)
+    for i in 0..padding_len {
+        inner.write_u8(padding_seed + (i % 251u64).to_u8())
+    }
+    let plaintext = inner.buf
+    let enc = bloodmt.crypto.encrypt_payload(auth_key, plaintext, client) ?? return Option<Vec<u8>>.None
+    let key_id = auth_key_id(auth_key) ?? return Option<Vec<u8>>.None
+    let out = bloodmt.tl.Writer.new()
+    out.write_fixed(key_id)
+    out.write_bytes16(enc.msg_key)
+    out.write_fixed(enc.ciphertext)
+    .Some(out.buf)
+}
+
+/// Decode and authenticate an MTProto 2.0 encrypted message envelope.
+pub fn decode_encrypted(auth_key: [u8], client: bool, data: [u8]) -> Option<IncomingMessage> {
+    if auth_key.len != 256u64 || data.len < 24u64 + 16u64 { return Option<IncomingMessage>.None }
+    if (data.len - 24u64) % 16u64 != 0u64 { return Option<IncomingMessage>.None }
+    let expected_id = auth_key_id(auth_key) ?? return Option<IncomingMessage>.None
+    for i in 0..8u64 { if data[i] != expected_id[i] { return Option<IncomingMessage>.None } }
+    let msg_key: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { msg_key[i] = data[8u64 + i] }
+    let ct: Vec<u8> = Vec.new()
+    for i in 24u64..data.len { ct.push(data[i]) }
+    let plaintext = bloodmt.crypto.decrypt_payload(auth_key, msg_key, ct, client) ?? return Option<IncomingMessage>.None
+    let r = bloodmt.tl.Reader.new(plaintext)
+    let parsed: Result<IncomingMessage, bloodmt.tl.TlError> = try {
+        let salt = r.read_i64()?
+        let session_id = r.read_i64()?
+        let message_id = r.read_i64()?
+        let seq_no = r.read_i32()?
+        let len = r.read_u32()?.to_u64()
+        if r.remaining() < len + 12u64 || r.remaining() > len + 1024u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let payload: Vec<u8> = Vec.new()
+        for i in 0..len { payload.push(r.read_u8()?) }
+        .Ok(IncomingMessage { salt, session_id, message_id, seq_no, payload, msg_key })
+    } catch { bloodmt.tl.TlError { at } => .Err(bloodmt.tl.TlError { at }) }
+    match parsed {
+        .Ok(m) => .Some(m),
+        .Err(_) => Option<IncomingMessage>.None,
+    }
+}

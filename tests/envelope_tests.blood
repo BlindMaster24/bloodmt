@@ -1,0 +1,43 @@
+namespace bloodmt.tests
+
+test "auth_key_id is the last 8 bytes of SHA1(auth_key)" {
+    let id = bloodmt.mtproto.auth_key_id(mt_auth_key()) ?? [0u8; 8]
+    assert rsa_to_hex(id) == "32d1586ea457dfc8"
+}
+
+test "unencrypted message envelope roundtrips" {
+    let payload = hb("01020304")
+    let raw = bloodmt.mtproto.encode_unencrypted(123i64, payload)
+    assert raw.len() == 24u64
+    assert raw[0] == 0u8 && raw[7] == 0u8
+    let r = bloodmt.tl.Reader.new(raw)
+    let msg = bloodmt.mtproto.decode_unencrypted(mut r)?
+    assert msg.message_id == 123i64
+    assert rsa_to_hex(msg.payload) == "01020304"
+}
+
+test "encrypted MTProto message roundtrips and rejects tampering" {
+    let auth = mt_auth_key()
+    let payload = hb("0011223344556677")
+    let outgoing = bloodmt.mtproto.OutgoingMessage { salt: -123i64, session_id: 456i64, message_id: 789i64, seq_no: 3i32, payload }
+    let env = bloodmt.mtproto.encode_encrypted(auth, outgoing, true, 24u64, 0x55u8) ?? []
+    let back = bloodmt.mtproto.decode_encrypted(auth, true, env) ?? return
+    assert back.salt == -123i64
+    assert back.session_id == 456i64
+    assert back.message_id == 789i64
+    assert back.seq_no == 3i32
+    assert rsa_to_hex(back.payload) == "0011223344556677"
+    let tampered = env.clone()
+    let last = tampered.len() - 1u64
+    tampered[last] ^= 1u8
+    assert bloodmt.mtproto.decode_encrypted(auth, true, tampered) is .None
+    assert bloodmt.mtproto.decode_encrypted(auth, false, env) is .None
+}
+
+test "encrypted message encoding validates padding and alignment" {
+    let auth = mt_auth_key()
+    let outgoing = bloodmt.mtproto.OutgoingMessage { salt: 1i64, session_id: 2i64, message_id: 3i64, seq_no: 1i32, payload: hb("0011223344556677") }
+    assert bloodmt.mtproto.encode_encrypted(auth, outgoing, true, 12u64, 1u8) is .None
+    let outgoing2 = bloodmt.mtproto.OutgoingMessage { salt: 1i64, session_id: 2i64, message_id: 3i64, seq_no: 1i32, payload: hb("0011223344556677") }
+    assert bloodmt.mtproto.encode_encrypted(auth, outgoing2, true, 8u64, 1u8) is .None
+}
