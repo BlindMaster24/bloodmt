@@ -35,3 +35,41 @@ test "aux_hash and calc_new_nonce_hash match Telethon semantics" {
     let h2 = bloodmt.mtproto.calc_new_nonce_hash(nonce, 2u8, aux) ?? [0u8; 16]
     assert rsa_to_hex(h2) != "c2ced2b33e593a55d27f4a5dabee7c67"
 }
+
+priv fn small_bi(v: u64) -> std.bigint.BigInt { std.bigint.BigInt.from_u64(v) }
+
+test "dh key derivation matches Telethon generate_key_data_from_nonce" {
+    let sn: Vec<u8> = Vec.new()
+    for i in 0..16u64 { sn.push(i.to_u8()) }
+    let nn: Vec<u8> = Vec.new()
+    for i in 0..32u64 { nn.push(i.to_u8()) }
+    let kiv = bloodmt.mtproto.derive_key_iv(sn, nn) ?? return
+    assert rsa_to_hex(kiv.key) == "0758f1533b615d24f6e8a94a6fcbee0a55eaab2217d7295ca9213d1a2d7d16a6"
+    assert rsa_to_hex(kiv.iv) == "5a84108e9805656ce864070e166e6218f6783e8511471a5ab7802cf200010203"
+    let short: Vec<u8> = Vec.new()
+    assert bloodmt.mtproto.derive_key_iv(short, nn) is .None
+}
+
+test "dh_validate_safe enforces open intervals and safety range" {
+    let prime = small_bi(100u64)
+    let safety = small_bi(2u64)
+    assert bloodmt.mtproto.dh_validate_safe(small_bi(2u64), small_bi(5u64), small_bi(7u64), prime.clone(), safety.clone()) == true
+    assert bloodmt.mtproto.dh_validate_safe(small_bi(1u64), small_bi(5u64), small_bi(7u64), prime.clone(), safety.clone()) == false
+    assert bloodmt.mtproto.dh_validate_safe(small_bi(2u64), small_bi(1u64), small_bi(7u64), prime.clone(), safety.clone()) == false
+    assert bloodmt.mtproto.dh_validate_safe(small_bi(2u64), small_bi(5u64), small_bi(99u64), prime.clone(), safety.clone()) == false
+    assert bloodmt.mtproto.dh_validate_safe(small_bi(2u64), small_bi(5u64), small_bi(7u64), prime, small_bi(10u64)) == false
+}
+
+test "dh_mod_pow computes shared secrets and rejects bad inputs" {
+    let p = small_bi(23u64)
+    let g = small_bi(5u64)
+    let a = small_bi(6u64)
+    let b = small_bi(15u64)
+    let g_a = bloodmt.mtproto.dh_mod_pow(g.clone(), a.clone(), p.clone()) ?? small_bi(0u64)
+    let g_b = bloodmt.mtproto.dh_mod_pow(g, b.clone(), p.clone()) ?? small_bi(0u64)
+    let s1 = bloodmt.mtproto.dh_mod_pow(g_b, a, p.clone()) ?? small_bi(0u64)
+    let s2 = bloodmt.mtproto.dh_mod_pow(g_a, b, p) ?? small_bi(0u64)
+    assert s1.to_str() == s2.to_str()
+    assert s1.to_str() == "2"
+    assert bloodmt.mtproto.dh_mod_pow(small_bi(2u64), small_bi(1u64).sub(small_bi(2u64)), small_bi(5u64)) is .None
+}

@@ -19,3 +19,4 @@
 - MTProto containers, rpc_result and MsgsAck codecs with malformed-input tests (4 tests).
 - Corrected MTProto 2.0 AES key/IV derivation to SHA-256 (verified against Telethon mtprotostate.py) with regenerated vector; added MsgState msg_id/seq_no generator matched to Telethon semantics (3 tests).
 - Telegram RSA auth encryption (SHA1(data)+data+padding) and RSA fingerprint vectors (first Telegram server key), aux_hash and calc_new_nonce_hash (Telethon semantics); 3 tests.
+- DH exchange helpers: derive_key_iv (Telethon vector), dh_validate_safe/dh_validate, dh_mod_pow (3 tests).

@@ -22,3 +22,69 @@ pub fn calc_new_nonce_hash(new_nonce_le: [u8], number: u8, aux_hash_value: u64) 
     for i in 0..16u64 { out[i] = h[4u64 + i] }
     .Some(out)
 }
+
+/// Derived AES-256 key and IV for encrypting the DH exchange answer.
+pub struct KeyIv {
+    pub key: [u8; 32],
+    pub iv: [u8; 32],
+}
+
+/// Derive the DH answer AES key/IV from server_nonce (16 bytes LE) and new_nonce (32 bytes LE).
+pub fn derive_key_iv(server_nonce_le: [u8], new_nonce_le: [u8]) -> Option<KeyIv> {
+    if server_nonce_le.len != 16u64 || new_nonce_le.len != 32u64 { return Option<KeyIv>.None }
+    let ns: Vec<u8> = Vec.new()
+    for i in 0..32u64 { ns.push(new_nonce_le[i]) }
+    for i in 0..16u64 { ns.push(server_nonce_le[i]) }
+    let hash1 = std.crypto.sha1(ns)
+
+    let sn: Vec<u8> = Vec.new()
+    for i in 0..16u64 { sn.push(server_nonce_le[i]) }
+    for i in 0..32u64 { sn.push(new_nonce_le[i]) }
+    let hash2 = std.crypto.sha1(sn)
+
+    let nn: Vec<u8> = Vec.new()
+    for i in 0..32u64 { nn.push(new_nonce_le[i]) }
+    for i in 0..32u64 { nn.push(new_nonce_le[i]) }
+    let hash3 = std.crypto.sha1(nn)
+
+    let key: [u8; 32] = [0u8; 32]
+    let iv: [u8; 32] = [0u8; 32]
+    for i in 0..20u64 { key[i] = hash1[i] }
+    for i in 0..12u64 { key[20u64 + i] = hash2[i] }
+    for i in 0..8u64 { iv[i] = hash2[12u64 + i] }
+    for i in 0..20u64 { iv[8u64 + i] = hash3[i] }
+    for i in 0..4u64 { iv[28u64 + i] = new_nonce_le[i] }
+    .Some(KeyIv { key, iv })
+}
+
+priv fn big_lt(a: std.bigint.BigInt, b: std.bigint.BigInt) -> bool {
+    a.sub(b).is_neg()
+}
+
+priv fn big_in_open_range(v: std.bigint.BigInt, prime: std.bigint.BigInt) -> bool {
+    let one = std.bigint.BigInt.one()
+    big_lt(one, v) && big_lt(v, prime.sub(one))
+}
+
+/// Validate DH values with an explicit safety range (Telegram uses 2^(2048-64)).
+pub fn dh_validate_safe(g: std.bigint.BigInt, g_a: std.bigint.BigInt, g_b: std.bigint.BigInt, dh_prime: std.bigint.BigInt, safety: std.bigint.BigInt) -> bool {
+    if !big_in_open_range(g.clone(), dh_prime.clone()) { return false }
+    if !big_in_open_range(g_a.clone(), dh_prime.clone()) { return false }
+    if !big_in_open_range(g_b.clone(), dh_prime.clone()) { return false }
+    let one = std.bigint.BigInt.one()
+    if big_lt(safety.clone(), one) || big_lt(dh_prime.clone(), safety.clone()) { return false }
+    let upper = dh_prime.sub(safety.clone())
+    !big_lt(g_a.clone(), safety.clone()) && !big_lt(upper.clone(), g_a) && !big_lt(g_b.clone(), safety) && !big_lt(upper, g_b)
+}
+
+/// Validate DH values against the MTProto 2048-bit safety range 2^(2048-64).
+pub fn dh_validate(g: std.bigint.BigInt, g_a: std.bigint.BigInt, g_b: std.bigint.BigInt, dh_prime: std.bigint.BigInt) -> bool {
+    let safety = std.bigint.BigInt.one().shl(1984u64)
+    dh_validate_safe(g, g_a, g_b, dh_prime, safety)
+}
+
+/// Compute base^exp mod prime, or None for non-positive exponent or zero modulus.
+pub fn dh_mod_pow(base: std.bigint.BigInt, exp: std.bigint.BigInt, prime: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    if exp.is_neg() || prime.is_zero() { return Option<std.bigint.BigInt>.None }
+    bloodmt.crypto.mod_pow(base, exp, prime)
+}
