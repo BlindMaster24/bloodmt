@@ -136,6 +136,17 @@ priv fn field_blood_type(p: TlParam, ctor_map: Map<str, str>, groups: Map<str, V
     }
 }
 
+priv fn flag_base_used(c: TlCombinator, base_name: str) -> bool {
+    for i in 0..c.params.len() {
+        let p = c.params[i].clone()
+        if p.flag_bit is .Some(_) {
+            let fname = if p.flags_field.len() > 0u64 { p.flags_field.clone() } else { "flags" }
+            if fname == base_name { return true }
+        }
+    }
+    false
+}
+
 priv fn flags_bases(c: TlCombinator) -> Vec<str> {
     let out: Vec<str> = Vec.new()
     for i in 0..c.params.len() {
@@ -237,6 +248,7 @@ priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, 
         let bases = flags_bases(c)
         for bi in 0..bases.len() {
             b.push_str("    let ")
+            if !flag_base_used(c, bases[bi]) { b.push_str("_") }
             b.push_str(bases[bi])
             b.push_str(" = r.read_u32()?\n")
         }
@@ -637,6 +649,14 @@ pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.Io
     roots.push("auth.importAuthorization")
     roots.push("users.getUsers")
     roots.push("help.getNearestDc")
+    roots.push("auth.sendCode")
+    roots.push("auth.signIn")
+    roots.push("updates.getState")
+    roots.push("account.getPassword")
+    roots.push("auth.logOut")
+    roots.push("users.getFullUser")
+    roots.push("messages.sendMessage")
+    roots.push("updates.getDifference")
     let code = generate_api_subset(api_text, roots)
     std.sys.write_text("src/generated/api.blood", code)?
     std.sys.Stdio.write_out("tl_codegen_api: ok\n")?

@@ -56,3 +56,26 @@ test "generated API union with optional flags roundtrips" {
     }
     assert ok
 }
+
+test "generated AuthSignIn optional flags roundtrip" {
+    let msg = bloodmt.tl.AuthSignIn { phone_number: hb("3132"), phone_code_hash: hb("6162"), phone_code: Option.Some(hb("313233")), email_verification: Option.None }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthSignIn(msg, mut w)
+    assert rsa_to_hex(w.buf[0..4].clone()) == "51a9528d"
+    assert rsa_to_hex(w.buf[4..8].clone()) == "01000000"
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_AuthSignIn(mut r)?
+    assert rsa_to_hex(back.phone_number) == "3132"
+    assert rsa_to_hex(back.phone_code_hash) == "6162"
+    assert back.phone_code is .Some(_)
+    assert back.email_verification is .None
+    assert r.remaining() == 0u64
+    let msg2 = bloodmt.tl.AuthSignIn { phone_number: hb("3132"), phone_code_hash: hb("6162"), phone_code: Option.None, email_verification: Option.None }
+    let w2 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthSignIn(msg2, mut w2)
+    assert rsa_to_hex(w2.buf[4..8].clone()) == "00000000"
+    let r2 = bloodmt.tl.Reader.new(w2.buf.clone())
+    let back2 = bloodmt.tl.decode_AuthSignIn(mut r2)?
+    assert back2.phone_code is .None
+    assert r2.remaining() == 0u64
+}
