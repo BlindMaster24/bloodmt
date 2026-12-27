@@ -1,0 +1,9 @@
+namespace bloodmt.tests
+
+test "get_future_salts request builder emits constructor and num" {
+    let raw = bloodmt.mtproto.encode_get_future_salts(3i32)
+    let r = bloodmt.tl.Reader.new(raw)
+    assert r.read_u32()? == 0xb765e0e9u32
+    assert r.read_i32()? == 3i32
+    assert r.remaining() == 0u64
+}

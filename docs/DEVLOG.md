@@ -45,3 +45,4 @@
 - Added future_salts encode/decode and pick_salt active-salt selector; 1 test (100 total).
 - Added Session.apply_future_salts using future_salts decode + pick_salt; 1 test (101 total).
 - Added auth.importAuthorization TL builder; 1 test (102 total); README feature summary updated.
+- Added encode_get_future_salts request builder; 1 test (103 total).

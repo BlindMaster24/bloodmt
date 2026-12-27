@@ -71,3 +71,11 @@ pub fn pick_salt(salts: Vec<FutureSalt>, unix_time: i32) -> Option<i64> {
         .None => Option.None,
     }
 }
+
+/// Build a get_future_salts#b765e0e9 request payload.
+pub fn encode_get_future_salts(num: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xb765e0e9u32)
+    w.write_i32(num)
+    w.buf
+}
