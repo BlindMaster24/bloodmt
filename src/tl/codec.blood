@@ -1,0 +1,162 @@
+/// TL binary serialization primitives (little-endian ints, TL bytes/strings, fixed arrays).
+namespace bloodmt.tl
+
+/// Failure while reading TL data.
+@derive(std.Show, std.Eq)
+pub struct TlError {
+    pub at: u64
+}
+
+/// Serialization buffer for TL values.
+pub struct Writer {
+    pub buf: Vec<u8>,
+}
+
+/// Create an empty TL writer.
+pub fn Writer.new() -> Writer {
+    Writer { buf: Vec.new() }
+}
+
+pub fn Writer.write_u8(mut w: Writer, v: u8) { w.buf.push(v) }
+
+pub fn Writer.write_u32(mut w: Writer, v: u32) {
+    w.buf.push((v & 0xFFu32).to_u8())
+    w.buf.push(((v >> 8u32) & 0xFFu32).to_u8())
+    w.buf.push(((v >> 16u32) & 0xFFu32).to_u8())
+    w.buf.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+pub fn Writer.write_i32(mut w: Writer, v: i32) { w.write_u32(std.i32.cast_unsigned(v)) }
+
+pub fn Writer.write_u64(mut w: Writer, v: u64) {
+    for i in 0..8u64 { w.buf.push(((v >> (i * 8u64)) & 0xFFu64).to_u8()) }
+}
+
+pub fn Writer.write_i64(mut w: Writer, v: i64) { w.write_u64(std.i64.cast_unsigned(v)) }
+
+pub fn Writer.write_fixed(mut w: Writer, bytes: [u8]) {
+    for i in 0..bytes.len() { w.buf.push(bytes[i]) }
+}
+
+pub fn Writer.write_bytes16(mut w: Writer, b: [u8; 16]) {
+    for i in 0..16u64 { w.buf.push(b[i]) }
+}
+
+pub fn Writer.write_bytes32(mut w: Writer, b: [u8; 32]) {
+    for i in 0..32u64 { w.buf.push(b[i]) }
+}
+
+/// Write a TL bytes value (length prefix plus zero padding to 4-byte alignment).
+pub fn Writer.write_tl_bytes(mut w: Writer, data: [u8]) {
+    let n = data.len
+    let prefix: u64 = if n < 254u64 {
+        w.write_u8(n.to_u8())
+        1u64
+    } else {
+        w.write_u8(0xFEu8)
+        w.write_u8((n & 0xFFu64).to_u8())
+        w.write_u8(((n >> 8u64) & 0xFFu64).to_u8())
+        w.write_u8(((n >> 16u64) & 0xFFu64).to_u8())
+        4u64
+    }
+    for i in 0..n { w.buf.push(data[i]) }
+    let pad = (4u64 - ((prefix + n) % 4u64)) % 4u64
+    for i in 0..pad { w.buf.push(0u8) }
+}
+
+pub fn Writer.write_tl_string(mut w: Writer, s: str) {
+    w.write_tl_bytes(s)
+}
+
+/// Cursor over TL bytes.
+pub struct Reader {
+    pub data: Vec<u8>,
+    pub pos: u64 = 0u64,
+}
+
+pub fn Reader.new(move data: Vec<u8>) -> Reader {
+    Reader { data, pos: 0u64 }
+}
+
+pub fn Reader.remaining(r: Reader) -> u64 { r.data.len() - r.pos }
+
+pub fn Reader.read_u8(mut r: Reader) -> u8 fails { TlError } {
+    if r.pos >= r.data.len() { fail TlError { at: r.pos } }
+    let v = r.data[r.pos]
+    r.pos += 1u64
+    v
+}
+
+pub fn Reader.read_u32(mut r: Reader) -> u32 fails { TlError } {
+    if r.remaining() < 4u64 { fail TlError { at: r.pos } }
+    let b0 = r.data[r.pos].to_u32()
+    let b1 = r.data[r.pos + 1u64].to_u32()
+    let b2 = r.data[r.pos + 2u64].to_u32()
+    let b3 = r.data[r.pos + 3u64].to_u32()
+    r.pos += 4u64
+    b0 | (b1 << 8u32) | (b2 << 16u32) | (b3 << 24u32)
+}
+
+pub fn Reader.read_i32(mut r: Reader) -> i32 fails { TlError } {
+    std.u32.cast_signed(r.read_u32()?)
+}
+
+pub fn Reader.read_u64(mut r: Reader) -> u64 fails { TlError } {
+    if r.remaining() < 8u64 { fail TlError { at: r.pos } }
+    let v: u64 = 0u64
+    for i in 0..8u64 { v = v | (r.data[r.pos + i].to_u64() << (i * 8u64)) }
+    r.pos += 8u64
+    v
+}
+
+pub fn Reader.read_i64(mut r: Reader) -> i64 fails { TlError } {
+    std.u64.cast_signed(r.read_u64()?)
+}
+
+pub fn Reader.read_bytes16(mut r: Reader) -> [u8; 16] fails { TlError } {
+    if r.remaining() < 16u64 { fail TlError { at: r.pos } }
+    let out: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { out[i] = r.data[r.pos + i] }
+    r.pos += 16u64
+    out
+}
+
+pub fn Reader.read_bytes32(mut r: Reader) -> [u8; 32] fails { TlError } {
+    if r.remaining() < 32u64 { fail TlError { at: r.pos } }
+    let out: [u8; 32] = [0u8; 32]
+    for i in 0..32u64 { out[i] = r.data[r.pos + i] }
+    r.pos += 32u64
+    out
+}
+
+pub fn Reader.read_tl_bytes(mut r: Reader) -> Vec<u8> fails { TlError } {
+    let first = r.read_u8()?
+    let n: u64 = 0u64
+    let prefix: u64 = 0u64
+    if first < 254u8 {
+        n = first.to_u64()
+        prefix = 1u64
+    } else if first == 254u8 {
+        let b1 = r.read_u8()?.to_u64()
+        let b2 = r.read_u8()?.to_u64()
+        let b3 = r.read_u8()?.to_u64()
+        n = b1 | (b2 << 8u64) | (b3 << 16u64)
+        prefix = 4u64
+    } else {
+        fail TlError { at: r.pos - 1u64 }
+    }
+    if r.remaining() < n { fail TlError { at: r.pos } }
+    let out: Vec<u8> = Vec.new()
+    for i in 0..n { out.push(r.data[r.pos + i]) }
+    r.pos += n
+    let pad = (4u64 - ((prefix + n) % 4u64)) % 4u64
+    if r.remaining() < pad { fail TlError { at: r.pos } }
+    r.pos += pad
+    out
+}
+
+pub fn Reader.read_tl_string(mut r: Reader) -> str fails { TlError } {
+    let bytes = r.read_tl_bytes()?
+    let s = try { std.text.from_utf8_slice(bytes)? } catch { std.Malformed { .. } => fail TlError { at: r.pos } }
+    s
+}

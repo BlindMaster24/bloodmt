@@ -1,0 +1,48 @@
+namespace bloodmt.tests
+
+priv fn hex_of(bytes: [u8]) -> str { rsa_to_hex(bytes) }
+
+test "TL writer encodes little-endian ints and fixed arrays" {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xDEADBEEFu32)
+    w.write_i32(-5i32)
+    w.write_i64(-1234567890123i64)
+    w.write_bytes16(b16("000102030405060708090a0b0c0d0e0f"))
+    assert hex_of(w.buf) == "efbeaddefbffffff35fb048ee0feffff000102030405060708090a0b0c0d0e0f"
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    assert r.read_u32()? == 0xDEADBEEFu32
+    assert r.read_i32()? == -5i32
+    assert r.read_i64()? == -1234567890123i64
+    let f = r.read_bytes16()?
+    assert hex_of(f) == "000102030405060708090a0b0c0d0e0f"
+    assert r.remaining() == 0u64
+}
+
+test "TL writer encodes strings and bytes with 4-byte alignment" {
+    let w = bloodmt.tl.Writer.new()
+    w.write_tl_string("abc")
+    assert hex_of(w.buf) == "03616263"
+    let w2 = bloodmt.tl.Writer.new()
+    w2.write_tl_bytes(hb("00ff10"))
+    assert hex_of(w2.buf) == "0300ff10"
+    let r = bloodmt.tl.Reader.new(w2.buf.clone())
+    assert hex_of(r.read_tl_bytes()?) == "00ff10"
+    assert r.remaining() == 0u64
+}
+
+test "TL long strings use the extended length prefix" {
+    let s = "x".repeat(254)
+    let w = bloodmt.tl.Writer.new()
+    w.write_tl_string(s)
+    assert w.buf[0] == 0xFEu8 && w.buf[1] == 0xFEu8 && w.buf[2] == 0u8 && w.buf[3] == 0u8
+    assert w.buf.len() == 4u64 + 254u64 + 2u64
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    assert r.read_tl_string()? == s
+    assert r.remaining() == 0u64
+}
+
+test "TL reader fails cleanly on truncated input" {
+    let r = bloodmt.tl.Reader.new(hb("0102"))
+    let ok = try { let _ = r.read_u32()?; false } catch { bloodmt.tl.TlError { .. } => true }
+    assert ok
+}

@@ -10,3 +10,4 @@
 - BigInt big-endian encode/decode, mod_pow, RSA PKCS#1 v1.5 type-2 encryption; verified by small mod_pow tests and a 2048-bit reference ciphertext (4 tests).
 - MTProto 2.0 msg_key, AES key/IV derivation and encrypt/decrypt_payload; verified against an independent OpenSSL-derived vector (3 tests).
 - Transport framing: abridged (short/long), intermediate, full with CRC-32 and NeedMore/Invalid decode statuses; 5 tests.
+- TL binary codec primitives (little-endian ints, TL bytes/strings with alignment, fixed arrays, TlError); 4 tests.
