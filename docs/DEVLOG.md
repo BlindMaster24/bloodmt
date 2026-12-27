@@ -64,3 +64,4 @@
 - Added auth.signUp/cancelCode builders, Pong incoming event + encode_pong, SessionPool binary persistence; 3 tests (123 total).
 - Added new_session_created event/salt update + encoder, high-level bloodmt.Client (connect/send_body/receive_events/rpc/close), loopback RPC test; 2 tests (125 total).
 - Added high-level ObfuscatedClient over ObfuscatedTransport and RPC result builder test; 1 test (126 total).
+- Prepared stable v1.0.0 documentation: updated CHANGELOG, README status and ROADMAP with post-1.0 additive backlog.

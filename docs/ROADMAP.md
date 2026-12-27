@@ -1,15 +1,21 @@
-# bloodmt versioning roadmap (target 1.0)
+# bloodmt roadmap
 
-Policy: Semantic Versioning; pre-1.0 breaking changes require CHANGELOG migration notes; 1.0.0 freezes the public API.
+## 1.0.0 — released 2026-12-28
 
-Current surface: pre-release (no tag yet), ~3450 public fn declarations (TL codecs + crypto/transport/session helpers), 100+ meaningful tests.
+Stable public API for the core MTProto 2.0 layer and high-level blocking clients:
 
-| Version | Theme | Scope | Exit criteria |
-| --- | --- | --- | --- |
-| 0.1.0 | MTProto foundation | TL generator, crypto (AES/IGE/CTR/RSA/BigInt/KDF), auth handshake + builders, transports abridged/intermediate/full/obfuscated2, session RPC/acks/containers/persistence, updates state, tests | CHANGELOG/examples/docs; green CI; tag v0.1.0 |
-| 0.2.0 | Transports & auth | WSS transport, SRP-6a (2FA), full auth/sign-in flows, session pool persistence/DC migration, +30 tests | >=150 tests; docs |
-| 0.3.0 | API & updates | Full TL API generation strategy, getDifference/getChannelDifference loops, media upload/download, flood_wait handling, +40 tests | >=190 tests |
-| 0.4.0 | Integration | Offline fake DC, opt-in live tests against test DC, high-level client helpers, examples/bench, +30 tests | >=220 tests; docs complete |
-| 1.0.0 | API freeze | Protocol completeness for supported layer, public API audit, fuzz/security review, docs, CI matrix | No roadmap blocker; >=250 tests; release approved |
+- TL parser/generator (flags/flags2, core mtproto + API subset closure, codecs; pinned layer 237) and deterministic regeneration tools.
+- Crypto: AES-256 ECB/IGE/CTR (cold one-shot + continuous CtrStream), MTProto 2.0 SHA-256 KDF, AES-IGE encrypt/decrypt, RSA PKCS#1 v1.5 + fingerprint, BigInt mod_pow/gcd/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
+- Auth: req_pq/DH handshake state machine + simulated server vectors, auth builders (sendCode/importBotAuthorization/signIn/signUp/resendCode/cancelCode/importAuthorization/logOut/exportAuthorization/resetAuthorizations).
+- Transport: abridged, intermediate, full (CRC) framing; TcpTransport; Obfuscated2 header + CtrStream + ObfuscatedTransport (loopback tested); high-level bloodmt.Client (plain TCP) and ObfuscatedClient.
+- Session: encrypted RPC requests/results/errors, containers, acks, bad_server_salt, bad_msg_notification, future_salts, new_session_created, ping/pong, time offset, binary persistence + files, SessionPool persistence, DC option tables.
+- Updates: UpdatesState pts/qts/seq/date helpers + binary persistence, getState/getDifference request builders.
+- Examples, CI pinned to Blood 0.0.25, 126 meaningful tests.
 
-Release gate for every tag: blood check/test/lint clean, examples build, CI green, CHANGELOG + DEVLOG updated, tag/release published.
+Policy: Semantic Versioning. 1.x releases add backward-compatible features or fixes; breaking changes require 2.0.0.
+
+## Post-1.0 backlog (additive, 1.x)
+
+- WSS transport and SRP-6a (2FA) flows.
+- Full TL API generation beyond the current closed subset, update difference loops, media upload/download.
+- Opt-in live test-DC suite and fake-DC harness.

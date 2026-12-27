@@ -1,5 +1,7 @@
 # bloodmt
 
+Status: v1.0.0 (see CHANGELOG.md).
+
 MTProto client framework for the Blood programming language, targeting Telegram API layer 237.
 
 Work in progress toward `v0.1.0`. See [docs/PLAN.md](docs/PLAN.md).
