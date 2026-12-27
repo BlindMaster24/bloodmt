@@ -1,0 +1,135 @@
+namespace bloodmt.tests
+
+priv fn shb(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i + 1u64 < hex.len() {
+        let hi = hex.byte(i)
+        let lo = hex.byte(i + 1u64)
+        let hv = if hi <= '9' { hi - '0' } else if hi <= 'F' { hi - 'A' + 10u8 } else { hi - 'a' + 10u8 }
+        let lv = if lo <= '9' { lo - '0' } else if lo <= 'F' { lo - 'A' + 10u8 } else { lo - 'a' + 10u8 }
+        out.push(hv * 16u8 + lv)
+        i += 2u64
+    }
+    out
+}
+
+priv fn shex(bytes: [u8]) -> str {
+    let digits = b"0123456789abcdef"
+    let out = std.bytes.Bytes.new()
+    for i in 0..bytes.len {
+        out.push_byte(digits[(bytes[i] >> 4u8).to_u64()])
+        out.push_byte(digits[(bytes[i] & 15u8).to_u64()])
+    }
+    out.to_str() ?? ""
+}
+
+priv fn sauth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
+
+test "session next_request encrypts a client RPC packet" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 0x1122334455667788i64, -55i64, 0i64)
+    let sent = bloodmt.mtproto.next_request(mut s, 1_700_000_000_000_000_000u64, shb("0102030405060708")) ?? return
+    assert sent.msg_id > 0i64
+    assert sent.msg_id % 4i64 == 0i64
+    let on_server = bloodmt.mtproto.decode_encrypted(auth, true, sent.packet) ?? return
+    assert on_server.session_id == 0x1122334455667788i64
+    assert on_server.salt == -55i64
+    assert on_server.seq_no == 1i32
+    assert on_server.message_id == sent.msg_id
+    assert shex(on_server.payload) == "0102030405060708"
+    let sent2 = bloodmt.mtproto.next_request(mut s, 1_700_000_000_000_000_000u64, shb("0a0b0c0d")) ?? return
+    assert sent2.msg_id > sent.msg_id
+    let msg2 = bloodmt.mtproto.decode_encrypted(auth, true, sent2.packet) ?? return
+    assert msg2.seq_no == 3i32
+}
+
+test "session receive_packet decodes rpc_result and rpc_error" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 77i64, 11i64, 0i64)
+    let payload = bloodmt.mtproto.encode_rpc_result(100i64, shb("aabbccdd"))
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 11i64, 77i64, 2000i64, 1i32, payload, 0x11u8) ?? []
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    assert evs.len() == 1u64
+    let ok = match evs[0].clone() {
+        .RpcResult { req_msg_id, result } => req_msg_id == 100i64 && shex(result) == "aabbccdd",
+        _ => false,
+    }
+    assert ok
+    let err_inner = bloodmt.mtproto.encode_rpc_error(420i32, "FLOOD_WAIT_3")
+    let payload2 = bloodmt.mtproto.encode_rpc_result(101i64, err_inner)
+    let pkt2 = bloodmt.mtproto.encode_server_packet(auth, 11i64, 77i64, 2004i64, 1i32, payload2, 0x22u8) ?? []
+    let evs2 = bloodmt.mtproto.receive_packet(mut s, pkt2) ?? []
+    let ok2 = match evs2[0].clone() {
+        .RpcError { req_msg_id, error } => req_msg_id == 101i64 && error.code == 420i32 && error.message == "FLOOD_WAIT_3",
+        _ => false,
+    }
+    assert ok2
+}
+
+test "session bad_server_salt updates salt for the next request" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 88i64, 1i64, 0i64)
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xedab447bu32)
+    w.write_i32(48i32)
+    w.write_tl_string("bad salt")
+    w.write_i64(999i64)
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 1i64, 88i64, 3000i64, 1i32, w.buf, 0x33u8) ?? []
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    let ok = match evs[0].clone() {
+        .BadServerSalt { code, new_salt, .. } => code == 48i32 && new_salt == 999i64,
+        _ => false,
+    }
+    assert ok
+    assert s.salt == 999i64
+    let sent = bloodmt.mtproto.next_request(mut s, 1_700_000_000_000_000_000u64, shb("00")) ?? return
+    let on_server = bloodmt.mtproto.decode_encrypted(auth, true, sent.packet) ?? return
+    assert on_server.salt == 999i64
+}
+
+test "session container carries rpc_result and msgs_ack" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 99i64, 7i64, 0i64)
+    let rpc_payload = bloodmt.mtproto.encode_rpc_result(55i64, shb("1234"))
+    let aw = bloodmt.tl.Writer.new()
+    aw.write_u32(0x62d6b459u32)
+    aw.write_u32(0x1cb5c415u32)
+    aw.write_u32(2u32)
+    aw.write_i64(10i64)
+    aw.write_i64(11i64)
+    let entries: Vec<bloodmt.mtproto.ContainerEntry> = Vec.new()
+    entries.push(bloodmt.mtproto.ContainerEntry { msg_id: 4000i64, seq_no: 1i32, body: rpc_payload })
+    entries.push(bloodmt.mtproto.ContainerEntry { msg_id: 4004i64, seq_no: 1i32, body: aw.buf })
+    let cpayload = bloodmt.mtproto.encode_container(entries)
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 7i64, 99i64, 4100i64, 1i32, cpayload, 0x44u8) ?? []
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    assert evs.len() == 2u64
+    let mut_has_rpc = false
+    let mut_has_ack = false
+    for i in 0..evs.len() {
+        match evs[i].clone() {
+            .RpcResult { req_msg_id, .. } => if req_msg_id == 55i64 { mut_has_rpc = true },
+            .Ack { msg_ids } => if msg_ids.len() == 2u64 && msg_ids[1u64] == 11i64 { mut_has_ack = true },
+            _ => {}
+        }
+    }
+    assert mut_has_rpc && mut_has_ack
+}
+
+test "session rejects wrong session id and tampered packets" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 123i64, 0i64, 0i64)
+    let payload = bloodmt.mtproto.encode_rpc_result(1i64, shb("00"))
+    let wrong = bloodmt.mtproto.encode_server_packet(auth.clone(), 0i64, 999i64, 5000i64, 1i32, payload.clone(), 0x55u8) ?? []
+    assert bloodmt.mtproto.receive_packet(mut s, wrong) is .None
+    let good = bloodmt.mtproto.encode_server_packet(auth, 0i64, 123i64, 5000i64, 1i32, payload, 0x55u8) ?? []
+    let tampered = good.clone()
+    let last = tampered.len() - 1u64
+    tampered[last] ^= 1u8
+    assert bloodmt.mtproto.receive_packet(mut s, tampered) is .None
+}

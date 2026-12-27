@@ -1,0 +1,203 @@
+/// MTProto 2.0 encrypted session, RPC requests/responses, acks and server salt handling.
+namespace bloodmt.mtproto
+
+const CONTAINER_ID: u32 = 0x73f1f8dcu32
+const RPC_RESULT_CTOR: u32 = 0xf35c6d01u32
+const RPC_ERROR_CTOR: u32 = 0x2144ca19u32
+const MSGS_ACK_CTOR: u32 = 0x62d6b459u32
+const BAD_SERVER_SALT_CTOR: u32 = 0xedab447bu32
+const VECTOR_CTOR: u32 = 0x1cb5c415u32
+
+/// RPC error returned inside an rpc_result.
+@derive(std.Show, std.Eq)
+pub struct RpcCallError {
+    pub code: i32
+    pub message: str
+}
+
+/// Event decoded from an incoming encrypted MTProto packet.
+@derive(std.Show)
+pub enum IncomingEvent {
+    RpcResult { req_msg_id: i64, result: Vec<u8> }
+    RpcError { req_msg_id: i64, error: RpcCallError }
+    Ack { msg_ids: Vec<i64> }
+    BadServerSalt { code: i32, message: str, new_salt: i64 }
+    Other
+}
+
+/// Client MTProto session state: auth key, session id, salt and message sequencing.
+pub struct Session {
+    pub auth_key: Vec<u8>
+    pub session_id: i64
+    pub salt: i64
+    pub msg_state: MsgState
+    pub padding_seed: u8 = 0x5Au8
+}
+
+/// One outgoing RPC request: assigned message id and encrypted packet to send.
+pub struct SentRequest {
+    pub msg_id: i64
+    pub packet: Vec<u8>
+}
+
+pub fn Session.new(auth_key: Vec<u8>, session_id: i64, salt: i64, time_offset_seconds: i64) -> Session {
+    Session { auth_key: auth_key.clone(), session_id, salt, msg_state: new_msg_state(time_offset_seconds), padding_seed: 0x5Au8 }
+}
+
+priv fn copy_slice(data: [u8], start: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < data.len { out.push(data[i]) ; i += 1u64 }
+    out
+}
+
+/// Compute a valid MTProto padding length (12..=27 here) aligning 32 + payload + padding to 16 bytes.
+pub fn padding_len_for(payload_len: u64) -> u64 {
+    let rem = (32u64 + payload_len) % 16u64
+    let base = if rem == 0u64 { 0u64 } else { 16u64 - rem }
+    if base < 12u64 { base + 16u64 } else { base }
+}
+
+/// Build and encrypt one client-to-server RPC request.
+pub fn next_request(mut s: Session, timestamp_ns: u64, body: [u8]) -> Option<SentRequest> {
+    let msg_id = next_msg_id(mut s.msg_state, timestamp_ns) ?? return Option<SentRequest>.None
+    let seq = next_seq_no(mut s.msg_state, true)
+    let payload: Vec<u8> = Vec.new()
+    for i in 0..body.len { payload.push(body[i]) }
+    let outgoing = OutgoingMessage {
+        salt: s.salt,
+        session_id: s.session_id,
+        message_id: msg_id.to_i64(),
+        seq_no: seq.to_i32(),
+        payload,
+    }
+    let pad = padding_len_for(body.len)
+    let packet = encode_encrypted(s.auth_key, outgoing, true, pad, s.padding_seed) ?? return Option<SentRequest>.None
+    .Some(SentRequest { msg_id: msg_id.to_i64(), packet })
+}
+
+/// Encode an rpc_error#2144ca19 payload.
+pub fn encode_rpc_error(code: i32, message: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(RPC_ERROR_CTOR)
+    w.write_i32(code)
+    w.write_tl_string(message)
+    w.buf
+}
+
+/// Parse an rpc_error payload.
+pub fn decode_rpc_error(data: [u8]) -> Option<RpcCallError> {
+    if data.len < 8u64 { return Option<RpcCallError>.None }
+    let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
+    let parsed: Option<RpcCallError> = try {
+        let id = r.read_u32()?
+        if id != RPC_ERROR_CTOR { fail bloodmt.tl.TlError { at: 0u64 } }
+        let code = r.read_i32()?
+        let message = r.read_tl_string()?
+        .Some(RpcCallError { code, message })
+    } catch { bloodmt.tl.TlError { .. } => Option<RpcCallError>.None }
+    parsed
+}
+
+priv fn decode_bad_salt(data: [u8]) -> Option<(i32, str, i64)> {
+    let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
+    let parsed: Option<(i32, str, i64)> = try {
+        let id = r.read_u32()?
+        if id != BAD_SERVER_SALT_CTOR { fail bloodmt.tl.TlError { at: 0u64 } }
+        let code = r.read_i32()?
+        let message = r.read_tl_string()?
+        let new_salt = r.read_i64()?
+        .Some((code, message, new_salt))
+    } catch { bloodmt.tl.TlError { .. } => Option<(i32, str, i64)>.None }
+    parsed
+}
+
+priv fn decode_ack(data: [u8]) -> Option<Vec<i64>> {
+    let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
+    let parsed: Option<Vec<i64>> = try {
+        let id = r.read_u32()?
+        if id != MSGS_ACK_CTOR { fail bloodmt.tl.TlError { at: 0u64 } }
+        let vec_id = r.read_u32()?
+        if vec_id != VECTOR_CTOR { fail bloodmt.tl.TlError { at: r.pos } }
+        let count = r.read_u32()?.to_u64()
+        if count > 100_000u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let out: Vec<i64> = Vec.new()
+        for i in 0..count { out.push(r.read_i64()?) }
+        .Some(out)
+    } catch { bloodmt.tl.TlError { .. } => Option<Vec<i64>>.None }
+    parsed
+}
+
+priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<IncomingEvent>) {
+    let first: Option<u32> = if data.len >= 4u64 {
+        let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
+        try { .Some(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Option<u32>.None }
+    } else { Option<u32>.None }
+    let ctor = match first { .Some(v) => v, .None => { events.push(IncomingEvent.Other); return } }
+    if ctor == RPC_RESULT_CTOR {
+        match decode_rpc_result(data) {
+            .Some(pair) => {
+                let inner_first: Option<u32> = if pair.1.len() >= 4u64 {
+                    let r = bloodmt.tl.Reader.new(pair.1.clone())
+                    try { .Some(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Option<u32>.None }
+                } else { Option<u32>.None }
+                if inner_first == Option.Some(RPC_ERROR_CTOR) {
+                    match decode_rpc_error(pair.1.clone()) {
+                        .Some(err) => events.push(IncomingEvent.RpcError { req_msg_id: pair.0, error: err }),
+                        .None => events.push(IncomingEvent.Other),
+                    }
+                } else {
+                    events.push(IncomingEvent.RpcResult { req_msg_id: pair.0, result: pair.1 })
+                }
+            }
+            .None => events.push(IncomingEvent.Other),
+        }
+        return
+    }
+    if ctor == MSGS_ACK_CTOR {
+        match decode_ack(data) {
+            .Some(ids) => events.push(IncomingEvent.Ack { msg_ids: ids }),
+            .None => events.push(IncomingEvent.Other),
+        }
+        return
+    }
+    if ctor == BAD_SERVER_SALT_CTOR {
+        match decode_bad_salt(data) {
+            .Some(triple) => {
+                s.salt = triple.2
+                events.push(IncomingEvent.BadServerSalt { code: triple.0, message: triple.1, new_salt: triple.2 })
+            }
+            .None => events.push(IncomingEvent.Other),
+        }
+        return
+    }
+    if ctor == CONTAINER_ID {
+        match decode_container(data) {
+            .Some(entries) => {
+                for i in 0..entries.len() {
+                    parse_plain_payload(mut s, entries[i].body.clone(), mut events)
+                }
+            }
+            .None => events.push(IncomingEvent.Other),
+        }
+        return
+    }
+    events.push(IncomingEvent.Other)
+}
+
+/// Decrypt and decode an incoming encrypted packet into events; updates salt on bad_server_salt.
+pub fn receive_packet(mut s: Session, packet: [u8]) -> Option<Vec<IncomingEvent>> {
+    let msg = decode_encrypted(s.auth_key, false, packet) ?? return Option<Vec<IncomingEvent>>.None
+    if msg.session_id != s.session_id { return Option<Vec<IncomingEvent>>.None }
+    let events: Vec<IncomingEvent> = Vec.new()
+    let payload = msg.payload
+    parse_plain_payload(mut s, payload, mut events)
+    .Some(events)
+}
+
+/// Build a server-to-client encrypted packet (helper for fake DC/tests).
+pub fn encode_server_packet(auth_key: [u8], salt: i64, session_id: i64, message_id: i64, seq_no: i32, payload: [u8], padding_seed: u8) -> Option<Vec<u8>> {
+    let outgoing = OutgoingMessage { salt, session_id, message_id, seq_no, payload: copy_slice(payload, 0u64) }
+    let pad = padding_len_for(payload.len)
+    encode_encrypted(auth_key, outgoing, false, pad, padding_seed)
+}
