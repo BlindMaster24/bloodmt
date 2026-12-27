@@ -1,0 +1,28 @@
+/// TL request builders for Telegram authorization methods.
+namespace bloodmt.auth
+
+/// Build auth.importBotAuthorization request bytes.
+pub fn import_bot_authorization(api_id: i32, api_hash: str, bot_token: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x67a3ff2cu32)
+    w.write_i32(0i32)
+    w.write_i32(api_id)
+    w.write_tl_string(api_hash)
+    w.write_tl_string(bot_token)
+    w.buf
+}
+
+/// Build auth.logOut request bytes.
+pub fn log_out() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x3e72ba19u32)
+    w.buf
+}
+
+/// Build auth.exportAuthorization request bytes.
+pub fn export_authorization(dc_id: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xe5bfffcdu32)
+    w.write_i32(dc_id)
+    w.buf
+}
