@@ -14,7 +14,7 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 - [~] 2.3 MTProto 2.0 msg_key and AES key/IV derivation with encrypt/decrypt_payload (verified by reference vector); obfuscated2 init and other hashes pending.
 
 ## Phase 3 — transports
-- [ ] 3.1 Abridged, intermediate and full framing; frame length validation and partial-read reassembly.
+- [x] 3.1 Abridged, intermediate and full framing, CRC-32, DecodeStatus NeedMore/Invalid; 5 tests.
 - [ ] 3.2 TCP + obfuscated2 transports; WSS via pkg/http.
 - [ ] 3.3 Transport fault tests (partial frames, oversized frames, replay of header).
 

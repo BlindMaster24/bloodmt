@@ -1,0 +1,77 @@
+namespace bloodmt.tests
+
+priv fn fr_payload8() -> Vec<u8> {
+    hb("0102030405060708")
+}
+
+test "crc32 matches the standard check value" {
+    assert bloodmt.transport.crc32(std.bytes.of_str("123456789")) == 0xCBF43926u32
+}
+
+test "abridged framing roundtrips short and long payloads" {
+    let data = fr_payload8()
+    let frame = bloodmt.transport.encode_abridged(data) ?? []
+    assert frame.len() == 9u64
+    assert frame[0] == 2u8
+    let decoded = match bloodmt.transport.decode_abridged(frame) {
+        .Frame { payload, consumed } => payload.len() == 8u64 && consumed == 9u64,
+        _ => false,
+    }
+    assert decoded
+    let big: Vec<u8> = Vec.new()
+    for i in 0..508u64 { big.push((i % 251u64).to_u8()) }
+    let frame2 = bloodmt.transport.encode_abridged(big) ?? []
+    assert frame2[0] == 0x7fu8
+    assert frame2[1] == 127u8 && frame2[2] == 0u8 && frame2[3] == 0u8
+    let back = match bloodmt.transport.decode_abridged(frame2) {
+        .Frame { payload, .. } => payload,
+        _ => [],
+    }
+    assert back.len() == 508u64
+}
+
+test "abridged decoding distinguishes NeedMore and Invalid" {
+    assert bloodmt.transport.decode_abridged([]) is .NeedMore
+    let data = fr_payload8()
+    let frame = bloodmt.transport.encode_abridged(data) ?? []
+    let partial = frame[0..5].clone()
+    assert bloodmt.transport.decode_abridged(partial) is .NeedMore
+    let bad = hb("ef")
+    assert bloodmt.transport.decode_abridged(bad) is .Invalid
+}
+
+test "intermediate framing roundtrips and validates" {
+    let data = fr_payload8()
+    let frame = bloodmt.transport.encode_intermediate(data) ?? []
+    assert frame.len() == 12u64
+    assert frame[0] == 8u8 && frame[1] == 0u8 && frame[2] == 0u8 && frame[3] == 0u8
+    let decoded = match bloodmt.transport.decode_intermediate(frame) {
+        .Frame { payload, consumed } => payload.len() == 8u64 && consumed == 12u64,
+        _ => false,
+    }
+    assert decoded
+    let partial = frame[0..6].clone()
+    assert bloodmt.transport.decode_intermediate(partial) is .NeedMore
+    let bad = hb("03000000")
+    assert bloodmt.transport.decode_intermediate(bad) is .Invalid
+    assert bloodmt.transport.encode_intermediate(hb("001122")) is .None
+}
+
+test "full framing roundtrips with seq and CRC validation" {
+    let data = fr_payload8()
+    let frame = bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 7u32, payload: data }) ?? []
+    assert frame.len() == 20u64
+    assert frame[0] == 20u8 && frame[1] == 0u8 && frame[2] == 0u8 && frame[3] == 0u8
+    assert frame[4] == 7u8 && frame[5] == 0u8
+    let decoded = match bloodmt.transport.decode_full(frame) {
+        .Frame { payload, consumed } => payload.len() == 8u64 && consumed == 20u64,
+        _ => false,
+    }
+    assert decoded
+    let partial = frame[0..10].clone()
+    assert bloodmt.transport.decode_full(partial) is .NeedMore
+    let corrupt = frame.clone()
+    corrupt[19] ^= 1u8
+    assert bloodmt.transport.decode_full(corrupt) is .Invalid
+    assert bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 1u32, payload: hb("001122") }) is .None
+}
