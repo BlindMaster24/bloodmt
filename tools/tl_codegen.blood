@@ -103,6 +103,46 @@ pub fn parse_schema(text: str, filename: str) -> Vec<TlCombinator> {
     out
 }
 
+priv fn has_flag_base(c: TlCombinator) -> bool {
+    for i in 0..c.params.len() {
+        if c.params[i].flags_base { return true }
+    }
+    false
+}
+
+priv fn is_true_flag(p: TlParam) -> bool {
+    p.flag_bit is .Some(_) && (p.ty.name == "true" || p.ty.name == "false")
+}
+
+priv fn field_blood_type(p: TlParam, ctor_map: Map<str, str>, groups: Map<str, Vec<TlCombinator>>) -> str {
+    if p.flags_base { return "()" }
+    if is_true_flag(p) { return "bool" }
+    let base = resolve_type(p.ty, ctor_map, groups)
+    match p.flag_bit {
+        .Some(_) => "Option<${base}>",
+        .None => base,
+    }
+}
+
+priv fn emit_flag_calc(mut b: std.bytes.Bytes, c: TlCombinator) {
+    b.push_str("    let flags: u32 = 0u32\n")
+    for i in 0..c.params.len() {
+        let p = c.params[i].clone()
+        let bit = match p.flag_bit { .Some(v) => v, .None => continue }
+        if p.flags_base { continue }
+        if is_true_flag(p) {
+            b.push_str("    if x.")
+            b.push_str(p.name)
+            b.push_str(" { flags = flags | (1u32 << ${bit}u32) }\n")
+        } else {
+            b.push_str("    if x.")
+            b.push_str(p.name)
+            b.push_str(" is .Some(_) { flags = flags | (1u32 << ${bit}u32) }\n")
+        }
+    }
+    b.push_str("    w.write_u32(flags)\n")
+}
+
 priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, str>, groups: Map<str, Vec<TlCombinator>>) {
     let sname = pascal(c.name)
     b.push_str("/// TL constructor `")
@@ -114,10 +154,11 @@ priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, 
     b.push_str(" {\n")
     for i in 0..c.params.len() {
         let f = c.params[i].clone()
+        if f.flags_base { continue }
         b.push_str("    pub ")
         b.push_str(f.name)
         b.push_str(": ")
-        b.push_str(resolve_type(f.ty, ctor_map, groups))
+        b.push_str(field_blood_type(f, ctor_map, groups))
         b.push_str(",\n")
     }
     b.push_str("}\n\n")
@@ -128,12 +169,29 @@ priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, 
     b.push_str(sname)
     b.push_str("(x: ")
     b.push_str(sname)
-    b.push_str(", mut w: Writer) {\n    w.write_u32(0x")
+    b.push_str(", mut w: Writer) {\n")
+    let has_flags = has_flag_base(c)
+    b.push_str("    w.write_u32(0x")
     b.push_str(encode_hex32(c.id))
     b.push_str("u32)\n")
+    if has_flags { emit_flag_calc(mut b, c.clone()) }
     for i in 0..c.params.len() {
         let f = c.params[i].clone()
-        emit_encode(mut b, "    ", "x.${f.name}", f.ty, ctor_map, groups, 0u64)
+        if f.flags_base { continue }
+        match f.flag_bit {
+            .Some(_) => {
+                if is_true_flag(f) {
+                    // flag bit only; no payload
+                } else {
+                    b.push_str("    match x.")
+                    b.push_str(f.name)
+                    b.push_str(" {\n        .Some(v) => {\n")
+                    emit_encode(mut b, "            ", "v", f.ty, ctor_map, groups, 0u64)
+                    b.push_str("        }\n        .None => {}\n    }\n")
+                }
+            }
+            .None => emit_encode(mut b, "    ", "x.${f.name}", f.ty, ctor_map, groups, 0u64),
+        }
     }
     b.push_str("}\n\n")
 
@@ -144,19 +202,46 @@ priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, 
     b.push_str("_after_id(mut r: Reader) -> ")
     b.push_str(sname)
     b.push_str(" fails { TlError } {\n")
+    if has_flags {
+        b.push_str("    let flags = r.read_u32()?\n")
+    }
     for i in 0..c.params.len() {
         let f = c.params[i].clone()
-        b.push_str("    let ")
-        b.push_str(f.name)
-        b.push_str(" = ")
-        emit_decode_expr(mut b, f.ty, ctor_map, groups, "    ", 0u64)
-        b.push_str("\n")
+        if f.flags_base { continue }
+        match f.flag_bit {
+            .Some(bit) => {
+                if is_true_flag(f) {
+                    b.push_str("    let ")
+                    b.push_str(f.name)
+                    b.push_str(" = (flags & (1u32 << ${bit}u32)) != 0u32\n")
+                } else {
+                    let ftype = resolve_type(f.ty, ctor_map, groups)
+                    b.push_str("    let ")
+                    b.push_str(f.name)
+                    b.push_str(": Option<${ftype}> = Option<${ftype}>.None\n")
+                    b.push_str("    if (flags & (1u32 << ${bit}u32)) != 0u32 {\n")
+                    b.push_str("        let fv = ")
+                    emit_decode_expr(mut b, f.ty, ctor_map, groups, "        ", 0u64)
+                    b.push_str("\n        ")
+                    b.push_str(f.name)
+                    b.push_str(" = .Some(fv)\n    }\n")
+                }
+            }
+            .None => {
+                b.push_str("    let ")
+                b.push_str(f.name)
+                b.push_str(" = ")
+                emit_decode_expr(mut b, f.ty, ctor_map, groups, "    ", 0u64)
+                b.push_str("\n")
+            }
+        }
     }
     b.push_str("    ")
     b.push_str(sname)
     b.push_str(" {\n")
     for i in 0..c.params.len() {
         let f = c.params[i].clone()
+        if f.flags_base { continue }
         b.push_str("        ")
         b.push_str(f.name)
         b.push_str(",\n")
@@ -243,7 +328,6 @@ priv fn emit_decode_expr(mut b: std.bytes.Bytes, ty: TlType, ctor_map: Map<str, 
     b.push_str("decode_${resolve_type(ty, ctor_map, groups)}(mut r)?")
 }
 
-/// Generate Blood code for a TL schema text.
 pub fn generate(schema_text: str, filename: str) -> str {
     let combs = parse_schema(schema_text, filename)
     let ctor_map = Map.new<str, str>()
