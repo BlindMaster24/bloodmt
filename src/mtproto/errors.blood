@@ -1,0 +1,15 @@
+/// Helpers for RPC errors.
+namespace bloodmt.mtproto
+
+/// Seconds to wait when the error is a FLOOD_WAIT, otherwise None.
+pub fn flood_wait_seconds(err: RpcCallError) -> Option<i64> {
+    if err.code != 420i32 { return Option<i64>.None }
+    if !err.message.starts_with("FLOOD_WAIT_") { return Option<i64>.None }
+    let tail = err.message[11u64..].clone()
+    try { Option.Some(tail.parse_i64()?) } catch { std.Malformed { .. } => Option<i64>.None, std.Overflow { .. } => Option<i64>.None }
+}
+
+/// True when the RPC error asks the client to wait.
+pub fn is_flood_wait(err: RpcCallError) -> bool {
+    flood_wait_seconds(err) is .Some(_)
+}

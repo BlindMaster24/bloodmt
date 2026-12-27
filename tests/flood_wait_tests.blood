@@ -1,0 +1,11 @@
+namespace bloodmt.tests
+
+test "flood_wait_seconds parses FLOOD_WAIT errors" {
+    let e1 = bloodmt.mtproto.RpcCallError { code: 420i32, message: "FLOOD_WAIT_42" }
+    assert bloodmt.mtproto.flood_wait_seconds(e1) is .Some(42i64)
+    assert bloodmt.mtproto.is_flood_wait(e1) == true
+    let e2 = bloodmt.mtproto.RpcCallError { code: 400i32, message: "FLOOD_WAIT_42" }
+    assert bloodmt.mtproto.flood_wait_seconds(e2) is .None
+    let e3 = bloodmt.mtproto.RpcCallError { code: 420i32, message: "FLOOD_WAIT_abc" }
+    assert bloodmt.mtproto.flood_wait_seconds(e3) is .None
+}

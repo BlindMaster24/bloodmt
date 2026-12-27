@@ -60,3 +60,4 @@
 - Added ObfuscatedTransport (header send + encrypted abridged framing) and loopback test; 1 test (116 total); obfuscated2 integration completed, WSS pending.
 - Big batch: Session.ack_request (msgs_ack), auth.resendCode/resetAuthorizations builders; docs/ROADMAP.md 1.0 plan.
 - DEVLOG: docs/ROADMAP.md added (v0.1.0 release criteria -> v1.0.0).
+- Added flood_wait_seconds/is_flood_wait RpcCallError helpers; 1 test (120 total).
