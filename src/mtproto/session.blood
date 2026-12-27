@@ -271,3 +271,17 @@ pub fn next_container(mut s: Session, timestamp_ns: u64, bodies: Vec<Vec<u8>>) -
     let packet = encode_encrypted(s.auth_key, outgoing, true, pad, s.padding_seed) ?? return Option<SentRequest>.None
     Option.Some(SentRequest { msg_id: outer_id.to_i64(), packet })
 }
+
+/// Apply a server future_salts response, updating salt when one is valid at unix_time.
+pub fn Session.apply_future_salts(mut s: Session, data: [u8], unix_time: i32) -> bool {
+    match decode_future_salts(data) {
+        .Some(parsed) => match pick_salt(parsed.2, unix_time) {
+            .Some(salt) => {
+                s.salt = salt
+                true
+            }
+            .None => false,
+        }
+        .None => false,
+    }
+}

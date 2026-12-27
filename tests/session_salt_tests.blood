@@ -1,0 +1,19 @@
+namespace bloodmt.tests
+
+test "session applies future_salts salt choice" {
+    let salts: Vec<bloodmt.mtproto.FutureSalt> = Vec.new()
+    salts.push(bloodmt.mtproto.FutureSalt { valid_since: 100i32, valid_until: 200i32, salt: 11i64 })
+    salts.push(bloodmt.mtproto.FutureSalt { valid_since: 150i32, valid_until: 300i32, salt: 22i64 })
+    let raw = bloodmt.mtproto.encode_future_salts(1i64, 160i32, salts)
+    let s = bloodmt.mtproto.Session.new(ct_auth_salt(), 5i64, 1i64, 0i64)
+    assert bloodmt.mtproto.Session.apply_future_salts(mut s, raw.clone(), 160i32) == true
+    assert s.salt == 22i64
+    assert bloodmt.mtproto.Session.apply_future_salts(mut s, raw, 400i32) == false
+    assert s.salt == 22i64
+}
+
+priv fn ct_auth_salt() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
