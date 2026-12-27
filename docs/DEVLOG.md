@@ -49,3 +49,4 @@
 - Added binary UpdatesState persistence (updates/persist.blood); 1 test (104 total).
 - Added is_content_related and used it in session ack queueing; 1 test (105 total).
 - Added full-framing TcpTransport loopback test; 1 test (106 total).
+- - Pre-release development on Blood 0.0.25: crypto/session/transport/updates/auth helpers, tests and docs.

@@ -1,0 +1,40 @@
+namespace bloodmt.tests
+
+test "MTProto server-direction encrypt/decrypt roundtrips" {
+    let auth = mt_auth_key_ff()
+    let pt = hb_ff("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
+    let enc = bloodmt.crypto.encrypt_payload(auth.clone(), pt, false) ?? return
+    let dec = bloodmt.crypto.decrypt_payload(auth.clone(), enc.msg_key, enc.ciphertext.clone(), false) ?? return
+    assert rsa_to_hex_ff(dec) == "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+    assert bloodmt.crypto.decrypt_payload(auth, enc.msg_key, enc.ciphertext, true) is .None
+}
+
+priv fn hb_ff(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i + 1u64 < hex.len() {
+        let hi = hex.byte(i)
+        let lo = hex.byte(i + 1u64)
+        let hv = if hi <= '9' { hi - '0' } else if hi <= 'F' { hi - 'A' + 10u8 } else { hi - 'a' + 10u8 }
+        let lv = if lo <= '9' { lo - '0' } else if lo <= 'F' { lo - 'A' + 10u8 } else { lo - 'a' + 10u8 }
+        out.push(hv * 16u8 + lv)
+        i += 2u64
+    }
+    out
+}
+
+priv fn mt_auth_key_ff() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
+
+priv fn rsa_to_hex_ff(bytes: [u8]) -> str {
+    let digits = b"0123456789abcdef"
+    let out = std.bytes.Bytes.new()
+    for i in 0..bytes.len {
+        out.push_byte(digits[(bytes[i] >> 4u8).to_u64()])
+        out.push_byte(digits[(bytes[i] & 15u8).to_u64()])
+    }
+    out.to_str() ?? ""
+}
