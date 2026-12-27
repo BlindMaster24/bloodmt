@@ -1,0 +1,71 @@
+/// BigInt byte encoding, modular exponentiation and RSA PKCS#1 v1.5 encryption.
+namespace bloodmt.crypto
+
+/// Read a big-endian unsigned integer from bytes.
+pub fn bigint_from_be(bytes: [u8]) -> std.bigint.BigInt {
+    let x = std.bigint.BigInt.zero()
+    for i in 0..bytes.len() {
+        x = x.shl(8u64)
+        x = x.add(std.bigint.BigInt.from_u64(bytes[i].to_u64()))
+    }
+    x
+}
+
+/// Encode a non-negative integer as big-endian bytes of exactly width bytes; None when too large.
+pub fn bigint_to_be(x: std.bigint.BigInt, width: u64) -> Option<Vec<u8>> {
+    if x.is_neg() { return Option<Vec<u8>>.None }
+    let hex = x.to_str_radix(16u32)
+    let target = width * 2u64
+    if hex.len() > target { return Option<Vec<u8>>.None }
+    let missing = target - hex.len()
+    let padded_buf = std.bytes.Bytes.new()
+    for i in 0..missing { padded_buf.push_byte('0') }
+    padded_buf.push_str(hex)
+    let padded = padded_buf.to_str() ?? return Option<Vec<u8>>.None
+    let out: Vec<u8> = Vec.new()
+    for byte_idx in 0..width {
+        let hi = std.enc.hex_nibble(padded.byte(byte_idx * 2u64)) ?? return Option<Vec<u8>>.None
+        let lo = std.enc.hex_nibble(padded.byte(byte_idx * 2u64 + 1u64)) ?? return Option<Vec<u8>>.None
+        out.push(hi * 16u8 + lo)
+    }
+    .Some(out)
+}
+
+/// Compute base^exp mod modulus by square-and-multiply; None when modulus is zero.
+pub fn mod_pow(base: std.bigint.BigInt, exp: std.bigint.BigInt, modulus: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    if modulus.is_zero() { return Option<std.bigint.BigInt>.None }
+    let result = std.bigint.BigInt.one()
+    let b: std.bigint.BigInt = try { base.rem(modulus)? } catch { std.DivByZero { .. } => return Option<std.bigint.BigInt>.None }
+    let e = exp.clone()
+    let one = std.bigint.BigInt.one()
+    while e.is_pos() {
+        let bit = e.bit_and(one)
+        if !bit.is_zero() {
+            result = result.mul(b)
+            result = try { result.rem(modulus)? } catch { std.DivByZero { .. } => return Option<std.bigint.BigInt>.None }
+        }
+        b = b.mul(b)
+        b = try { b.rem(modulus)? } catch { std.DivByZero { .. } => return Option<std.bigint.BigInt>.None }
+        e = e.shr(1u64)
+    }
+    .Some(result)
+}
+
+/// Build the PKCS#1 v1.5 type-2 block and RSA-encrypt it to a modulus-sized byte string.
+/// padding must be at least 8 non-zero bytes and data.len + padding.len + 3 must equal width.
+pub fn rsa_encrypt_pkcs1_v15(n: std.bigint.BigInt, e: std.bigint.BigInt, width: u64, data: [u8], padding: [u8]) -> Option<Vec<u8>> {
+    if padding.len < 8u64 || data.len + padding.len + 3u64 != width { return Option<Vec<u8>>.None }
+    for i in 0..padding.len() {
+        if padding[i] == 0u8 { return Option<Vec<u8>>.None }
+    }
+    let block: Vec<u8> = Vec.new()
+    block.push(0u8)
+    block.push(2u8)
+    for i in 0..padding.len() { block.push(padding[i]) }
+    block.push(0u8)
+    for i in 0..data.len() { block.push(data[i]) }
+    let m = bigint_from_be(block)
+    if !m.sub(n).is_neg() { return Option<Vec<u8>>.None }
+    let c = mod_pow(m, e, n) ?? return Option<Vec<u8>>.None
+    bigint_to_be(c, width)
+}

@@ -1,0 +1,53 @@
+namespace bloodmt.tests
+
+const RSA_N_HEX: str = "91ba0f76a000d03e3b1951b7ae0b2f5fb09314fe5ac8d41323ac38c42e3ed1972127660ea68b6e1c2d947d910705395b3b9a3e4e904abb0aa078d1ac6c60927320d88bbe23aa2b7aafc50530494914420ba8435af20ae2aadca83efe9ab3e21e50b34cc9dbc834df32b5613b677352b4d819984ca480b00e30e1bc5d6d278ee8dbacb7ea2b95d4cf654f0cd6389af4ba42f4f7923776fa37010d101cb761c8618ab39d88f417919f93165058460f6a7eb42088970138d6c32bd207f5f9d5a36895b29d46e9438adc45c6d22c7ab8fb0b2be05e350fbc64cdcf95e839d4ad347d89814af5bb3d05ad72289b95017ae4c150a5d9f634af7799bc014a1965531fcb"
+const RSA_E_HEX: str = "010001"
+const RSA_CT_HEX: str = "2eb99657fdac0a3e3d2d14e2fcf09693a6c3d5e951cf14b38a8c066e15d309c76d8ac67590d738eece5f61c7232b70292f3b6f5dfb93614f10afd6871b89c822c31d75abbe66c0eaf777cac8ca4bff89efffab35187f2d1113e549d9bda96c27897345f33bfbaefe64f8b921e9c9a28a21099fb66e3d407d4f29228b8923ce98e5b8cc48e45bbf85a7769a6eac556be5aedddf6ac17b0dc71cca0a9f8a8c3792d98d0ba4aa2603834a4967ef87ade62d79bdb0d441e16f439b81dd18382fb8438b447ace37490785d45d12c68ae3672eafd80971ce2c73f10f4b6d51483a399787cdafbfd10b23cb5d7ebe2c1ae4e794107065e0f82e60d58f021df7f6eee16e"
+
+priv fn rsa_to_hex(bytes: [u8]) -> str {
+    let b = std.bytes.Bytes.new()
+    for i in 0..bytes.len() {
+        b.push_byte(std.enc.hex_digit_lower((bytes[i] >> 4).to_u64()))
+        b.push_byte(std.enc.hex_digit_lower((bytes[i] & 15u8).to_u64()))
+    }
+    b.to_str() ?? ""
+}
+
+test "mod_pow computes small modular powers and rejects zero modulus" {
+    let two = std.bigint.BigInt.from_u64(2u64)
+    let ten = std.bigint.BigInt.from_u64(10u64)
+    let thousand = std.bigint.BigInt.from_u64(1000u64)
+    let r = match bloodmt.crypto.mod_pow(two, ten, thousand) { .Some(v) => v.to_str(), .None => "none" }
+    assert r == "24"
+    assert bloodmt.crypto.mod_pow(two, ten, std.bigint.BigInt.zero()) is .None
+}
+
+test "bigint_to_be encodes fixed width and rejects overflow" {
+    let v = std.bigint.BigInt.from_u64(258u64)
+    let enc = bloodmt.crypto.bigint_to_be(v, 2u64) ?? []
+    assert rsa_to_hex(enc) == "0102"
+    assert bloodmt.crypto.bigint_to_be(std.bigint.BigInt.from_u64(65536u64), 2u64) is .None
+}
+
+test "rsa_encrypt_pkcs1_v15 matches the reference ciphertext" {
+    let n = std.bigint.BigInt.parse_radix(RSA_N_HEX, 16u32)?
+    let e = std.bigint.BigInt.parse_radix(RSA_E_HEX, 16u32)?
+    let msg = std.bytes.of_str("hello mtproto")
+    let pad: Vec<u8> = Vec.new()
+    for i in 0..240u64 { pad.push(0x41u8) }
+    let ct = bloodmt.crypto.rsa_encrypt_pkcs1_v15(n, e, 256u64, msg, pad) ?? []
+    assert rsa_to_hex(ct) == RSA_CT_HEX
+}
+
+test "rsa_encrypt_pkcs1_v15 validates padding length and zero bytes" {
+    let n = std.bigint.BigInt.parse_radix(RSA_N_HEX, 16u32)?
+    let e = std.bigint.BigInt.parse_radix(RSA_E_HEX, 16u32)?
+    let msg = std.bytes.of_str("hello mtproto")
+    let short: Vec<u8> = Vec.new()
+    for i in 0..7u64 { short.push(0x41u8) }
+    assert bloodmt.crypto.rsa_encrypt_pkcs1_v15(n, e, 256u64, msg, short) is .None
+    let bad: Vec<u8> = Vec.new()
+    for i in 0..240u64 { bad.push(0x41u8) }
+    bad[10u64] = 0u8
+    assert bloodmt.crypto.rsa_encrypt_pkcs1_v15(n, e, 256u64, msg, bad) is .None
+}
