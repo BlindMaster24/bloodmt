@@ -24,3 +24,12 @@ pub fn test_dc(dc_id: i32) -> Option<DcOption> {
 pub fn default_dc(dc_id: i32, test_mode: bool) -> Option<DcOption> {
     if test_mode { test_dc(dc_id) } else { production_dc(dc_id) }
 }
+
+/// All production DC options in id order.
+pub fn all_production() -> Vec<DcOption> {
+    let out: Vec<DcOption> = Vec.new()
+    for id in 1i32..6i32 {
+        match production_dc(id) { .Some(o) => out.push(o), .None => {} }
+    }
+    out
+}

@@ -55,3 +55,4 @@
 - Session decodes bad_msg_notification events; 1 test (110 total).
 - Added encode_ping and Session.send_ping; 1 test (111 total).
 - Added auth.signIn request builder; 1 test (112 total).
+- Added dc_options.all_production helper; 1 test (113 total).

@@ -1,0 +1,7 @@
+namespace bloodmt.tests
+
+test "all_production returns five DC options" {
+    let all = bloodmt.mtproto.all_production()
+    assert all.len() == 5u64
+    assert all[0u64].id == 1i32 && all[4u64].id == 5i32
+}
