@@ -26,6 +26,8 @@ pub struct TlParam {
     pub flags_base: bool = false
     /// Flag bit number when the field is conditional (`flags.N?type`).
     pub flag_bit: Option<u8> = .None
+    /// Name of the flag bitfield this field depends on (`flags` or `flags2`).
+    pub flags_field: str = ""
 }
 
 /// One parsed TL constructor or function.
@@ -159,18 +161,26 @@ priv fn parse_param(tok: str) -> Option<TlParam> {
     let name = tok[0..cp].clone()
     let type_text = tok[cp + 1..].clone()
     if name.len() == 0 || type_text.len() == 0 { return Option<TlParam>.None }
-    if name == "flags" && type_text == "#" {
+    if type_text == "#" {
         return .Some(TlParam { name, ty: TlType { name: "#" }, flags_base: true })
     }
-    if type_text.starts_with("flags.") {
-        let q: Option<u64> = try { .Some(type_text.find("?")?) } catch { NotFound {} => .None }
-        let qpos = match q { .Some(p) => p, .None => return Option<TlParam>.None }
-        let num = type_text[6..qpos].clone()
-        let bit_opt: Option<u64> = try { .Some(num.parse_u64()?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
-        let bit = match bit_opt { .Some(v) => v, .None => return Option<TlParam>.None }
-        if bit > 31 { return Option<TlParam>.None }
-        let ty_text = type_text[qpos + 1..].clone()
-        return .Some(TlParam { name, ty: parse_type(ty_text), flag_bit: .Some(bit.to_u8()) })
+    if type_text.starts_with("flags") {
+        let dot: Option<u64> = try { .Some(type_text.find(".")?) } catch { NotFound {} => .None }
+        match dot {
+            .Some(dpos) => {
+                let q: Option<u64> = try { .Some(type_text.find("?")?) } catch { NotFound {} => .None }
+                let qpos = match q { .Some(v) => v, .None => return Option<TlParam>.None }
+                if qpos <= dpos + 1u64 || qpos > type_text.len() { return Option<TlParam>.None }
+                let base = type_text[0..dpos].clone()
+                let num = type_text[dpos + 1u64..qpos].clone()
+                let bit_opt: Option<u64> = try { .Some(num.parse_u64()?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
+                let bit = match bit_opt { .Some(v) => v, .None => return Option<TlParam>.None }
+                if bit > 31u64 { return Option<TlParam>.None }
+                let ty_text = type_text[qpos + 1u64..].clone()
+                return .Some(TlParam { name, ty: parse_type(ty_text), flag_bit: .Some(bit.to_u8()), flags_field: base })
+            }
+            .None => {}
+        }
     }
     .Some(TlParam { name, ty: parse_type(type_text) })
 }

@@ -1,6 +1,18 @@
 /// TL code generator: emits typed Blood structs, unions and binary codecs from schema files.
 namespace bloodmt.tlgen
 
+/// Sanitize TL field names that collide with Blood keywords.
+pub fn sid(name: str) -> str {
+    if name == "self" { return "self_" }
+    if name == "loop" { return "loop_" }
+    if name == "layer" { return "layer_" }
+    if name == "scope" { return "scope_" }
+    if name == "version" { return "version_" }
+    if name == "test" { return "test_" }
+    if name == "default" { return "default_" }
+    name.clone()
+}
+
 /// Normalize a TL identifier (dot/underscore separated) to PascalCase.
 pub fn pascal(name: str) -> str {
     let out = std.bytes.Bytes.new()
@@ -124,23 +136,42 @@ priv fn field_blood_type(p: TlParam, ctor_map: Map<str, str>, groups: Map<str, V
     }
 }
 
+priv fn flags_bases(c: TlCombinator) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for i in 0..c.params.len() {
+        let p = c.params[i].clone()
+        if p.flags_base { out.push(sid(p.name)) }
+    }
+    out
+}
+
 priv fn emit_flag_calc(mut b: std.bytes.Bytes, c: TlCombinator) {
-    b.push_str("    let flags: u32 = 0u32\n")
+    let bases = flags_bases(c)
+    for bi in 0..bases.len() {
+        b.push_str("    let ")
+        b.push_str(bases[bi])
+        b.push_str(": u32 = 0u32\n")
+    }
     for i in 0..c.params.len() {
         let p = c.params[i].clone()
         let bit = match p.flag_bit { .Some(v) => v, .None => continue }
         if p.flags_base { continue }
+        let fname = if p.flags_field.len() > 0u64 { p.flags_field.clone() } else { "flags" }
         if is_true_flag(p) {
             b.push_str("    if x.")
-            b.push_str(p.name)
-            b.push_str(" { flags = flags | (1u32 << ${bit}u32) }\n")
+            b.push_str(sid(p.name))
+            b.push_str(" { ${fname} = ${fname} | (1u32 << ${bit}u32) }\n")
         } else {
             b.push_str("    if x.")
-            b.push_str(p.name)
-            b.push_str(" is .Some(_) { flags = flags | (1u32 << ${bit}u32) }\n")
+            b.push_str(sid(p.name))
+            b.push_str(" is .Some(_) { ${fname} = ${fname} | (1u32 << ${bit}u32) }\n")
         }
     }
-    b.push_str("    w.write_u32(flags)\n")
+    for bi in 0..bases.len() {
+        b.push_str("    w.write_u32(")
+        b.push_str(bases[bi])
+        b.push_str(")\n")
+    }
 }
 
 priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, str>, groups: Map<str, Vec<TlCombinator>>) {
@@ -156,7 +187,7 @@ priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, 
         let f = c.params[i].clone()
         if f.flags_base { continue }
         b.push_str("    pub ")
-        b.push_str(f.name)
+        b.push_str(sid(f.name))
         b.push_str(": ")
         b.push_str(field_blood_type(f, ctor_map, groups))
         b.push_str(",\n")
@@ -184,13 +215,13 @@ priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, 
                     // flag bit only; no payload
                 } else {
                     b.push_str("    match x.")
-                    b.push_str(f.name)
+                    b.push_str(sid(f.name))
                     b.push_str(" {\n        .Some(v) => {\n")
                     emit_encode(mut b, "            ", "v", f.ty, ctor_map, groups, 0u64)
                     b.push_str("        }\n        .None => {}\n    }\n")
                 }
             }
-            .None => emit_encode(mut b, "    ", "x.${f.name}", f.ty, ctor_map, groups, 0u64),
+            .None => emit_encode(mut b, "    ", "x.${sid(f.name)}", f.ty, ctor_map, groups, 0u64),
         }
     }
     b.push_str("}\n\n")
@@ -203,33 +234,39 @@ priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, 
     b.push_str(sname)
     b.push_str(" fails { TlError } {\n")
     if has_flags {
-        b.push_str("    let flags = r.read_u32()?\n")
+        let bases = flags_bases(c)
+        for bi in 0..bases.len() {
+            b.push_str("    let ")
+            b.push_str(bases[bi])
+            b.push_str(" = r.read_u32()?\n")
+        }
     }
     for i in 0..c.params.len() {
         let f = c.params[i].clone()
         if f.flags_base { continue }
         match f.flag_bit {
             .Some(bit) => {
+                let fname_grp = if f.flags_field.len() > 0u64 { f.flags_field.clone() } else { "flags" }
                 if is_true_flag(f) {
                     b.push_str("    let ")
-                    b.push_str(f.name)
-                    b.push_str(" = (flags & (1u32 << ${bit}u32)) != 0u32\n")
+                    b.push_str(sid(f.name))
+                    b.push_str(" = (${fname_grp} & (1u32 << ${bit}u32)) != 0u32\n")
                 } else {
                     let ftype = resolve_type(f.ty, ctor_map, groups)
                     b.push_str("    let ")
-                    b.push_str(f.name)
+                    b.push_str(sid(f.name))
                     b.push_str(": Option<${ftype}> = Option<${ftype}>.None\n")
-                    b.push_str("    if (flags & (1u32 << ${bit}u32)) != 0u32 {\n")
+                    b.push_str("    if (${fname_grp} & (1u32 << ${bit}u32)) != 0u32 {\n")
                     b.push_str("        let fv = ")
                     emit_decode_expr(mut b, f.ty, ctor_map, groups, "        ", 0u64)
                     b.push_str("\n        ")
-                    b.push_str(f.name)
+                    b.push_str(sid(f.name))
                     b.push_str(" = .Some(fv)\n    }\n")
                 }
             }
             .None => {
                 b.push_str("    let ")
-                b.push_str(f.name)
+                b.push_str(sid(f.name))
                 b.push_str(" = ")
                 emit_decode_expr(mut b, f.ty, ctor_map, groups, "    ", 0u64)
                 b.push_str("\n")
@@ -243,7 +280,7 @@ priv fn emit_struct(mut b: std.bytes.Bytes, c: TlCombinator, ctor_map: Map<str, 
         let f = c.params[i].clone()
         if f.flags_base { continue }
         b.push_str("        ")
-        b.push_str(f.name)
+        b.push_str(sid(f.name))
         b.push_str(",\n")
     }
     b.push_str("    }\n}\n\n")
@@ -413,4 +450,194 @@ pub fn codegen_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoErro
     std.sys.Fs.make_dir_all("src/generated")?
     std.sys.write_text("src/generated/mtproto.blood", code)?
     std.sys.Stdio.write_out("tl_codegen: ok\n")?
+}
+
+/// Generate a closure of API types/functions reachable from root TL names.
+/// Generic invoke combinators and the core mtproto.tl types are excluded; core code is generated separately.
+pub fn generate_api_subset(api_text: str, roots: Vec<str>) -> str {
+    let combs = parse_schema(api_text, "schema/api.tl")
+    let by_name = Map.new<str, TlCombinator>()
+    let groups = Map.new<str, Vec<TlCombinator>>()
+    let ctor_map = Map.new<str, str>()
+    for i in 0..combs.len() {
+        let c = combs[i].clone()
+        if c.generics.len() > 0u64 { continue }
+        by_name.insert(c.name.clone(), c.clone())
+        if !c.is_function {
+            ctor_map.insert(c.name.clone(), pascal(c.name))
+            let result_name = c.result.name.clone()
+            let existing = match groups.lookup(result_name) {
+                .Some(v) => v,
+                .None => Vec.new<TlCombinator>(),
+            }
+            existing.push(c.clone())
+            groups.insert(result_name, existing)
+        }
+    }
+    let selected = Map.new<str, bool>()
+    let visited_types = Map.new<str, bool>()
+    let queue: Vec<TlType> = Vec.new()
+    let missing: Vec<str> = Vec.new()
+
+    // Seed roots: functions or constructors by TL name.
+    for ri in 0..roots.len() {
+        let rname = roots[ri].clone()
+        match by_name.lookup(rname) {
+            .Some(c) => {
+                if !c.is_function {
+                    if !selected.lookup(c.name).is_some() {
+                        selected.insert(c.name.clone(), true)
+                        for pi in 0..c.params.len() {
+                            if !c.params[pi].flags_base { queue.push(c.params[pi].ty.clone()) }
+                        }
+                        queue.push(c.result.clone())
+                    }
+                } else {
+                    // functions are sent as TL constructors too; select the function itself
+                    selected.insert(c.name.clone(), true)
+                    for pi in 0..c.params.len() {
+                        if !c.params[pi].flags_base { queue.push(c.params[pi].ty.clone()) }
+                    }
+                    queue.push(c.result.clone())
+                }
+            }
+            .None => missing.push(rname),
+        }
+    }
+
+    let qi: u64 = 0u64
+    while qi < queue.len() {
+        let ty = queue[qi].clone()
+        qi += 1u64
+        if is_vector(ty.name) {
+            match ty.arg {
+                .Some(arg) => queue.push(parse_type(arg)),
+                .None => {}
+            }
+            continue
+        }
+        if primitive(ty.name).is_some() { continue }
+        if visited_types.lookup(ty.name).is_some() { continue }
+        visited_types.insert(ty.name.clone(), true)
+
+        // Exact constructor name?
+        let matched = false
+        match by_name.lookup(ty.name) {
+            .Some(c) => {
+                if !c.is_function {
+                    matched = true
+                    if selected.lookup(c.name).is_none() {
+                        selected.insert(c.name.clone(), true)
+                        for pi in 0..c.params.len() {
+                            if !c.params[pi].flags_base { queue.push(c.params[pi].ty.clone()) }
+                        }
+                    }
+                }
+            }
+            .None => {}
+        }
+        if matched { continue }
+
+        // Union group by result type name
+        match groups.lookup(ty.name) {
+            .Some(ctors) => {
+                for ci in 0..ctors.len() {
+                    let c = ctors[ci].clone()
+                    if selected.lookup(c.name).is_none() {
+                        selected.insert(c.name.clone(), true)
+                        for pi in 0..c.params.len() {
+                            if !c.params[pi].flags_base { queue.push(c.params[pi].ty.clone()) }
+                        }
+                    }
+                }
+            }
+            .None => {
+                // Core mtproto type or unknown; only core types are expected to be missing here.
+                missing.push(ty.name.clone())
+            }
+        }
+    }
+
+    let b = std.bytes.Bytes.new()
+    b.push_str("/// Generated TL API subset. Do not edit by hand.\nnamespace bloodmt.tl\n\n")
+    for i in 0..combs.len() {
+        let c = combs[i].clone()
+        if c.generics.len() > 0u64 { continue }
+        if selected.lookup(c.name).is_none() { continue }
+        emit_struct(mut b, c, ctor_map, groups)
+    }
+    let entries = groups.entries()
+    for gi in 0..entries.len() {
+        let pair = entries[gi]
+        let ctors = pair.1
+        if ctors.len() <= 1u64 { continue }
+        let any_selected = false
+        for j in 0..ctors.len() {
+            if selected.lookup(ctors[j].name).is_some() { any_selected = true }
+        }
+        if !any_selected { continue }
+        emit_union(mut b, pair.0, ctors)
+    }
+    b.to_str() ?? ""
+}
+
+priv fn emit_union(mut b: std.bytes.Bytes, result_name: str, ctors: Vec<TlCombinator>) {
+    let uname = "${pascal(result_name)}Union"
+    b.push_str("/// TL union for result type ")
+    b.push_str(result_name)
+    b.push_str(".\n@derive(std.Show)\npub enum ")
+    b.push_str(uname)
+    b.push_str(" {\n")
+    for j in 0..ctors.len() {
+        let cname = pascal(ctors[j].name)
+        b.push_str("    ")
+        b.push_str(cname)
+        b.push_str("(")
+        b.push_str(cname)
+        b.push_str("),\n")
+    }
+    b.push_str("}\n\npub fn encode_")
+    b.push_str(uname)
+    b.push_str("(x: ")
+    b.push_str(uname)
+    b.push_str(", mut w: Writer) {\n    match x {\n")
+    for j in 0..ctors.len() {
+        let cname = pascal(ctors[j].name)
+        b.push_str("        .")
+        b.push_str(cname)
+        b.push_str("(v) => encode_")
+        b.push_str(cname)
+        b.push_str("(v, mut w),\n")
+    }
+    b.push_str("    }\n}\n\npub fn decode_")
+    b.push_str(uname)
+    b.push_str("(mut r: Reader) -> ")
+    b.push_str(uname)
+    b.push_str(" fails { TlError } {\n    let id = r.read_u32()?\n")
+    for j in 0..ctors.len() {
+        let c = ctors[j].clone()
+        let cname = pascal(c.name)
+        b.push_str("    if id == 0x")
+        b.push_str(encode_hex32(c.id))
+        b.push_str("u32 { return .")
+        b.push_str(cname)
+        b.push_str("(decode_")
+        b.push_str(cname)
+        b.push_str("_after_id(mut r)?) }\n")
+    }
+    b.push_str("    fail TlError { at: r.pos - 4u64 }\n}\n\n")
+}
+
+/// Generate src/generated/api.blood for the initial auth/account subset.
+pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let api_text = std.sys.Fs.read_text("schema/api.tl")?
+    let roots: Vec<str> = Vec.new()
+    roots.push("auth.importBotAuthorization")
+    roots.push("auth.exportAuthorization")
+    roots.push("auth.importAuthorization")
+    roots.push("users.getUsers")
+    roots.push("help.getNearestDc")
+    let code = generate_api_subset(api_text, roots)
+    std.sys.write_text("src/generated/api.blood", code)?
+    std.sys.Stdio.write_out("tl_codegen_api: ok\n")?
 }

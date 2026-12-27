@@ -6,7 +6,7 @@ Status legend: [x] done, [~] in progress, [ ] pending. Pinned TL schema: layer 2
 - [ ] 1.1 Workspace scaffold, CI, cache prune, schema provenance.
 - [ ] 1.2 Blood TL parser: combinator lines, ids, flags, bare types, vectors, generics; 100% of api.tl and mtproto.tl parsed or explicitly categorized.
 - [~] 1.3 Generator emits core `mtproto.tl` structs, unions and binary codecs (constructor ids, LE ints, vectors, strings, bytes); 4 tests; flags and full `api.tl` generation pending.
-- [ ] 1.4 Roundtrip tests for representative types/functions and full-schema compile coverage.
+- [~] 1.4 API subset generator with dependency closure (`auth.importBotAuthorization`, `auth.exportAuthorization`, `auth.importAuthorization`, `users.getUsers`, `help.getNearestDc`), flags2 support and roundtrip tests; full API closure pending.
 
 ## Phase 2 — crypto
 - [x] 2.1 AES-256 ECB, IGE and CTR in `src/crypto/aes.blood`; NIST ECB and OpenSSL IGE/CTR vectors; 5 tests.

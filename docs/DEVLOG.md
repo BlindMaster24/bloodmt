@@ -15,3 +15,4 @@
 - TL generator supports flags bitmasks, optional fields and true flags; unit tests cover pascal naming, flags output and union enums.
 - MTProto envelopes: auth_key_id, unencrypted messages, encrypted roundtrip with tamper/wrong-direction rejection; 4 tests.
 - BigInt number theory: gcd, Miller-Rabin, Pollard rho and semiprime factorization; 4 tests including 64-bit semiprime.
+- API TL subset generator with dependency closure, flags2 bitfield support and keyword-safe field names; generated 68 structs compile; roundtrip tests for flags, longs, vectors of unions and optional union flags (4 tests); codegen flags2 test.

@@ -30,3 +30,15 @@ test "tl_codegen emits union enums for multi-constructor results" {
     assert code.contains("pub fn encode_MultiUnion")
     assert code.contains("pub fn decode_MultiUnion")
 }
+
+test "tl_codegen supports multiple flag bitfields including flags2" {
+    let schema = "bigFlags#11223344 flags:# a:flags.0?int flags2:# b:flags2.1?true = BigFlags;"
+    let code = bloodmt.tlgen.generate(schema, "probe")
+    assert code.contains("pub a: Option<i32>")
+    assert code.contains("pub b: bool")
+    assert code.contains("let flags2: u32 = 0u32")
+    assert code.contains("if x.b { flags2 = flags2 | (1u32 << 1u32) }")
+    assert code.contains("w.write_u32(flags2)")
+    assert code.contains("let flags2 = r.read_u32()?")
+    assert code.contains("let b = (flags2 & (1u32 << 1u32)) != 0u32")
+}

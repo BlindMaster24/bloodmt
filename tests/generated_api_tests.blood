@@ -1,0 +1,58 @@
+namespace bloodmt.tests
+
+test "generated API flag-only field encodes and decodes" {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UserStatusRecently(bloodmt.tl.UserStatusRecently { by_me: true }, mut w)
+    assert rsa_to_hex(w.buf) == "c87d197b01000000"
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_UserStatusRecently(mut r)?
+    assert back.by_me == true
+    let w2 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UserStatusRecently(bloodmt.tl.UserStatusRecently { by_me: false }, mut w2)
+    assert rsa_to_hex(w2.buf) == "c87d197b00000000"
+    let r2 = bloodmt.tl.Reader.new(w2.buf.clone())
+    let back2 = bloodmt.tl.decode_UserStatusRecently(mut r2)?
+    assert back2.by_me == false
+}
+
+test "generated API struct with longs roundtrips" {
+    let msg = bloodmt.tl.InputPeerChannel { channel_id: 123456789012345i64, access_hash: -987654321i64 }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_InputPeerChannel(msg, mut w)
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_InputPeerChannel(mut r)?
+    assert back.channel_id == 123456789012345i64
+    assert back.access_hash == -987654321i64
+    assert r.remaining() == 0u64
+}
+
+test "generated API vectors of unions roundtrip" {
+    let ids: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+    ids.push(bloodmt.tl.InputUserUnion.InputUserSelf(bloodmt.tl.InputUserSelf {}))
+    ids.push(bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id: 42i64, access_hash: 777i64 }))
+    let msg = bloodmt.tl.UsersGetUsers { id: ids }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UsersGetUsers(msg, mut w)
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_UsersGetUsers(mut r)?
+    assert back.id.len() == 2u64
+    let ok = match back.id[1u64].clone() {
+        .InputUser(v) => v.user_id == 42i64 && v.access_hash == 777i64,
+        _ => false,
+    }
+    assert ok
+    assert r.remaining() == 0u64
+}
+
+test "generated API union with optional flags roundtrips" {
+    let val = bloodmt.tl.AuthAuthorizationUnion.AuthAuthorizationSignUpRequired(bloodmt.tl.AuthAuthorizationSignUpRequired { terms_of_service: Option.None })
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthAuthorizationUnion(val, mut w)
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_AuthAuthorizationUnion(mut r)?
+    let ok = match back {
+        .AuthAuthorizationSignUpRequired(v) => v.terms_of_service is .None,
+        _ => false,
+    }
+    assert ok
+}
