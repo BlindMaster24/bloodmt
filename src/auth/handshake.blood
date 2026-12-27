@@ -1,0 +1,201 @@
+/// Pure MTProto auth-key handshake state machine (req_pq_multi -> ResPQ -> ReqDHParams -> ServerDHParams -> SetClientDHParams -> DhGen).
+namespace bloodmt.auth
+
+/// Fixed inputs for one handshake attempt.
+pub struct HandshakeConfig {
+    pub server_key_n: Vec<u8>,
+    pub server_key_e: Vec<u8>,
+    pub nonce: [u8; 16],
+    pub new_nonce: [u8; 32],
+    pub b_bytes: [u8; 32],
+}
+
+/// Result of a successful handshake.
+pub struct HandshakeResult {
+    pub auth_key: Vec<u8>,
+    pub aux_hash: u64,
+    pub server_time: i32,
+}
+
+/// Outcome of advancing the handshake.
+pub enum HandshakeOutcome {
+    Request(Vec<u8>)
+    Done(HandshakeResult)
+    Failed
+}
+
+/// Mutable handshake state.
+pub struct HandshakeClient {
+    pub config: HandshakeConfig,
+    pub phase: u8,
+    pub server_nonce: [u8; 16],
+    pub pq: Vec<u8>,
+    pub p: std.bigint.BigInt,
+    pub q: std.bigint.BigInt,
+    pub b: std.bigint.BigInt,
+    pub g_b: std.bigint.BigInt,
+    pub gab: std.bigint.BigInt,
+}
+
+priv fn hs_same16(a: [u8; 16], b: [u8; 16]) -> bool {
+    for i in 0..16u64 { if a[i] != b[i] { return false } }
+    true
+}
+
+priv fn fingerprint_i64(fp: [u8; 8]) -> i64 {
+    let v: u64 = 0u64
+    for i in 0..8u64 { v = v | (fp[i].to_u64() << (i * 8u64)) }
+    std.u64.cast_signed(v)
+}
+
+/// Create a handshake state and return the first request payload (req_pq_multi).
+pub fn handshake_start(config: HandshakeConfig) -> (HandshakeClient, Vec<u8>) {
+    let nonce = config.nonce
+    let client = HandshakeClient {
+        config: config.clone(),
+        phase: 0u8,
+        server_nonce: [0u8; 16],
+        pq: Vec.new(),
+        p: std.bigint.BigInt.zero(),
+        q: std.bigint.BigInt.zero(),
+        b: std.bigint.BigInt.zero(),
+        g_b: std.bigint.BigInt.zero(),
+        gab: std.bigint.BigInt.zero(),
+    }
+    (client, encode_req_pq_multi(nonce))
+}
+
+/// Feed a server response payload and get the next request or the result.
+pub fn handshake_step(mut client: HandshakeClient, response: [u8]) -> HandshakeOutcome {
+    if client.phase == 0u8 {
+        return step_res_pq(mut client, response)
+    }
+    if client.phase == 1u8 {
+        return step_server_dh(mut client, response)
+    }
+    if client.phase == 2u8 {
+        return step_dh_gen(mut client, response)
+    }
+    HandshakeOutcome.Failed
+}
+
+priv fn step_res_pq(mut client: HandshakeClient, response: [u8]) -> HandshakeOutcome {
+    let res = decode_res_pq(response) ?? return HandshakeOutcome.Failed
+    if !hs_same16(res.nonce, client.config.nonce) { return HandshakeOutcome.Failed }
+    let fp = bloodmt.crypto.rsa_fingerprint(client.config.server_key_n, client.config.server_key_e) ?? return HandshakeOutcome.Failed
+    let target_fp = fingerprint_i64(fp)
+    let wanted = false
+    for i in 0..res.server_public_key_fingerprints.len() {
+        if res.server_public_key_fingerprints[i] == target_fp { wanted = true }
+    }
+    if !wanted { return HandshakeOutcome.Failed }
+    let pq_int = bloodmt.crypto.bigint_from_be(res.pq)
+    let pair = bloodmt.crypto.factor_semiprime(pq_int) ?? return HandshakeOutcome.Failed
+    let p_big = pair.0
+    let q_big = pair.1
+    let inner = build_pq_inner_data(res.pq, p_big.clone(), q_big.clone(), client.config.nonce, res.server_nonce, client.config.new_nonce, Option.None, Option.None) ?? return HandshakeOutcome.Failed
+    if inner.len() > 235u64 { return HandshakeOutcome.Failed }
+    let pad: Vec<u8> = Vec.new()
+    for i in 0..(235u64 - inner.len()) { pad.push(0u8) }
+    let encrypted = bloodmt.crypto.rsa_encrypt_telegram(client.config.server_key_n, client.config.server_key_e, inner, pad) ?? return HandshakeOutcome.Failed
+    let p_bytes = bloodmt.crypto.bigint_to_minimal_be(p_big.clone()) ?? return HandshakeOutcome.Failed
+    let q_bytes = bloodmt.crypto.bigint_to_minimal_be(q_big.clone()) ?? return HandshakeOutcome.Failed
+    let req = bloodmt.tl.ReqDHParams {
+        nonce: client.config.nonce,
+        server_nonce: res.server_nonce,
+        p: p_bytes,
+        q: q_bytes,
+        public_key_fingerprint: target_fp,
+        encrypted_data: encrypted,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ReqDHParams(req, mut w)
+    client.server_nonce = res.server_nonce
+    client.pq = res.pq.clone()
+    client.p = p_big
+    client.q = q_big
+    client.phase = 1u8
+    HandshakeOutcome.Request(w.buf)
+}
+
+priv fn step_server_dh(mut client: HandshakeClient, response: [u8]) -> HandshakeOutcome {
+    let params = decode_server_dh_params(response) ?? return HandshakeOutcome.Failed
+    let ok = match params {
+        .ServerDHParamsOk(v) => v,
+        .ServerDHParamsFail(f) => {
+            if !hs_same16(f.nonce, client.config.nonce) || !hs_same16(f.server_nonce, client.server_nonce) { return HandshakeOutcome.Failed }
+            let h = std.crypto.sha1(client.config.new_nonce)
+            let expected: [u8; 16] = [0u8; 16]
+            for i in 0..16u64 { expected[i] = h[4u64 + i] }
+            if !hs_same16(f.new_nonce_hash, expected) { return HandshakeOutcome.Failed }
+            return HandshakeOutcome.Failed
+        }
+    }
+    if !hs_same16(ok.nonce, client.config.nonce) || !hs_same16(ok.server_nonce, client.server_nonce) { return HandshakeOutcome.Failed }
+    let inner = decrypt_server_dh_answer(ok.encrypted_answer, client.server_nonce, client.config.new_nonce) ?? return HandshakeOutcome.Failed
+    if !hs_same16(inner.nonce, client.config.nonce) || !hs_same16(inner.server_nonce, client.server_nonce) { return HandshakeOutcome.Failed }
+    let g = std.bigint.BigInt.from_u64(inner.g.to_u64())
+    let dh_prime = bloodmt.crypto.bigint_from_be(inner.dh_prime)
+    let g_a = bloodmt.crypto.bigint_from_be(inner.g_a)
+    let b = bloodmt.crypto.bigint_from_be(client.config.b_bytes)
+    let g_b = bloodmt.mtproto.dh_mod_pow(g.clone(), b.clone(), dh_prime.clone()) ?? return HandshakeOutcome.Failed
+    let gab = bloodmt.mtproto.dh_mod_pow(g_a.clone(), b, dh_prime.clone()) ?? return HandshakeOutcome.Failed
+    if !bloodmt.mtproto.dh_validate(g, g_a, g_b.clone(), dh_prime) { return HandshakeOutcome.Failed }
+    let enc = build_client_dh_encrypted(client.config.nonce, client.server_nonce, 0i64, g_b.clone(), client.server_nonce, client.config.new_nonce) ?? return HandshakeOutcome.Failed
+    let req = encode_set_client_dh_params(client.config.nonce, client.server_nonce, enc)
+    client.g_b = g_b
+    client.gab = gab
+    client.phase = 2u8
+    HandshakeOutcome.Request(req)
+}
+
+priv fn step_dh_gen(mut client: HandshakeClient, response: [u8]) -> HandshakeOutcome {
+    let gen = decode_dh_gen(response) ?? return HandshakeOutcome.Failed
+    let auth_key = bloodmt.crypto.bigint_to_minimal_be(client.gab.clone()) ?? return HandshakeOutcome.Failed
+    if !verify_dh_gen(gen, client.config.nonce, client.server_nonce, client.config.new_nonce, auth_key) { return HandshakeOutcome.Failed }
+    let aux = bloodmt.mtproto.aux_hash(auth_key) ?? return HandshakeOutcome.Failed
+    client.phase = 3u8
+    HandshakeOutcome.Done(HandshakeResult { auth_key, aux_hash: aux, server_time: 0i32 })
+}
+
+/// Send a handshake request wrapped in an unencrypted message over a transport.
+pub fn send_plain_request(mut t: bloodmt.transport.TcpTransport, msg_id: i64, payload: [u8]) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let env = bloodmt.mtproto.encode_unencrypted(msg_id, payload)
+    t.send_packet(env)?
+}
+
+/// Receive one unencrypted message payload from a transport; None on malformed/Eof.
+pub fn recv_plain_response(mut t: bloodmt.transport.TcpTransport) -> Option<Vec<u8>> needs { std.sys.Net } fails { std.sys.IoError } {
+    let status = t.recv_packet()?
+    match status {
+        .Frame(raw) => {
+            let r = bloodmt.tl.Reader.new(copy_bytes(raw))
+            let parsed: Option<bloodmt.mtproto.UnencryptedMessage> = try {
+                .Some(bloodmt.mtproto.decode_unencrypted(mut r)?)
+            } catch { bloodmt.tl.TlError { .. } => Option<bloodmt.mtproto.UnencryptedMessage>.None }
+            match parsed {
+                .Some(m) => .Some(m.payload),
+                .None => Option<Vec<u8>>.None,
+            }
+        }
+        _ => Option<Vec<u8>>.None,
+    }
+}
+
+/// Run a full handshake over a blocking TcpTransport.
+pub fn perform_handshake(mut t: bloodmt.transport.TcpTransport, config: HandshakeConfig) -> Option<HandshakeResult> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let (client, req0) = handshake_start(config)
+    send_plain_request(mut t, 1i64, req0)?
+    let msg_id: i64 = 2i64
+    loop {
+        let response = recv_plain_response(mut t)? ?? return Option<HandshakeResult>.None
+        match handshake_step(mut client, response) {
+            .Request(req) => {
+                send_plain_request(mut t, msg_id, req)?
+                msg_id += 1i64
+            }
+            .Done(res) => return .Some(res),
+            .Failed => return Option<HandshakeResult>.None,
+        }
+    }
+}

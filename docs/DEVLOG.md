@@ -25,3 +25,4 @@
 - Expanded API subset roots (13 roots); generated 966 structs/113 unions (47,247 lines) compiles; AuthSignIn optional flags roundtrip test; flags unused-variable lint fixed.
 - Added FrameStream partial-read reassembly for abridged/intermediate/full transports (1 test).
 - TcpTransport over std.sys.Net (connect/send_packet/recv_packet/close) for abridged/intermediate/full framing; loopback tests verify frames and EOF (3 tests). Suite 73 tests.
+- Pure HandshakeClient state machine + perform_handshake; offline simulated-server test drives full handshake (ReqPqMulti, ResPQ, RSA-encrypted ReqDHParams, AES-IGE ServerDHParamsOk, SetClientDHParams, DhGenOk, shared auth key match on both sides) plus wrong-fingerprint/malformed rejection (2 tests). Suite 75 tests.
