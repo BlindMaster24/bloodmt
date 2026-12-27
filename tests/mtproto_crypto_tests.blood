@@ -12,8 +12,8 @@ test "MTProto msg_key and key/iv derivation match the reference vector" {
     let mk = bloodmt.crypto.msg_key(auth, pt) ?? [0u8; 16]
     assert rsa_to_hex(mk) == "97691a2ff89b6a1e4ed4596dae57c562"
     let ki = bloodmt.crypto.calc_key_iv(auth, mk, true) ?? return
-    assert rsa_to_hex(ki.key) == "0a95aa9a0c2114e78f2d32a2ce7b25afd00f7495d7b7f38d47784e5c2addc011"
-    assert rsa_to_hex(ki.iv) == "39239c98b1e30bef2e5ea4991e372a198f76ff6a21c0d4b7c7c578189525d881"
+    assert rsa_to_hex(ki.key) == "93099289f2ff7b1109a4afdee4471f5b42aac88fda52027b97e85a73332f5539"
+    assert rsa_to_hex(ki.iv) == "8e4bd7f9057791f8dfa4b2cd9f07a58a3ae586c049cfdc0bef7fffa0c16424eb"
 }
 
 test "MTProto encrypt_payload matches the reference ciphertext and decrypts" {
@@ -21,7 +21,7 @@ test "MTProto encrypt_payload matches the reference ciphertext and decrypts" {
     let pt = hb("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
     let enc = bloodmt.crypto.encrypt_payload(auth, pt, true) ?? return
     assert rsa_to_hex(enc.msg_key) == "97691a2ff89b6a1e4ed4596dae57c562"
-    assert rsa_to_hex(enc.ciphertext) == "33a326e6e92f91113334fb56cb0812657b1a1c127fb41a2e0140989bfc128d4f"
+    assert rsa_to_hex(enc.ciphertext) == "b5e1a5b0cff19352c428fa7824d172e9c1cd2135679061674f582a63c847ca44"
     let back = bloodmt.crypto.decrypt_payload(auth, enc.msg_key, enc.ciphertext, true) ?? []
     assert rsa_to_hex(back) == "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 }

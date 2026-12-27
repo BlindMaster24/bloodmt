@@ -20,34 +20,22 @@ pub fn calc_key_iv(auth_key: [u8], msg_key: [u8], client: bool) -> Option<Messag
     let x: u64 = if client { 0u64 } else { 8u64 }
     let a_in: Vec<u8> = Vec.new()
     for i in 0..16u64 { a_in.push(msg_key[i]) }
-    for i in 0..32u64 { a_in.push(auth_key[x + i]) }
-    let sha1_a = std.crypto.sha1(a_in)
+    for i in 0..36u64 { a_in.push(auth_key[x + i]) }
+    let sha256_a = std.crypto.sha256(a_in)
 
     let b_in: Vec<u8> = Vec.new()
-    for i in 0..16u64 { b_in.push(auth_key[32u64 + x + i]) }
+    for i in 0..36u64 { b_in.push(auth_key[x + 40u64 + i]) }
     for i in 0..16u64 { b_in.push(msg_key[i]) }
-    for i in 0..16u64 { b_in.push(auth_key[48u64 + x + i]) }
-    let sha1_b = std.crypto.sha1(b_in)
-
-    let c_in: Vec<u8> = Vec.new()
-    for i in 0..32u64 { c_in.push(auth_key[64u64 + x + i]) }
-    for i in 0..16u64 { c_in.push(msg_key[i]) }
-    let sha1_c = std.crypto.sha1(c_in)
-
-    let d_in: Vec<u8> = Vec.new()
-    for i in 0..16u64 { d_in.push(msg_key[i]) }
-    for i in 0..32u64 { d_in.push(auth_key[96u64 + x + i]) }
-    let sha1_d = std.crypto.sha1(d_in)
+    let sha256_b = std.crypto.sha256(b_in)
 
     let key: [u8; 32] = [0u8; 32]
     let iv: [u8; 32] = [0u8; 32]
-    for i in 0..8u64 { key[i] = sha1_a[i] }
-    for i in 0..12u64 { key[8u64 + i] = sha1_b[8u64 + i] }
-    for i in 0..12u64 { key[20u64 + i] = sha1_c[4u64 + i] }
-    for i in 0..12u64 { iv[i] = sha1_a[8u64 + i] }
-    for i in 0..8u64 { iv[12u64 + i] = sha1_b[i] }
-    for i in 0..4u64 { iv[20u64 + i] = sha1_c[16u64 + i] }
-    for i in 0..8u64 { iv[24u64 + i] = sha1_d[i] }
+    for i in 0..8u64 { key[i] = sha256_a[i] }
+    for i in 0..16u64 { key[8u64 + i] = sha256_b[8u64 + i] }
+    for i in 0..8u64 { key[24u64 + i] = sha256_a[24u64 + i] }
+    for i in 0..8u64 { iv[i] = sha256_b[i] }
+    for i in 0..16u64 { iv[8u64 + i] = sha256_a[8u64 + i] }
+    for i in 0..8u64 { iv[24u64 + i] = sha256_b[24u64 + i] }
     .Some(MessageKeyIv { key, iv })
 }
 

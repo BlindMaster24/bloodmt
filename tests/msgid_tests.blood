@@ -1,0 +1,37 @@
+namespace bloodmt.tests
+
+priv fn u64_hex(v: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    for shift in [56u64, 48u64, 40u64, 32u64, 24u64, 16u64, 8u64, 0u64] {
+        out.push_hex(((v >> shift) & 0xFFu64), 2u64, std.enc.Case.Lower)
+    }
+    out.to_str() ?? ""
+}
+
+test "msg_id encodes seconds and nanoseconds and stays monotonic" {
+    let state = bloodmt.mtproto.new_msg_state(0i64)
+    let ts = 1700000000u64 * 1_000_000_000u64 + 123456789u64
+    let first = bloodmt.mtproto.next_msg_id(mut state, ts) ?? 0u64
+    assert u64_hex(first) == "6553f1001d6f3454"
+    let second = bloodmt.mtproto.next_msg_id(mut state, ts) ?? 0u64
+    assert second == first + 4u64
+    let third = bloodmt.mtproto.next_msg_id(mut state, ts) ?? 0u64
+    assert third == first + 8u64
+}
+
+test "msg_id applies time offset and rejects negative results" {
+    let state = bloodmt.mtproto.new_msg_state(10i64)
+    let id = bloodmt.mtproto.next_msg_id(mut state, 100u64 * 1_000_000_000u64) ?? 0u64
+    assert (id >> 32u64) == 110u64
+    let neg = bloodmt.mtproto.new_msg_state(-200i64)
+    assert bloodmt.mtproto.next_msg_id(mut neg, 100u64 * 1_000_000_000u64) is .None
+}
+
+test "seq_no increments only for content-related messages" {
+    let state = bloodmt.mtproto.new_msg_state(0i64)
+    assert bloodmt.mtproto.next_seq_no(mut state, true) == 1u32
+    assert bloodmt.mtproto.next_seq_no(mut state, true) == 3u32
+    assert bloodmt.mtproto.next_seq_no(mut state, false) == 4u32
+    assert bloodmt.mtproto.next_seq_no(mut state, true) == 5u32
+    assert bloodmt.mtproto.next_seq_no(mut state, false) == 6u32
+}

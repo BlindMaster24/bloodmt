@@ -1,0 +1,39 @@
+/// Message id and sequence number sequencing for MTProto 2.0 sessions.
+namespace bloodmt.mtproto
+
+/// Mutable state for generating outgoing MTProto message ids and sequence numbers.
+pub struct MsgState {
+    pub last_msg_id: u64,
+    pub sequence: u32,
+    pub time_offset_seconds: i64,
+}
+
+/// Create a fresh message id generator with a server-provided time offset in seconds.
+pub fn new_msg_state(time_offset_seconds: i64) -> MsgState {
+    MsgState { last_msg_id: 0u64, sequence: 0u32, time_offset_seconds }
+}
+
+/// Generate the next MTProto message id from a local timestamp in nanoseconds.
+/// Returns None when the adjusted timestamp is negative.
+pub fn next_msg_id(mut state: MsgState, timestamp_ns: u64) -> Option<u64> {
+    let secs = (timestamp_ns / 1_000_000_000u64).to_i64()
+    let nanos = timestamp_ns % 1_000_000_000u64
+    let adjusted = secs + state.time_offset_seconds
+    if adjusted < 0i64 { return Option<u64>.None }
+    let candidate = (adjusted.to_u64() << 32u64) | (nanos << 2u64)
+    if state.last_msg_id >= candidate {
+        candidate = state.last_msg_id + 4u64
+    }
+    state.last_msg_id = candidate
+    .Some(candidate)
+}
+
+/// Generate the next sequence number; content-related messages consume a sequence slot.
+pub fn next_seq_no(mut state: MsgState, content_related: bool) -> u32 {
+    if content_related {
+        let result = state.sequence * 2u32 + 1u32
+        state.sequence += 1u32
+        return result
+    }
+    state.sequence * 2u32
+}
