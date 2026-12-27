@@ -1,0 +1,14 @@
+namespace bloodmt.tests
+
+test "future_salts encode/decode and pick_salt selects active salt" {
+    let salts: Vec<bloodmt.mtproto.FutureSalt> = Vec.new()
+    salts.push(bloodmt.mtproto.FutureSalt { valid_since: 100i32, valid_until: 200i32, salt: 11i64 })
+    salts.push(bloodmt.mtproto.FutureSalt { valid_since: 150i32, valid_until: 300i32, salt: 22i64 })
+    let raw = bloodmt.mtproto.encode_future_salts(55i64, 160i32, salts.clone())
+    let dec = bloodmt.mtproto.decode_future_salts(raw) ?? return
+    assert dec.0 == 55i64 && dec.1 == 160i32 && dec.2.len() == 2u64
+    assert dec.2[1u64].salt == 22i64
+    assert bloodmt.mtproto.pick_salt(salts.clone(), 160i32) is .Some(22i64)
+    assert bloodmt.mtproto.pick_salt(salts.clone(), 120i32) is .Some(11i64)
+    assert bloodmt.mtproto.pick_salt(salts, 400i32) is .None
+}

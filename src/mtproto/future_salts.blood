@@ -1,0 +1,73 @@
+/// TL future_salt/future_salts encoding and salt selection.
+namespace bloodmt.mtproto
+
+@derive(std.Show, std.Eq)
+pub struct FutureSalt {
+    pub valid_since: i32
+    pub valid_until: i32
+    pub salt: i64
+}
+
+const FUTURE_SALT_ID: u32 = 0x09475a2du32
+const FUTURE_SALTS_ID: u32 = 0xae500895u32
+const VECTOR_ID: u32 = 0x1cb5c415u32
+
+pub fn encode_future_salts(req_msg_id: i64, now: i32, salts: Vec<FutureSalt>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(FUTURE_SALTS_ID)
+    w.write_i64(req_msg_id)
+    w.write_i32(now)
+    w.write_u32(VECTOR_ID)
+    w.write_u32(salts.len().to_u32())
+    for i in 0..salts.len() {
+        let s = salts[i].clone()
+        w.write_u32(FUTURE_SALT_ID)
+        w.write_i32(s.valid_since)
+        w.write_i32(s.valid_until)
+        w.write_i64(s.salt)
+    }
+    w.buf
+}
+
+pub fn decode_future_salts(data: [u8]) -> Option<(i64, i32, Vec<FutureSalt>)> {
+    let raw: Vec<u8> = Vec.new()
+    for i in 0..data.len { raw.push(data[i]) }
+    let r = bloodmt.tl.Reader.new(raw)
+    let parsed: Option<(i64, i32, Vec<FutureSalt>)> = try {
+        if r.read_u32()? != FUTURE_SALTS_ID { fail bloodmt.tl.TlError { at: 0u64 } }
+        let req_msg_id = r.read_i64()?
+        let now = r.read_i32()?
+        if r.read_u32()? != VECTOR_ID { fail bloodmt.tl.TlError { at: r.pos } }
+        let count = r.read_u32()?.to_u64()
+        if count > 1000u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let salts: Vec<FutureSalt> = Vec.new()
+        for i in 0..count {
+            if r.read_u32()? != FUTURE_SALT_ID { fail bloodmt.tl.TlError { at: r.pos } }
+            let valid_since = r.read_i32()?
+            let valid_until = r.read_i32()?
+            let salt = r.read_i64()?
+            salts.push(FutureSalt { valid_since, valid_until, salt })
+        }
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some((req_msg_id, now, salts))
+    } catch { bloodmt.tl.TlError { .. } => Option.None }
+    parsed
+}
+
+/// Choose a salt valid at unix_time (most recent valid_since).
+pub fn pick_salt(salts: Vec<FutureSalt>, unix_time: i32) -> Option<i64> {
+    let best: Option<FutureSalt> = Option.None
+    for i in 0..salts.len() {
+        let s = salts[i].clone()
+        if s.valid_since <= unix_time && unix_time < s.valid_until {
+            match best.clone() {
+                .Some(b) => if s.valid_since >= b.valid_since { best = Option.Some(s) },
+                .None => best = Option.Some(s),
+            }
+        }
+    }
+    match best {
+        .Some(s) => Option.Some(s.salt),
+        .None => Option.None,
+    }
+}

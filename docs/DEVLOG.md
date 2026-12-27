@@ -42,3 +42,4 @@
 - Added auth.sendCode request builder with default CodeSettings; 1 test (97 total).
 - Added encode_msgs_ack payload builder and reused it in drain_acks; 1 test (98 total).
 - Added BigInt mod_inverse helper (extended Euclidean) and try_rem/div public wrappers; 1 test (99 total).
+- Added future_salts encode/decode and pick_salt active-salt selector; 1 test (100 total).
