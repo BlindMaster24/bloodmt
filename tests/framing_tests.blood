@@ -75,3 +75,34 @@ test "full framing roundtrips with seq and CRC validation" {
     assert bloodmt.transport.decode_full(corrupt) is .Invalid
     assert bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 1u32, payload: hb("001122") }) is .None
 }
+
+test "FrameStream reassembles partial abridged frames and multiple frames" {
+    let stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Abridged)
+    let payload = fr_payload8()
+    let frame = bloodmt.transport.encode_abridged(payload) ?? []
+    let head = frame[0..4].clone()
+    bloodmt.transport.push_bytes(mut stream, head)
+    assert bloodmt.transport.take_frame(mut stream) is .NeedMore
+    let tail = frame[4..frame.len()].clone()
+    bloodmt.transport.push_bytes(mut stream, tail)
+    let got = match bloodmt.transport.take_frame(mut stream) {
+        .Frame { payload: p, .. } => p.len() == 8u64,
+        _ => false,
+    }
+    assert got
+    let f1 = bloodmt.transport.encode_intermediate(payload) ?? []
+    let f2 = bloodmt.transport.encode_intermediate(hb("1112131415161718")) ?? []
+    let stream2 = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Intermediate)
+    bloodmt.transport.push_bytes(mut stream2, f1)
+    bloodmt.transport.push_bytes(mut stream2, f2)
+    let count: u64 = 0u64
+    loop {
+        match bloodmt.transport.take_frame(mut stream2) {
+            .Frame { .. } => count += 1u64,
+            .NeedMore => break,
+            .Invalid => return,
+        }
+    }
+    assert count == 2u64
+    assert stream2.buf.len() == 0u64
+}

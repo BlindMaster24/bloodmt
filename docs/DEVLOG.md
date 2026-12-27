@@ -23,3 +23,4 @@
 - TL generator maps TL `string` to Vec<u8> (arbitrary binary byte sequences like pq/dh_prime/g_a/g_b), avoiding UTF-8 validation failures in real handshakes; regenerated core and API code, tests updated (63 pass).
 - Auth exchange helpers (req_pq_multi, ResPQ, PQInnerData variants, encrypted ServerDH answer per spec SHA1(answer)+answer+0..15 padding, client_DH encrypted answer padded to 16, dh_gen verification) with 5 tests; relaxed auth_key minimum length to 120; minimal big-endian encoding; 68 tests pass.
 - Expanded API subset roots (13 roots); generated 966 structs/113 unions (47,247 lines) compiles; AuthSignIn optional flags roundtrip test; flags unused-variable lint fixed.
+- Added FrameStream partial-read reassembly for abridged/intermediate/full transports (1 test).

@@ -178,3 +178,46 @@ pub fn decode_full(bytes: [u8]) -> DecodeStatus {
     let _ = seq
     DecodeStatus.Frame { payload, consumed: length }
 }
+
+/// Transport framing mode for a byte stream.
+@derive(Copy)
+pub enum TransportKind {
+    Abridged
+    Intermediate
+    Full
+}
+
+/// Incremental byte-stream buffer that yields complete frames.
+pub struct FrameStream {
+    pub kind: TransportKind,
+    pub buf: Vec<u8>,
+}
+
+/// Create an empty framing buffer.
+pub fn new_stream(kind: TransportKind) -> FrameStream {
+    FrameStream { kind, buf: Vec.new() }
+}
+
+/// Append received bytes to the stream buffer.
+pub fn push_bytes(mut s: FrameStream, data: [u8]) {
+    for i in 0..data.len { s.buf.push(data[i]) }
+}
+
+/// Extract one complete frame from the stream buffer, removing consumed bytes.
+pub fn take_frame(mut s: FrameStream) -> DecodeStatus {
+    let status = match s.kind {
+        .Abridged => decode_abridged(s.buf),
+        .Intermediate => decode_intermediate(s.buf),
+        .Full => decode_full(s.buf),
+    }
+    match status {
+        .Frame { payload, consumed } => {
+            let rest: Vec<u8> = Vec.new()
+            for i in consumed..s.buf.len() { rest.push(s.buf[i]) }
+            s.buf = rest
+            .Frame { payload, consumed }
+        }
+        .NeedMore => .NeedMore,
+        .Invalid => .Invalid,
+    }
+}
