@@ -1,0 +1,39 @@
+namespace bloodmt.tests
+
+test "session state persistence roundtrips and advances msg ids" {
+    let auth = sauth_persist()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 777i64, -42i64, 3i64)
+    let _ = bloodmt.mtproto.next_request(mut s, 1_700_000_000_000u64, shb_persist("00")) ?? return
+    let encoded = bloodmt.mtproto.encode_session_state(s)
+    let back = bloodmt.mtproto.decode_session_state(encoded.clone()) ?? return
+    assert back.session_id == 777i64 && back.salt == -42i64
+    assert back.auth_key.len() == 256u64
+    assert back.msg_state.sequence == 1u32
+    let prev_last = back.msg_state.last_msg_id
+    let next = bloodmt.mtproto.next_request(mut back, 1_700_000_000_000u64, shb_persist("01")) ?? return
+    assert next.msg_id.to_u64() > prev_last
+}
+
+test "session state persistence rejects corruption" {
+    let auth = sauth_persist()
+    let s = bloodmt.mtproto.Session.new(auth, 1i64, 2i64, 0i64)
+    let good = bloodmt.mtproto.encode_session_state(s)
+    assert bloodmt.mtproto.decode_session_state(good.clone()) is .Some(_)
+    good[0u64] ^= 1u8
+    assert bloodmt.mtproto.decode_session_state(good) is .None
+    let extra = bloodmt.mtproto.encode_session_state(bloodmt.mtproto.Session.new(sauth_persist(), 1i64, 2i64, 0i64))
+    extra.push(9u8)
+    assert bloodmt.mtproto.decode_session_state(extra) is .None
+}
+
+priv fn shb_persist(_h: str) -> Vec<u8> {
+    let v: Vec<u8> = Vec.new()
+    v.push(1u8)
+    v
+}
+
+priv fn sauth_persist() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}

@@ -1,0 +1,50 @@
+/// Binary persistence format for MTProto session state.
+namespace bloodmt.mtproto
+
+const SESSION_MAGIC: u32 = 0x424c4453u32
+const SESSION_VERSION: u32 = 1u32
+
+/// Encode a session's resumable state (auth key, ids, salt, sequence) as versioned bytes.
+pub fn encode_session_state(s: Session) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(SESSION_MAGIC)
+    w.write_u32(SESSION_VERSION)
+    w.write_tl_bytes(s.auth_key)
+    w.write_i64(s.session_id)
+    w.write_i64(s.salt)
+    w.write_i64(s.msg_state.time_offset_seconds)
+    w.write_u64(s.msg_state.last_msg_id)
+    w.write_u32(s.msg_state.sequence)
+    w.write_u8(s.padding_seed)
+    w.buf
+}
+
+/// Decode persisted session bytes; returns None on bad magic/version/truncation or trailing bytes.
+pub fn decode_session_state(data: [u8]) -> Option<Session> {
+    let raw: Vec<u8> = Vec.new()
+    for i in 0..data.len { raw.push(data[i]) }
+    let r = bloodmt.tl.Reader.new(raw)
+    let parsed: Option<Session> = try {
+        let magic = r.read_u32()?
+        let version = r.read_u32()?
+        if magic != SESSION_MAGIC || version != SESSION_VERSION { fail bloodmt.tl.TlError { at: 0u64 } }
+        let auth_key = r.read_tl_bytes()?
+        if auth_key.len() < 120u64 || auth_key.len() > 1024u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let session_id = r.read_i64()?
+        let salt = r.read_i64()?
+        let time_offset_seconds = r.read_i64()?
+        let last_msg_id = r.read_u64()?
+        let sequence = r.read_u32()?
+        let padding_seed = r.read_u8()?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(Session {
+            auth_key,
+            session_id,
+            salt,
+            msg_state: MsgState { last_msg_id, sequence, time_offset_seconds },
+            padding_seed,
+            pending_acks: Vec.new(),
+        })
+    } catch { bloodmt.tl.TlError { .. } => Option<Session>.None }
+    parsed
+}
