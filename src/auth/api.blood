@@ -51,3 +51,12 @@ priv fn phone_bytes(s: str) -> Vec<u8> {
     for i in 0..s.len() { out.push(s.byte(i)) }
     out
 }
+
+/// Build auth.importAuthorization request bytes for another DC.
+pub fn import_authorization(id: i64, bytes: [u8]) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xa57a7dadu32)
+    w.write_i64(id)
+    w.write_tl_bytes(bytes)
+    w.buf
+}

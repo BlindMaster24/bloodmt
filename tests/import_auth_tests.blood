@@ -1,0 +1,15 @@
+namespace bloodmt.tests
+
+test "auth.importAuthorization builder encodes id and bytes" {
+    let payload: Vec<u8> = Vec.new()
+    payload.push(1u8)
+    payload.push(2u8)
+    payload.push(3u8)
+    let raw = bloodmt.auth.import_authorization(99i64, payload)
+    let r = bloodmt.tl.Reader.new(raw)
+    assert r.read_u32()? == 0xa57a7dadu32
+    assert r.read_i64()? == 99i64
+    let bytes = r.read_tl_bytes()?
+    assert bytes.len() == 3u64 && bytes[0u64] == 1u8
+    assert r.remaining() == 0u64
+}
