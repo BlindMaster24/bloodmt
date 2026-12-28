@@ -1,0 +1,380 @@
+namespace bloodmt.tests
+
+priv fn tr_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn tr_bytes_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn tr_request_ctor(req: bloodmt.test.FakeDcRequest) -> Option<u32> {
+    let r = bloodmt.tl.Reader.new(req.body.clone())
+    try { Option.Some(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Option<u32>.None }
+}
+
+priv fn tr_updates_too_long() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesUnion(bloodmt.tl.UpdatesUnion.UpdatesTooLong(bloodmt.tl.UpdatesTooLong {}), mut w)
+    w.buf
+}
+
+priv fn tr_affected(pts: i32, pts_count: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesAffectedMessages(bloodmt.tl.MessagesAffectedMessages { pts, pts_count }, mut w)
+    w.buf
+}
+
+priv fn tr_messages_not_modified(count: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesMessagesUnion(bloodmt.tl.MessagesMessagesUnion.MessagesMessagesNotModified(bloodmt.tl.MessagesMessagesNotModified { count }), mut w)
+    w.buf
+}
+
+priv fn tr_dialogs_not_modified(count: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesDialogsUnion(bloodmt.tl.MessagesDialogsUnion.MessagesDialogsNotModified(bloodmt.tl.MessagesDialogsNotModified { count }), mut w)
+    w.buf
+}
+
+priv fn tr_peer_dialogs() -> Vec<u8> {
+    let dialogs: Vec<bloodmt.tl.DialogUnion> = Vec.new()
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesPeerDialogs(bloodmt.tl.MessagesPeerDialogs {
+        topics: Option.None,
+        dialogs,
+        messages: msgs,
+        chats,
+        users,
+        state: bloodmt.tl.UpdatesState { pts: 1i32, qts: 2i32, date: 3i32, seq: 4i32, unread_count: 5i32 },
+    }, mut w)
+    w.buf
+}
+
+priv fn tr_resolved_peer() -> Vec<u8> {
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsResolvedPeer(bloodmt.tl.ContactsResolvedPeer {
+        peer: bloodmt.tl.PeerUnion.PeerUser(bloodmt.tl.PeerUser { user_id: 7i64 }),
+        chats,
+        users,
+    }, mut w)
+    w.buf
+}
+
+priv fn tr_users_vector() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(1u32)
+    bloodmt.tl.encode_UserUnion(bloodmt.tl.UserUnion.UserEmpty(bloodmt.tl.UserEmpty { id: 77i64 }), mut w)
+    w.buf
+}
+
+priv fn tr_bool_payload(value: bool) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(if value { 0x997275b5u32 } else { 0xbc799737u32 })
+    w.buf
+}
+
+priv fn tr_participants_not_modified() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsChannelParticipantsUnion(
+        bloodmt.tl.ChannelsChannelParticipantsUnion.ChannelsChannelParticipantsNotModified(bloodmt.tl.ChannelsChannelParticipantsNotModified {}),
+        mut w,
+    )
+    w.buf
+}
+
+priv fn tr_join_result() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesChatInviteJoinResultUnion(
+        bloodmt.tl.MessagesChatInviteJoinResultUnion.MessagesChatInviteJoinResultOk(bloodmt.tl.MessagesChatInviteJoinResultOk {
+            updates: bloodmt.tl.UpdatesUnion.UpdatesTooLong(bloodmt.tl.UpdatesTooLong {}),
+        }),
+        mut w,
+    )
+    w.buf
+}
+
+priv fn tr_user_empty(id: i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UserUnion(bloodmt.tl.UserUnion.UserEmpty(bloodmt.tl.UserEmpty { id }), mut w)
+    w.buf
+}
+
+priv fn tr_invited_users() -> Vec<u8> {
+    let missing: Vec<bloodmt.tl.MissingInvitee> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesInvitedUsers(bloodmt.tl.MessagesInvitedUsers {
+        updates: bloodmt.tl.UpdatesUnion.UpdatesTooLong(bloodmt.tl.UpdatesTooLong {}),
+        missing_invitees: missing,
+    }, mut w)
+    w.buf
+}
+
+priv fn tr_serve_positive(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xB1u8)?
+        defer conn.close()
+        let expected = [0xfef48f62u32, 0xe58e95d2u32, 0x4423e6c5u32, 0xa0f4cb4fu32, 0xe470bcfdu32, 0xf836aa95u32, 0x725afbbcu32, 0x0d91a548u32, 0x6628562cu32, 0x77ced9d0u32, 0x416cb50cu32, 0x78515775u32, 0xc9e33d54u32]
+        let responses: Vec<Vec<u8>> = Vec.new()
+        responses.push(tr_updates_too_long())
+        responses.push(tr_affected(5i32, 2i32))
+        responses.push(tr_messages_not_modified(3i32))
+        responses.push(tr_dialogs_not_modified(4i32))
+        responses.push(tr_peer_dialogs())
+        responses.push(tr_updates_too_long())
+        responses.push(tr_resolved_peer())
+        responses.push(tr_users_vector())
+        responses.push(tr_bool_payload(true))
+        responses.push(tr_participants_not_modified())
+        responses.push(tr_join_result())
+        responses.push(tr_user_empty(99i64))
+        responses.push(tr_invited_users())
+        for i in 0..expected.len() {
+            let req = match conn.recv_request()? {
+                .Some(r) => r,
+                .None => return false,
+            }
+            let ctor = tr_request_ctor(req) ?? return false
+            if ctor != expected[i] { return false }
+            conn.send_rpc_result(req.message_id, responses[i].view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn tr_serve_failures(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xB2u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? { .Some(r) => r, .None => return false }
+        conn.send_rpc_error(req1.message_id, 400i32, "PEER_ID_INVALID")?
+        let req2 = match conn.recv_request()? { .Some(r) => r, .None => return false }
+        let malformed = bloodmt.tl.Writer.new()
+        malformed.write_u32(0x11223344u32)
+        conn.send_rpc_result(req2.message_id, malformed.buf.view_of())?
+        let req3 = match conn.recv_request()? { .Some(r) => r, .None => return false }
+        let mut_trailing = tr_messages_not_modified(6i32)
+        mut_trailing.push(0xAAu8)
+        conn.send_rpc_result(req3.message_id, mut_trailing.view_of())?
+        let req4 = match conn.recv_request()? { .Some(r) => r, .None => return false }
+        let bad_bool = bloodmt.tl.Writer.new()
+        bad_bool.write_u32(0x12345678u32)
+        conn.send_rpc_result(req4.message_id, bad_bool.buf.view_of())?
+        let req5 = match conn.recv_request()? { .Some(r) => r, .None => return false }
+        let bad_vec = bloodmt.tl.Writer.new()
+        bad_vec.write_u32(0x1cb5c415u32)
+        bad_vec.write_u32(10_000_001u32)
+        conn.send_rpc_result(req5.message_id, bad_vec.buf.view_of())?
+        let req6 = match conn.recv_request()? { .Some(r) => r, .None => return false }
+        for i in 0..32u64 {
+            let payload = tr_dialogs_not_modified(i.to_i32())
+            conn.send_rpc_result(req6.message_id + 1000i64, payload.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "typed RPC helpers decode results across namespaces over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(96u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let peer = bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id: 10i64, access_hash: 11i64 })
+        let channel = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
+        let ts = 1_700_000_000_000_000_000u64
+        let ok = scope {
+            let srv = fork { tr_serve_positive(dc) }
+            errdefer srv.cancel()
+            let body1 = bloodmt.messages.send_message(peer, "hi", 1i64)
+            let r1 = client.rpc_messages_send_message(ts, body1.view_of())?
+            assert r1 is .Ok { value: .UpdatesTooLong { .. } }
+            let body2 = bloodmt.messages.delete_messages([1i32, 2i32], true)
+            let r2 = client.rpc_messages_delete_messages(ts, body2.view_of())?
+            match r2 {
+                .Ok(m) => assert m.pts == 5i32 && m.pts_count == 2i32,
+                .Err(_) => assert false,
+            }
+            let body3 = bloodmt.messages.get_history(peer, 0i32, 0i32, 0i32, 10i32, 0i32, 0i32)
+            let r3 = client.rpc_messages_get_history(ts, body3.view_of())?
+            match r3 {
+                .Ok(m) => match m {
+                    .MessagesMessagesNotModified(n) => assert n.count == 3i32,
+                    _ => assert false,
+                },
+                .Err(_) => assert false,
+            }
+            let body4 = bloodmt.messages.get_dialogs(0i32, 0i32, peer, 20i32)
+            let r4 = client.rpc_messages_get_dialogs(ts, body4.view_of())?
+            match r4 {
+                .Ok(d) => match d {
+                    .MessagesDialogsNotModified(n) => assert n.count == 4i32,
+                    _ => assert false,
+                },
+                .Err(_) => assert false,
+            }
+            let body5 = bloodmt.messages.get_peer_dialogs(Vec.new<bloodmt.tl.InputDialogPeerUnion>())
+            let r5 = client.rpc_messages_get_peer_dialogs(ts, body5.view_of())?
+            match r5 {
+                .Ok(pd) => assert pd.state.pts == 1i32 && pd.state.unread_count == 5i32,
+                .Err(_) => assert false,
+            }
+            let body6 = bloodmt.channels.leave_channel(channel)
+            let r6 = client.rpc_channels_leave_channel(ts, body6.view_of())?
+            assert r6 is .Ok { value: .UpdatesTooLong { .. } }
+            let body7 = bloodmt.contacts.resolve_username("durov")
+            let r7 = client.rpc_contacts_resolve_username(ts, body7.view_of())?
+            match r7 {
+                .Ok(resolved) => match resolved.peer {
+                    .PeerUser(u) => assert u.user_id == 7i64,
+                    _ => assert false,
+                },
+                .Err(_) => assert false,
+            }
+            let users: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+            users.push(bloodmt.tl.InputUserUnion.InputUserSelf(bloodmt.tl.InputUserSelf {}))
+            let body8 = bloodmt.users.get_users(users)
+            let r8 = client.rpc_users_get_users(ts, body8.view_of())?
+            match r8 {
+                .Ok(list) => {
+                    assert list.len() == 1u64
+                    match list[0u64] {
+                        .UserEmpty(u) => assert u.id == 77i64,
+                        _ => assert false,
+                    }
+                }
+                .Err(_) => assert false,
+            }
+            let body9 = bloodmt.account.update_status(true)
+            let r9 = client.rpc_account_update_status(ts, body9.view_of())?
+            assert r9 == .Ok(true)
+            let pfilter = bloodmt.tl.ChannelParticipantsFilterUnion.ChannelParticipantsRecent(bloodmt.tl.ChannelParticipantsRecent {})
+            let body10 = bloodmt.channels.get_participants(channel, pfilter, 0i32, 50i32)
+            let r10 = client.rpc_channels_get_participants(ts, body10.view_of())?
+            assert r10 is .Ok { value: .ChannelsChannelParticipantsNotModified { .. } }
+            let body11 = bloodmt.channels.join_channel(channel)
+            let r11 = client.rpc_channels_join_channel(ts, body11.view_of())?
+            match r11 {
+                .Ok(join) => assert join is .MessagesChatInviteJoinResultOk { .. },
+                .Err(_) => assert false,
+            }
+            let body12 = bloodmt.account.update_profile(Option.Some("Ann"))
+            let r12 = client.rpc_account_update_profile(ts, body12.view_of())?
+            match r12 {
+                .Ok(u) => match u {
+                    .UserEmpty(e) => assert e.id == 99i64,
+                    _ => assert false,
+                },
+                .Err(_) => assert false,
+            }
+            let invite_users: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+            let body13 = bloodmt.channels.invite_to_channel(channel, invite_users)
+            let r13 = client.rpc_channels_invite_to_channel(ts, body13.view_of())?
+            match r13 {
+                .Ok(inv) => assert inv.missing_invitees.len() == 0u64,
+                .Err(_) => assert false,
+            }
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
+
+test "typed RPC helpers map RPC errors malformed trailing and missing responses" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(97u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let peer = bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id: 10i64, access_hash: 11i64 })
+        let ts = 1_700_000_000_000_000_000u64
+        let mut_body = bloodmt.messages.get_messages(Vec.new<bloodmt.tl.InputMessageUnion>())
+        let history_body = bloodmt.messages.get_history(peer, 0i32, 0i32, 0i32, 10i32, 0i32, 0i32)
+        let ok = scope {
+            let srv = fork { tr_serve_failures(dc) }
+            errdefer srv.cancel()
+            let r1 = client.rpc_messages_get_history(ts, history_body.view_of())?
+            let e1_ok = match r1 {
+                .Err(error) => match error {
+                    .RpcError { error: rpc } => rpc.code == 400i32 && rpc.message == "PEER_ID_INVALID",
+                    _ => false,
+                },
+                _ => false,
+            }
+            assert e1_ok
+            let r2 = client.rpc_messages_get_history(ts, history_body.view_of())?
+            assert r2 is .Err(.MalformedResult)
+            let r3 = client.rpc_messages_get_messages(ts, mut_body.view_of())?
+            assert r3 is .Err(.TrailingBytes { .. })
+            let status_body = bloodmt.account.update_status(false)
+            let r4 = client.rpc_account_update_status(ts, status_body.view_of())?
+            assert r4 is .Err(.MalformedResult)
+            let users: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+            let users_body = bloodmt.users.get_users(users)
+            let r5 = client.rpc_users_get_users(ts, users_body.view_of())?
+            assert r5 is .Err(.MalformedResult)
+            let dialogs_body = bloodmt.messages.get_dialogs(0i32, 0i32, peer, 20i32)
+            let r6 = client.rpc_messages_get_dialogs(ts, dialogs_body.view_of())?
+            assert r6 is .Err(.NoResponse)
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
+
+test "typed RPC decoders validate strict payloads and trailing bytes" {
+    assert bloodmt.decode_rpc_updates([]) is .Err(.MalformedResult)
+    let mut_u = tr_updates_too_long()
+    mut_u.push(0u8)
+    assert bloodmt.decode_rpc_updates(mut_u.view_of()) is .Err(.TrailingBytes { .. })
+    let valid_u = tr_updates_too_long()
+    assert bloodmt.decode_rpc_updates(valid_u.view_of()) is .Ok { value: .UpdatesTooLong { .. } }
+    assert bloodmt.decode_rpc_bool(tr_bool_payload(true).view_of()) == .Ok(true)
+    assert bloodmt.decode_rpc_bool(tr_bool_payload(false).view_of()) == .Ok(false)
+    let bool_trail = tr_bool_payload(true)
+    bool_trail.push(1u8)
+    assert bloodmt.decode_rpc_bool(bool_trail.view_of()) is .Err(.TrailingBytes { .. })
+    assert bloodmt.decode_rpc_bool([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_users_vector([]) is .Err(.MalformedResult)
+    let contacts_w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsContactsUnion(bloodmt.tl.ContactsContactsUnion.ContactsContactsNotModified(bloodmt.tl.ContactsContactsNotModified {}), mut contacts_w)
+    assert bloodmt.decode_rpc_contacts_contacts(contacts_w.buf.view_of()) is .Ok { value: .ContactsContactsNotModified { .. } }
+    assert bloodmt.decode_rpc_messages_messages([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_messages_dialogs([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_messages_peer_dialogs([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_affected_messages([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_channels_participants([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_chat_invite_join_result([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_invited_users([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_contacts_resolved_peer([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_users_user_full([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_account_password([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_user([]) is .Err(.MalformedResult)
+    let user = tr_user_empty(3i64)
+    let user_trail = tr_copy(user.view_of())
+    user_trail.push(0u8)
+    assert bloodmt.decode_rpc_user(user_trail.view_of()) is .Err(.TrailingBytes { .. })
+    assert bloodmt.decode_rpc_user(user.view_of()) is .Ok { value: .UserEmpty { .. } }
+}

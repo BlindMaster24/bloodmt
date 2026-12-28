@@ -401,3 +401,17 @@ let participants_body = bloodmt.channels.get_participants(channel, filter, 0i32,
 let profile_body = bloodmt.account.update_profile(Option.Some("Ann"), Option.Some("Lee"))
 let status_body = bloodmt.account.update_status(true)
 ```
+
+## Typed RPC calls
+
+```blood
+let body = bloodmt.messages.get_history(peer, 0i32, 0i32, 0i32, 20i32, 0i32, 0i32)
+match client.rpc_messages_get_history(timestamp_ns, body.view_of())? {
+    .Ok(messages) => { /* MessagesMessagesUnion */ },
+    .Err(.NoResponse) => {},
+    .Err(.RpcError { error }) => { /* error.code/message */ },
+    .Err(.MalformedResult) | .Err(.TrailingBytes { .. }) => {},
+}
+```
+
+The same pattern applies to all `rpc_messages_*`, `rpc_channels_*`, `rpc_contacts_*`, `rpc_users_*` and `rpc_account_*` helpers.

@@ -80,6 +80,7 @@ src/client*.blood                      transport + session convenience clients
 - `bloodmt.Client` pairs a `Session` with a `TcpTransport` (abridged). `send_body` calls `next_request` and sends the packet; `receive_events` reads one transport frame and decodes it; `rpc` loops up to 32 packets waiting for the matching result/error.
 - `bloodmt.ObfuscatedClient` does the same over `ObfuscatedTransport`.
 - `bloodmt.WssClient` does the same over `WssTransport` (WebSocket binary messages; TLS for `wss://`).
+- Typed RPC helpers in `src/typed_rpc.blood` wrap `Client.rpc` with strict generated decoders and shared `TypedRpcError` mapping (`NoResponse`/`RpcError`/`MalformedResult`/`TrailingBytes`).
 - Blocking media helpers (`bloodmt.upload.upload_file`/`download_file`), reconnect-aware RPC (`Client.rpc_reconnecting`), auth login orchestration and the updates runtime compose these clients without hiding transport ownership; typed outcome enums report protocol vs transport vs malformed-response states.
 - Clients are blocking and single-threaded by design; callers own connection lifecycle and reconnection policy.
 
