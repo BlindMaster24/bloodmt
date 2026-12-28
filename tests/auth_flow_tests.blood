@@ -1,0 +1,513 @@
+namespace bloodmt.tests
+
+priv fn af_slice_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn af_str(s: str) -> Vec<u8> {
+    af_slice_copy(s)
+}
+
+priv fn af_three() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    out.push(1u8)
+    out.push(2u8)
+    out.push(3u8)
+    out
+}
+
+priv fn af_make_sent_code(hash: str, kind: u8) -> Vec<u8> {
+    let code_type: bloodmt.tl.AuthSentCodeTypeUnion = if kind == 0u8 {
+        bloodmt.tl.AuthSentCodeTypeUnion.AuthSentCodeTypeApp(bloodmt.tl.AuthSentCodeTypeApp { length: 5i32 })
+    } else if kind == 1u8 {
+        bloodmt.tl.AuthSentCodeTypeUnion.AuthSentCodeTypeFragmentSms(bloodmt.tl.AuthSentCodeTypeFragmentSms { url: af_str("https://frag.example/code"), length: 6i32 })
+    } else {
+        bloodmt.tl.AuthSentCodeTypeUnion.AuthSentCodeTypeEmailCode(bloodmt.tl.AuthSentCodeTypeEmailCode {
+            apple_signin_allowed: false,
+            google_signin_allowed: false,
+            email_pattern: af_str("user@***"),
+            length: 5i32,
+            reset_available_period: Option.None,
+            reset_pending_date: Option.None,
+        })
+    }
+    let req = bloodmt.tl.AuthSentCode {
+        type: code_type,
+        phone_code_hash: af_str(hash),
+        next_type: Option.Some(bloodmt.tl.AuthCodeTypeUnion.AuthCodeTypeSms(bloodmt.tl.AuthCodeTypeSms {})),
+        timeout: Option.Some(60i32),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthSentCode(req, mut w)
+    w.buf
+}
+
+priv fn af_make_payment_required() -> Vec<u8> {
+    let req = bloodmt.tl.AuthSentCodePaymentRequired {
+        store_product: af_str("premium-pack"),
+        phone_code_hash: af_str("pay-hash"),
+        support_email_address: af_str("support@example.com"),
+        support_email_subject: af_str("Premium"),
+        premium_days: 30i32,
+        currency: af_str("USD"),
+        amount: 199i64,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthSentCodePaymentRequired(req, mut w)
+    w.buf
+}
+
+priv fn af_make_authorization(user_id: i64, setup_password_required: bool) -> Vec<u8> {
+    let auth = bloodmt.tl.AuthAuthorization {
+        setup_password_required,
+        otherwise_relogin_days: Option.None,
+        tmp_sessions: Option.Some(2i32),
+        future_auth_token: Option.Some(af_three()),
+        user: bloodmt.tl.UserUnion.UserEmpty(bloodmt.tl.UserEmpty { id: user_id }),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthAuthorization(auth, mut w)
+    w.buf
+}
+
+priv fn af_make_sent_code_success(user_id: i64) -> Vec<u8> {
+    let auth_bytes = af_make_authorization(user_id, false)
+    let r = bloodmt.tl.Reader.new(auth_bytes)
+    let inner_try: Option<bloodmt.tl.AuthAuthorizationUnion> = try {
+        Option.Some(bloodmt.tl.decode_AuthAuthorizationUnion(mut r)?)
+    } catch { bloodmt.tl.TlError { .. } => Option<bloodmt.tl.AuthAuthorizationUnion>.None }
+    let inner = match inner_try {
+        .Some(v) => v,
+        .None => return Vec.new(),
+    }
+    let req = bloodmt.tl.AuthSentCodeSuccess { authorization: inner }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthSentCodeSuccess(req, mut w)
+    w.buf
+}
+
+priv fn af_make_signup_required() -> Vec<u8> {
+    let req = bloodmt.tl.AuthAuthorizationSignUpRequired { terms_of_service: Option.None }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthAuthorizationSignUpRequired(req, mut w)
+    w.buf
+}
+
+priv fn af_serve_login(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x81u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let q1 = bloodmt.tl.decode_AuthSendCode(mut r1)?
+        if r1.remaining() != 0u64 || !af_equals(q1.phone_number.view_of(), af_str("+1555").view_of()) || q1.api_id != 1234i32 || !af_equals(q1.api_hash.view_of(), af_str("hash-x").view_of()) { return false }
+        let sent = af_make_sent_code("hash-abc", 0u8)
+        conn.send_rpc_result(req1.message_id, sent.view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let q2 = bloodmt.tl.decode_AuthSignIn(mut r2)?
+        if r2.remaining() != 0u64 || !af_equals(q2.phone_number.view_of(), af_str("+1555").view_of()) || !af_equals(q2.phone_code_hash.view_of(), af_str("hash-abc").view_of()) { return false }
+        let code_ok = match q2.phone_code {
+            .Some(c) => af_equals(c.view_of(), af_str("12345").view_of()),
+            .None => false,
+        }
+        if !code_ok || q2.email_verification is .Some { .. } { return false }
+        let auth = af_make_authorization(777i64, false)
+        conn.send_rpc_result(req2.message_id, auth.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn af_equals(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn af_random_bytes(seed: u8) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 32u64 {
+        out.push(((i.to_u8() * 7u8) + seed) % 251u8)
+        i += 1u64
+    }
+    out
+}
+
+priv fn af_srp_account_payload(b: [u8], p: [u8], salt1: [u8], salt2: [u8]) -> Vec<u8> {
+    let algo = bloodmt.tl.PasswordKdfAlgoUnion.PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow(
+        bloodmt.tl.PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow {
+            salt1: af_slice_copy(salt1),
+            salt2: af_slice_copy(salt2),
+            g: 2i32,
+            p: af_slice_copy(p),
+        },
+    )
+    let acc = bloodmt.tl.AccountPassword {
+        has_recovery: false,
+        has_secure_values: false,
+        has_password: true,
+        current_algo: Option.Some(algo),
+        srp_B: Option.Some(af_slice_copy(b)),
+        srp_id: Option.Some(123456789i64),
+        hint: Option.None,
+        email_unconfirmed_pattern: Option.None,
+        new_algo: bloodmt.tl.PasswordKdfAlgoUnion.PasswordKdfAlgoUnknown(bloodmt.tl.PasswordKdfAlgoUnknown {}),
+        new_secure_algo: bloodmt.tl.SecurePasswordKdfAlgoUnion.SecurePasswordKdfAlgoUnknown(bloodmt.tl.SecurePasswordKdfAlgoUnknown {}),
+        secure_random: Vec.new(),
+        pending_reset_date: Option.None,
+        login_email_pattern: Option.None,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountPassword(acc, mut w)
+    w.buf
+}
+
+priv fn af_serve_password_login(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x82u8)?
+        defer conn.close()
+        let p: Vec<u8> = Vec.new()
+        p.push(23u8)
+        let salt1 = af_str("salt-one");
+        let salt2 = af_str("salt-two");
+        let password = "hunter2";
+        let random_b = af_random_bytes(11u8);
+        let verifier = bloodmt.crypto.srp_verifier(password, salt1.view_of(), salt2.view_of(), 2i32, p.view_of()) ?? return false
+        let b_public = bloodmt.crypto.srp_compute_b(p.view_of(), 2i32, verifier.view_of(), random_b.view_of()) ?? return false
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_result(req1.message_id, af_make_sent_code("hash-2fa", 0u8).view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let q2 = bloodmt.tl.decode_AuthSignIn(mut r2)?
+        if r2.remaining() != 0u64 { return false }
+        let _ = q2
+        conn.send_rpc_error(req2.message_id, 400i32, "SESSION_PASSWORD_NEEDED")?
+        let req3 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r3 = bloodmt.tl.Reader.new(req3.body.clone())
+        let _q3 = bloodmt.tl.decode_AccountGetPassword(mut r3)?
+        if r3.remaining() != 0u64 { return false }
+        let account_bytes = af_srp_account_payload(b_public.view_of(), p.view_of(), salt1.view_of(), salt2.view_of())
+        conn.send_rpc_result(req3.message_id, account_bytes.view_of())?
+        let req4 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r4 = bloodmt.tl.Reader.new(req4.body.clone())
+        let q4 = bloodmt.tl.decode_AuthCheckPassword(mut r4)?
+        if r4.remaining() != 0u64 { return false }
+        let verified = match q4.password {
+            .InputCheckPasswordSRP(proof) => proof.srp_id == 123456789i64 && bloodmt.crypto.srp_server_verify(salt1.view_of(), salt2.view_of(), 2i32, p.view_of(), random_b.view_of(), proof.A.view_of(), proof.M1.view_of(), verifier.view_of()),
+            .InputCheckPasswordEmpty(_) => false,
+        }
+        if !verified {
+            conn.send_rpc_error(req4.message_id, 400i32, "PASSWORD_HASH_INVALID")?
+            return false
+        }
+        conn.send_rpc_result(req4.message_id, af_make_authorization(888i64, false).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn af_serve_signup(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x83u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_result(req1.message_id, af_make_sent_code("hash-signup", 0u8).view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let _q2 = bloodmt.tl.decode_AuthSignIn(mut r2)?
+        if r2.remaining() != 0u64 { return false }
+        conn.send_rpc_result(req2.message_id, af_make_signup_required().view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn af_serve_sendcode_error(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x84u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_error(req.message_id, 400i32, "PHONE_NUMBER_INVALID")?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn af_serve_sendcode_malformed(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x85u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let bad = bloodmt.tl.Writer.new()
+        bad.write_u8(0x01u8)
+        bad.write_u8(0x02u8)
+        bad.write_u8(0x03u8)
+        conn.send_rpc_result(req.message_id, bad.buf.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn af_serve_signin_malformed(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x86u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_result(req1.message_id, af_make_sent_code("hash-bad-signin", 0u8).view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let bad = bloodmt.tl.Writer.new()
+        bad.write_u32(0x11223344u32)
+        conn.send_rpc_result(req2.message_id, bad.buf.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "auth flow classifies SentCode channels payment and success payloads" {
+    let app_out = bloodmt.auth.classify_sent_code(af_make_sent_code("h-app", 0u8).view_of())
+    match app_out {
+        .CodeSent { info } => {
+            assert info.phone_code_hash == "h-app" && info.code_type == bloodmt.auth.AuthCodeChannel.App
+            assert info.length == Option.Some(5i32) && info.timeout == Option.Some(60i32)
+            assert info.next_type == Option.Some(bloodmt.auth.AuthNextCodeType.Sms)
+        }
+        _ => assert false,
+    }
+    let frag_out = bloodmt.auth.classify_sent_code(af_make_sent_code("h-frag", 1u8).view_of())
+    match frag_out {
+        .CodeSent { info } => {
+            assert info.code_type == bloodmt.auth.AuthCodeChannel.FragmentSms && info.length == Option.Some(6i32)
+            assert info.pattern == Option.Some("https://frag.example/code")
+        }
+        _ => assert false,
+    }
+    let email_out = bloodmt.auth.classify_sent_code(af_make_sent_code("h-email", 2u8).view_of())
+    match email_out {
+        .CodeSent { info } => {
+            assert info.code_type == bloodmt.auth.AuthCodeChannel.EmailCode && info.pattern == Option.Some("user@***")
+        }
+        _ => assert false,
+    }
+    let pay_out = bloodmt.auth.classify_sent_code(af_make_payment_required().view_of())
+    match pay_out {
+        .PaymentRequired { store_product, premium_days, amount, currency, .. } => assert store_product == "premium-pack" && premium_days == 30i32 && amount == 199i64 && currency == "USD",
+        _ => assert false,
+    }
+    let success_out = bloodmt.auth.classify_sent_code(af_make_sent_code_success(99i64).view_of())
+    match success_out {
+        .Authorized { user_id, access_hash, tmp_sessions, future_auth_token, .. } => {
+            assert user_id == 99i64 && access_hash == 0i64 && tmp_sessions == Option.Some(2i32)
+            match future_auth_token {
+                .Some(tok) => assert af_equals(tok.view_of(), af_three().view_of()),
+                .None => assert false,
+            }
+        }
+        _ => assert false,
+    }
+    let mut_trailing = af_make_sent_code("h-trail", 0u8)
+    mut_trailing.push(0u8)
+    assert bloodmt.auth.classify_sent_code(mut_trailing.view_of()) is .Failed { error: .Malformed { stage: .SendCode } }
+}
+
+test "login_with_code completes happy path without password over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(81u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let (outcome, server_ok) = scope {
+            let srv = fork { af_serve_login(dc) }
+            errdefer srv.cancel()
+            let result = bloodmt.auth.login_with_code(mut client, 1_700_000_000_000_000_000u64, "+1555", 1234i32, "hash-x", "12345")?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let ok = match outcome {
+            .Authorized { user_id, access_hash, setup_password_required, tmp_sessions, future_auth_token, .. } => user_id == 777i64 && access_hash == 0i64 && !setup_password_required && tmp_sessions == Option.Some(2i32) && future_auth_token is .Some { .. },
+            _ => false,
+        }
+        assert ok
+    }
+}
+
+test "login_with_code completes 2FA SRP flow over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(82u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let random_a = af_random_bytes(5u8)
+        let (outcome, server_ok) = scope {
+            let srv = fork { af_serve_password_login(dc) }
+            errdefer srv.cancel()
+            let result = bloodmt.auth.login_with_code(mut client, 1_700_000_000_000_000_000u64, "+1555", 1234i32, "hash-x", "12345", Option.Some("hunter2"), random_a.view_of())?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let ok = match outcome {
+            .Authorized { user_id, setup_password_required, .. } => user_id == 888i64 && !setup_password_required,
+            _ => false,
+        }
+        assert ok
+        // Missing password after SESSION_PASSWORD_NEEDED should surface PasswordNeeded.
+        let dc2 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc2.close()
+        let client2 = bloodmt.Client.connect(0x7f000001u32, dc2.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client2.close()
+        let (needed, server_ok2) = scope {
+            let srv2 = fork { af_serve_password_2fa_only(dc2) }
+            errdefer srv2.cancel()
+            let result = bloodmt.auth.login_with_code(mut client2, 1_700_000_000_000_000_000u64, "+1555", 1234i32, "hash-x", "12345")?
+            let ok = srv2.join_ok()
+            (result, ok)
+        }
+        assert server_ok2
+        assert needed is .PasswordNeeded { phone_code_hash: "hash-2fa" }
+    }
+}
+
+priv fn af_serve_password_2fa_only(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x87u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_result(req1.message_id, af_make_sent_code("hash-2fa", 0u8).view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_error(req2.message_id, 400i32, "SESSION_PASSWORD_NEEDED")?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "login flow handles signup required rpc errors and malformed responses" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(83u8)
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc1.close()
+        let client1 = bloodmt.Client.connect(0x7f000001u32, dc1.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client1.close()
+        let (out1, ok1) = scope {
+            let srv = fork { af_serve_signup(dc1) }
+            errdefer srv.cancel()
+            let result = bloodmt.auth.login_with_code(mut client1, 1_700_000_000_000_000_000u64, "+1555", 1234i32, "hash-x", "12345")?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert ok1
+        assert out1 is .SignUpRequired { phone_code_hash: "hash-signup", has_terms_of_service: false }
+        let dc2 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc2.close()
+        let client2 = bloodmt.Client.connect(0x7f000001u32, dc2.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client2.close()
+        let (out2, ok2) = scope {
+            let srv = fork { af_serve_sendcode_error(dc2) }
+            errdefer srv.cancel()
+            let result = bloodmt.auth.request_code(mut client2, 1_700_000_000_000_000_000u64, "+1555", 1234i32, "hash-x")?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert ok2
+        let out2_ok = match out2 {
+            .Failed { error } => match error {
+                .Rpc { stage, error: rpc } => stage == bloodmt.auth.AuthStage.SendCode && rpc.code == 400i32 && rpc.message == "PHONE_NUMBER_INVALID",
+                _ => false,
+            },
+            _ => false,
+        }
+        assert out2_ok
+        let dc3 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc3.close()
+        let client3 = bloodmt.Client.connect(0x7f000001u32, dc3.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client3.close()
+        let (out3, ok3) = scope {
+            let srv = fork { af_serve_sendcode_malformed(dc3) }
+            errdefer srv.cancel()
+            let result = bloodmt.auth.request_code(mut client3, 1_700_000_000_000_000_000u64, "+1555", 1234i32, "hash-x")?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert ok3
+        assert out3 is .Failed { error: .Malformed { stage: .SendCode } }
+        let dc4 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc4.close()
+        let client4 = bloodmt.Client.connect(0x7f000001u32, dc4.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client4.close()
+        let (out4, ok4) = scope {
+            let srv = fork { af_serve_signin_malformed(dc4) }
+            errdefer srv.cancel()
+            let result = bloodmt.auth.login_with_code(mut client4, 1_700_000_000_000_000_000u64, "+1555", 1234i32, "hash-x", "12345")?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert ok4
+        assert out4 is .Failed { error: .Malformed { stage: .SignIn } }
+    }
+}

@@ -157,3 +157,10 @@ Blocking client loops such as `run_difference_loop` are tested by forking the cl
 - `bloodmt.channels.get_channels(channels)`, `join_channel(channel, for_news)` and `leave_channel(channel)` build `channels.getChannels`/`joinChannel`/`leaveChannel`.
 - `bloodmt.users.get_full_user(id)`, `get_full_user_by_id(user_id, access_hash)` and `get_users(ids)` build `users.getFullUser`/`users.getUsers`.
 - Generated response codecs for these calls (`messages.MessagesUnion`, `messages.DialogsUnion`, `messages.Chats`, `contacts.Contacts`, etc.) live in `src/generated/api.blood`.
+
+## 12. End-to-end login flow over a blocking Client
+
+- `bloodmt.auth.request_code(client, timestamp_ns, phone_number, api_id, api_hash)` builds and sends `auth.sendCode`, then classifies `auth.SentCode` via `decode_sent_code`/`classify_sent_code` into `AuthOutcome.CodeSent { info }` (channel App/Sms/Call/FlashCall/MissedCall/EmailCode/SetUpEmailRequired/FragmentSms/FirebaseSms/SmsWord/SmsPhrase, length, pattern, timeout, next_type), `Authorized`, `PaymentRequired`, `SignUpRequired` or typed failure.
+- `sign_in_with_code(client, timestamp_ns, phone_number, phone_code_hash, code, password, random_a)` sends `auth.signIn`: returns `Authorized`, `SignUpRequired { phone_code_hash, has_terms_of_service }`, `PasswordNeeded { phone_code_hash }` on `SESSION_PASSWORD_NEEDED` without password, or automatically runs `account.getPassword` + SRP `auth.checkPassword` when `password` and fresh `random_a` are supplied.
+- `check_password_login(client, timestamp_ns, password, random_a)` exposes the standalone 2FA SRP step; `login_with_code(...)` chains sendCode + signIn/2FA. Failures are `AuthOutcome.Failed { error: AuthError }` with {NoResponse, Rpc, Malformed, SrpUnavailable} tagged by `AuthStage` (SendCode, SignIn, GetPassword, CheckPassword).
+- `bloodmt.crypto.srp_compute_b`, `srp_server_expected_m1` and `srp_server_verify` implement deterministic server-side SRP verifier/proof validation for tests and custom servers.

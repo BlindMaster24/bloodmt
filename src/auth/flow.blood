@@ -1,0 +1,411 @@
+/// Blocking end-to-end Telegram login/auth flow orchestration over Client.
+namespace bloodmt.auth
+
+/// Stage of an auth flow for typed error reporting.
+@derive(std.Show, std.Eq, Copy)
+pub enum AuthStage {
+    SendCode
+    SignIn
+    GetPassword
+    CheckPassword
+}
+
+/// Typed auth flow failures.
+@derive(std.Show)
+pub enum AuthError {
+    NoResponse { stage: AuthStage }
+    Rpc { stage: AuthStage, error: bloodmt.mtproto.RpcCallError }
+    Malformed { stage: AuthStage }
+    SrpUnavailable { stage: AuthStage }
+}
+
+/// Code delivery channel from auth.SentCode.
+@derive(std.Show, std.Eq, Copy)
+pub enum AuthCodeChannel {
+    App
+    Sms
+    Call
+    FlashCall
+    MissedCall
+    EmailCode
+    SetUpEmailRequired
+    FragmentSms
+    FirebaseSms
+    SmsWord
+    SmsPhrase
+}
+
+/// Next delivery method hint from auth.CodeType.
+@derive(std.Show, std.Eq, Copy)
+pub enum AuthNextCodeType {
+    Sms
+    Call
+    FlashCall
+    MissedCall
+    FragmentSms
+}
+
+/// Decoded auth.SentCode metadata.
+@derive(std.Show)
+pub struct AuthSentCodeInfo {
+    pub phone_code_hash: str
+    pub code_type: AuthCodeChannel
+    pub length: Option<i32>
+    pub pattern: Option<str>
+    pub next_type: Option<AuthNextCodeType>
+    pub timeout: Option<i32>
+}
+
+/// Result of request_code/sign_in/check_password_login/login_with_code.
+@derive(std.Show)
+pub enum AuthOutcome {
+    Authorized {
+        user_id: i64,
+        access_hash: i64,
+        setup_password_required: bool,
+        tmp_sessions: Option<i32>,
+        otherwise_relogin_days: Option<i32>,
+        future_auth_token: Option<Vec<u8>>,
+    }
+    CodeSent { info: AuthSentCodeInfo }
+    PaymentRequired {
+        phone_code_hash: str,
+        store_product: str,
+        support_email: str,
+        support_email_subject: str,
+        premium_days: i32,
+        currency: str,
+        amount: i64,
+    }
+    SignUpRequired { phone_code_hash: str, has_terms_of_service: bool }
+    PasswordNeeded { phone_code_hash: str }
+    Failed { error: AuthError }
+}
+
+priv fn flow_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn flow_str(data: [u8]) -> Option<str> {
+    try {
+        Option.Some(std.bytes.to_str(data)?)
+    } catch {
+        std.Malformed { .. } => Option<str>.None,
+    }
+}
+
+/// Strictly decode an auth.SentCode payload (no trailing bytes).
+pub fn decode_sent_code(data: [u8]) -> Option<bloodmt.tl.AuthSentCodeUnion> {
+    let r = bloodmt.tl.Reader.new(flow_copy(data))
+    let parsed: Option<bloodmt.tl.AuthSentCodeUnion> = try {
+        let value = bloodmt.tl.decode_AuthSentCodeUnion(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<bloodmt.tl.AuthSentCodeUnion>.None,
+    }
+    parsed
+}
+
+/// Strictly decode an auth.Authorization payload (no trailing bytes).
+pub fn decode_authorization(data: [u8]) -> Option<bloodmt.tl.AuthAuthorizationUnion> {
+    let r = bloodmt.tl.Reader.new(flow_copy(data))
+    let parsed: Option<bloodmt.tl.AuthAuthorizationUnion> = try {
+        let value = bloodmt.tl.decode_AuthAuthorizationUnion(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<bloodmt.tl.AuthAuthorizationUnion>.None,
+    }
+    parsed
+}
+
+priv fn flow_next_type(value: Option<bloodmt.tl.AuthCodeTypeUnion>) -> Option<AuthNextCodeType> {
+    match value.clone() {
+        .None => Option<AuthNextCodeType>.None,
+        .Some(v) => match v {
+            .AuthCodeTypeSms(_) => Option.Some(AuthNextCodeType.Sms),
+            .AuthCodeTypeCall(_) => Option.Some(AuthNextCodeType.Call),
+            .AuthCodeTypeFlashCall(_) => Option.Some(AuthNextCodeType.FlashCall),
+            .AuthCodeTypeMissedCall(_) => Option.Some(AuthNextCodeType.MissedCall),
+            .AuthCodeTypeFragmentSms(_) => Option.Some(AuthNextCodeType.FragmentSms),
+        },
+    }
+}
+
+priv fn flow_opt_pattern(value: Option<Vec<u8>>) -> Option<Option<str>> {
+    match value.clone() {
+        .None => Option.Some(Option<str>.None),
+        .Some(v) => match flow_str(v.view_of()) {
+            .Some(s) => Option.Some(Option.Some(s)),
+            .None => Option<Option<str>>.None,
+        },
+    }
+}
+
+priv fn flow_sent_info(x: bloodmt.tl.AuthSentCode, hash: str) -> Option<AuthSentCodeInfo> {
+    let channel = AuthCodeChannel.App
+    let length: Option<i32> = Option.None
+    let pattern: Option<str> = Option.None
+    match x.type.clone() {
+        .AuthSentCodeTypeApp(t) => {
+            channel = AuthCodeChannel.App
+            length = Option.Some(t.length)
+        }
+        .AuthSentCodeTypeSms(t) => {
+            channel = AuthCodeChannel.Sms
+            length = Option.Some(t.length)
+        }
+        .AuthSentCodeTypeCall(t) => {
+            channel = AuthCodeChannel.Call
+            length = Option.Some(t.length)
+        }
+        .AuthSentCodeTypeFlashCall(t) => {
+            channel = AuthCodeChannel.FlashCall
+            match flow_str(t.pattern.view_of()) {
+                .Some(s) => pattern = Option.Some(s),
+                .None => return Option<AuthSentCodeInfo>.None,
+            }
+        }
+        .AuthSentCodeTypeMissedCall(t) => {
+            channel = AuthCodeChannel.MissedCall
+            length = Option.Some(t.length)
+            match flow_str(t.prefix.view_of()) {
+                .Some(s) => pattern = Option.Some(s),
+                .None => return Option<AuthSentCodeInfo>.None,
+            }
+        }
+        .AuthSentCodeTypeEmailCode(t) => {
+            channel = AuthCodeChannel.EmailCode
+            length = Option.Some(t.length)
+            match flow_str(t.email_pattern.view_of()) {
+                .Some(s) => pattern = Option.Some(s),
+                .None => return Option<AuthSentCodeInfo>.None,
+            }
+        }
+        .AuthSentCodeTypeSetUpEmailRequired(_) => {
+            channel = AuthCodeChannel.SetUpEmailRequired
+        }
+        .AuthSentCodeTypeFragmentSms(t) => {
+            channel = AuthCodeChannel.FragmentSms
+            length = Option.Some(t.length)
+            match flow_str(t.url.view_of()) {
+                .Some(s) => pattern = Option.Some(s),
+                .None => return Option<AuthSentCodeInfo>.None,
+            }
+        }
+        .AuthSentCodeTypeFirebaseSms(t) => {
+            channel = AuthCodeChannel.FirebaseSms
+            length = Option.Some(t.length)
+        }
+        .AuthSentCodeTypeSmsWord(t) => {
+            channel = AuthCodeChannel.SmsWord
+            match flow_opt_pattern(t.beginning) {
+                .Some(p) => pattern = p,
+                .None => return Option<AuthSentCodeInfo>.None,
+            }
+        }
+        .AuthSentCodeTypeSmsPhrase(t) => {
+            channel = AuthCodeChannel.SmsPhrase
+            match flow_opt_pattern(t.beginning) {
+                .Some(p) => pattern = p,
+                .None => return Option<AuthSentCodeInfo>.None,
+            }
+        }
+    }
+    Option.Some(AuthSentCodeInfo {
+        phone_code_hash: hash.clone(),
+        code_type: channel,
+        length,
+        pattern,
+        next_type: flow_next_type(x.next_type),
+        timeout: x.timeout,
+    })
+}
+
+priv fn flow_authorized(a: bloodmt.tl.AuthAuthorization) -> AuthOutcome {
+    let uid: i64 = 0i64
+    let ah: i64 = 0i64
+    match a.user.clone() {
+        .User(u) => {
+            uid = u.id
+            ah = match u.access_hash {
+                .Some(v) => v,
+                .None => 0i64,
+            }
+        }
+        .UserEmpty(e) => {
+            uid = e.id
+            ah = 0i64
+        }
+    }
+    AuthOutcome.Authorized {
+        user_id: uid,
+        access_hash: ah,
+        setup_password_required: a.setup_password_required,
+        tmp_sessions: a.tmp_sessions,
+        otherwise_relogin_days: a.otherwise_relogin_days,
+        future_auth_token: a.future_auth_token.clone(),
+    }
+}
+
+priv fn flow_signup_payload(payload: bloodmt.tl.AuthAuthorizationSignUpRequired) -> bool {
+    match payload.terms_of_service {
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+/// Classify an auth.SentCode response payload into an AuthOutcome.
+pub fn classify_sent_code(data: [u8]) -> AuthOutcome {
+    let union = match decode_sent_code(data) {
+        .Some(v) => v,
+        .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.SendCode } },
+    }
+    match union {
+        .AuthSentCode(x) => {
+            let hash = match flow_str(x.phone_code_hash.view_of()) {
+                .Some(s) => s,
+                .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.SendCode } },
+            }
+            match flow_sent_info(x, hash) {
+                .Some(info) => AuthOutcome.CodeSent { info },
+                .None => AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.SendCode } },
+            }
+        }
+        .AuthSentCodeSuccess(x) => match x.authorization {
+            .AuthAuthorization(a) => flow_authorized(a),
+            .AuthAuthorizationSignUpRequired(s) => AuthOutcome.SignUpRequired {
+                phone_code_hash: "",
+                has_terms_of_service: flow_signup_payload(s),
+            },
+        },
+        .AuthSentCodePaymentRequired(x) => {
+            let store = match flow_str(x.store_product.view_of()) {
+                .Some(s) => s,
+                .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.SendCode } },
+            }
+            let hash = match flow_str(x.phone_code_hash.view_of()) {
+                .Some(s) => s,
+                .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.SendCode } },
+            }
+            let se = match flow_str(x.support_email_address.view_of()) {
+                .Some(s) => s,
+                .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.SendCode } },
+            }
+            let ses = match flow_str(x.support_email_subject.view_of()) {
+                .Some(s) => s,
+                .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.SendCode } },
+            }
+            let cur = match flow_str(x.currency.view_of()) {
+                .Some(s) => s,
+                .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.SendCode } },
+            }
+            AuthOutcome.PaymentRequired {
+                phone_code_hash: hash,
+                store_product: store,
+                support_email: se,
+                support_email_subject: ses,
+                premium_days: x.premium_days,
+                currency: cur,
+                amount: x.amount,
+            }
+        }
+    }
+}
+
+priv fn flow_authorization_outcome(data: [u8], phone_code_hash: str, stage: AuthStage, allow_signup: bool) -> AuthOutcome {
+    let union = match decode_authorization(data) {
+        .Some(v) => v,
+        .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage } },
+    }
+    match union {
+        .AuthAuthorization(a) => flow_authorized(a),
+        .AuthAuthorizationSignUpRequired(s) => {
+            if !allow_signup {
+                return AuthOutcome.Failed { error: AuthError.Malformed { stage } }
+            }
+            AuthOutcome.SignUpRequired {
+                phone_code_hash: phone_code_hash.clone(),
+                has_terms_of_service: flow_signup_payload(s),
+            }
+        }
+    }
+}
+
+/// Perform auth.sendCode through the client.
+pub fn request_code(mut c: bloodmt.Client, timestamp_ns: u64, phone_number: str, api_id: i32, api_hash: str) -> AuthOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = send_code(phone_number, api_id, api_hash)
+    let maybe = c.rpc(timestamp_ns, body.view_of())?
+    let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+        .Some(r) => r,
+        .None => return AuthOutcome.Failed { error: AuthError.NoResponse { stage: AuthStage.SendCode } },
+    }
+    match result {
+        .Err(error) => AuthOutcome.Failed { error: AuthError.Rpc { stage: AuthStage.SendCode, error } },
+        .Ok(payload) => classify_sent_code(payload.view_of()),
+    }
+}
+
+/// Complete account.getPassword + auth.checkPassword SRP-6a flow.
+pub fn check_password_login(mut c: bloodmt.Client, timestamp_ns: u64, password: str, random_a: [u8]) -> AuthOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let pw_body = get_password()
+    let pw_maybe = c.rpc(timestamp_ns, pw_body.view_of())?
+    let pw_result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match pw_maybe {
+        .Some(r) => r,
+        .None => return AuthOutcome.Failed { error: AuthError.NoResponse { stage: AuthStage.GetPassword } },
+    }
+    let pw_payload: Vec<u8> = match pw_result {
+        .Err(error) => return AuthOutcome.Failed { error: AuthError.Rpc { stage: AuthStage.GetPassword, error } },
+        .Ok(payload) => payload,
+    }
+    let account = match parse_account_password(pw_payload.view_of()) {
+        .Some(a) => a,
+        .None => return AuthOutcome.Failed { error: AuthError.Malformed { stage: AuthStage.GetPassword } },
+    }
+    let check_body = match check_password_request(password, account, random_a) {
+        .Some(b) => b,
+        .None => return AuthOutcome.Failed { error: AuthError.SrpUnavailable { stage: AuthStage.CheckPassword } },
+    }
+    let check_maybe = c.rpc(timestamp_ns, check_body.view_of())?
+    let check_result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match check_maybe {
+        .Some(r) => r,
+        .None => return AuthOutcome.Failed { error: AuthError.NoResponse { stage: AuthStage.CheckPassword } },
+    }
+    match check_result {
+        .Err(error) => AuthOutcome.Failed { error: AuthError.Rpc { stage: AuthStage.CheckPassword, error } },
+        .Ok(payload) => flow_authorization_outcome(payload.view_of(), "", AuthStage.CheckPassword, false),
+    }
+}
+
+/// Perform auth.signIn, automatically completing 2FA via SRP when a password is supplied.
+pub fn sign_in_with_code(mut c: bloodmt.Client, timestamp_ns: u64, phone_number: str, phone_code_hash: str, code: str, password: Option<str> = Option.None, random_a: [u8] = []) -> AuthOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.auth.sign_in(phone_number, phone_code_hash, Option.Some(code.clone()))
+    let maybe = c.rpc(timestamp_ns, body.view_of())?
+    let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+        .Some(r) => r,
+        .None => return AuthOutcome.Failed { error: AuthError.NoResponse { stage: AuthStage.SignIn } },
+    }
+    match result {
+        .Err(error) => {
+            if error.code == 400i32 && error.message == "SESSION_PASSWORD_NEEDED" {
+                match password {
+                    .Some(pw) => return check_password_login(mut c, timestamp_ns, pw, random_a)?,
+                    .None => return AuthOutcome.PasswordNeeded { phone_code_hash: phone_code_hash.clone() },
+                }
+            }
+            AuthOutcome.Failed { error: AuthError.Rpc { stage: AuthStage.SignIn, error } }
+        }
+        .Ok(payload) => flow_authorization_outcome(payload.view_of(), phone_code_hash, AuthStage.SignIn, true),
+    }
+}
+
+/// Full blocking login flow: auth.sendCode then auth.signIn (and SRP password when needed).
+pub fn login_with_code(mut c: bloodmt.Client, timestamp_ns: u64, phone_number: str, api_id: i32, api_hash: str, code: str, password: Option<str> = Option.None, random_a: [u8] = []) -> AuthOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    match request_code(mut c, timestamp_ns, phone_number, api_id, api_hash)? {
+        .CodeSent { info } => sign_in_with_code(mut c, timestamp_ns, phone_number, info.phone_code_hash, code, password, random_a)?,
+        other => other,
+    }
+}

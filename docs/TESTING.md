@@ -27,6 +27,7 @@ blood lint
 - **Reconnect-aware RPC**: FakeDc tests for idempotent retry after a dropped response, non-idempotent response loss without resend (follow-up request verified), response-before-disconnect, policy exhaustion, `connect_with_policy` failure, and pooled endpoint switching.
 - **Orchestration/reconnect audit**: fixed-seed `tests/orchestration_audit_tests.blood` covering `UploadPolicy` threshold boundaries and plan validation, random `download_ranges` coverage/alignment, random `ReconnectPolicy` monotonic capped delays, f64 special-bit roundtrips, generated vector-count guards and random decoder fuzz inputs, and random SHA-256 `file_hashes` range verification/mutation rejection.
 - **Media transfer orchestration**: FakeDc end-to-end multi-part small and big uploads, malformed/false/RPC-error upload outcomes, multi-range non-CDN downloads, CDN redirect with reupload retry and updated hash verification, CDN invalid/hash-invalid responses and reupload retry-limit exhaustion.
+- **Auth flow orchestration**: SentCode classification (App/Fragment/Email/payment/success/malformed), FakeDc happy-path login, 2FA SRP flow with deterministic server verifier/proof validation, PasswordNeeded, SignUpRequired, RPC errors and malformed/truncated sendCode/signIn responses.
 - **Fake DC flows**: `bloodmt.test.FakeDc` loopback tests for encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` (Slice/Finished/TooLong/error/LimitReached), `fetch_channel_difference_once` and media upload requests.
 
 ## Capabilities and fixtures

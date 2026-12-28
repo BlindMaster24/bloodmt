@@ -1,6 +1,13 @@
 /// TL request builders for Telegram authorization methods.
 namespace bloodmt.auth
 
+/// Build account.getPassword request bytes.
+pub fn get_password() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountGetPassword(bloodmt.tl.AccountGetPassword {}, mut w)
+    w.buf
+}
+
 /// Build auth.importBotAuthorization request bytes.
 pub fn import_bot_authorization(api_id: i32, api_hash: str, bot_token: str) -> Vec<u8> {
     let w = bloodmt.tl.Writer.new()

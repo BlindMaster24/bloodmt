@@ -149,3 +149,67 @@ pub fn srp_compute_proof(password: str, salt1: [u8], salt2: [u8], g: i32, p_byte
     for i in 0..32u64 { m1_vec.push(m1[i]) }
     Option.Some(SrpProof { A: a_padded, M1: m1_vec })
 }
+/// Compute server SRP public value B := (k*v + g^b) mod p as 256-byte big-endian.
+pub fn srp_compute_b(p_bytes: [u8], g: i32, verifier: [u8], random_b: [u8]) -> Option<Vec<u8>> {
+    if g < 2i32 || g > 7i32 || p_bytes.len() == 0u64 || verifier.len() == 0u64 || random_b.len() == 0u64 { return Option<Vec<u8>>.None }
+    let p = bigint_from_be(p_bytes)
+    if p.is_neg() || p.is_zero() { return Option<Vec<u8>>.None }
+    let p_padded = bigint_to_be(p.clone(), 256u64) ?? return Option<Vec<u8>>.None
+    let g_bi = std.bigint.BigInt.from_u64(g.to_u64())
+    let g_padded = bigint_to_be(g_bi.clone(), 256u64) ?? return Option<Vec<u8>>.None
+    let k = bigint_from_be(std.crypto.sha256(srp_concat(p_padded.view_of(), g_padded.view_of()).view_of()))
+    let v = bigint_from_be(verifier)
+    let kv = srp_rem(k.mul(v), p.clone()) ?? return Option<Vec<u8>>.None
+    let b = bigint_from_be(random_b)
+    let gb = mod_pow(g_bi, b, p.clone()) ?? return Option<Vec<u8>>.None
+    let b_public = srp_rem(kv.add(gb), p) ?? return Option<Vec<u8>>.None
+    bigint_to_be(b_public, 256u64)
+}
+
+/// Compute the expected client proof M1 from a server verifier and private random_b.
+pub fn srp_server_expected_m1(salt1: [u8], salt2: [u8], g: i32, p_bytes: [u8], random_b: [u8], client_A: [u8], verifier: [u8]) -> Option<[u8; 32]> {
+    if g < 2i32 || g > 7i32 || p_bytes.len() == 0u64 || verifier.len() == 0u64 || random_b.len() == 0u64 || client_A.len() == 0u64 { return Option<[u8; 32]>.None }
+    let p = bigint_from_be(p_bytes)
+    if p.is_neg() || p.is_zero() { return Option<[u8; 32]>.None }
+    let p_padded = bigint_to_be(p.clone(), 256u64) ?? return Option<[u8; 32]>.None
+    let g_bi = std.bigint.BigInt.from_u64(g.to_u64())
+    let g_padded = bigint_to_be(g_bi.clone(), 256u64) ?? return Option<[u8; 32]>.None
+    let k = bigint_from_be(std.crypto.sha256(srp_concat(p_padded.view_of(), g_padded.view_of()).view_of()))
+    let v = bigint_from_be(verifier)
+    let kv = srp_rem(k.mul(v.clone()), p.clone()) ?? return Option<[u8; 32]>.None
+    let b_bi = bigint_from_be(random_b)
+    let gb = mod_pow(g_bi, b_bi.clone(), p.clone()) ?? return Option<[u8; 32]>.None
+    let b_public = srp_rem(kv.add(gb), p.clone()) ?? return Option<[u8; 32]>.None
+    let b_padded = bigint_to_be(b_public, 256u64) ?? return Option<[u8; 32]>.None
+    let a_bi = bigint_from_be(client_A)
+    if a_bi.is_zero() || a_bi.is_neg() { return Option<[u8; 32]>.None }
+    let a_padded = bigint_to_be(a_bi.clone(), 256u64) ?? return Option<[u8; 32]>.None
+    let u = bigint_from_be(std.crypto.sha256(srp_concat(a_padded.view_of(), b_padded.view_of()).view_of()))
+    if u.is_zero() { return Option<[u8; 32]>.None }
+    let vu = mod_pow(v, u, p.clone()) ?? return Option<[u8; 32]>.None
+    let avu = srp_rem(a_bi.mul(vu), p.clone()) ?? return Option<[u8; 32]>.None
+    let s = mod_pow(avu, b_bi, p) ?? return Option<[u8; 32]>.None
+    let s_padded = bigint_to_be(s, 256u64) ?? return Option<[u8; 32]>.None
+    let k_a = std.crypto.sha256(s_padded.view_of())
+    let hp = std.crypto.sha256(p_padded.view_of())
+    let hg = std.crypto.sha256(g_padded.view_of())
+    let hs1 = std.crypto.sha256(salt1)
+    let hs2 = std.crypto.sha256(salt2)
+    let m: Vec<u8> = Vec.new()
+    for i in 0..32u64 { m.push(hp[i] ^ hg[i]) }
+    for i in 0..32u64 { m.push(hs1[i]) }
+    for i in 0..32u64 { m.push(hs2[i]) }
+    for i in 0..256u64 { m.push(a_padded[i]) }
+    for i in 0..256u64 { m.push(b_padded[i]) }
+    for i in 0..32u64 { m.push(k_a[i]) }
+    Option.Some(std.crypto.sha256(m.view_of()))
+}
+
+/// Verify a client SRP proof M1 against the server verifier and private random_b.
+pub fn srp_server_verify(salt1: [u8], salt2: [u8], g: i32, p_bytes: [u8], random_b: [u8], client_A: [u8], client_M1: [u8], verifier: [u8]) -> bool {
+    if client_M1.len() != 32u64 { return false }
+    let expected = srp_server_expected_m1(salt1, salt2, g, p_bytes, random_b, client_A, verifier) ?? return false
+    let expected_vec: Vec<u8> = Vec.new()
+    for i in 0..32u64 { expected_vec.push(expected[i]) }
+    constant_time_eq(client_M1, expected_vec.view_of())
+}

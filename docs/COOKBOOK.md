@@ -348,3 +348,21 @@ let leave_body = bloodmt.channels.leave_channel(channel)
 let resolve_body = bloodmt.contacts.resolve_username("durov")
 let full_user_body = bloodmt.users.get_full_user_by_id(user_id, access_hash)
 ```
+
+## Log in with phone code (and optional 2FA)
+
+```blood
+let outcome = bloodmt.auth.login_with_code(mut client, timestamp_ns, "+15551234567", api_id, api_hash, code, Option.Some("password"), random_a)?
+match outcome {
+    .Authorized { user_id, access_hash, setup_password_required, .. } => { /* session ready */ },
+    .PasswordNeeded { phone_code_hash } => {
+        // obtain password then call bloodmt.auth.check_password_login(mut client, timestamp_ns, "password", random_a)
+    },
+    .SignUpRequired { phone_code_hash, .. } => { /* bloodmt.auth.sign_up(...) */ },
+    .CodeSent { info } => { /* request_code only */ },
+    .PaymentRequired { .. } => {},
+    .Failed { error } => {},
+}
+```
+
+For a two-step flow call `bloodmt.auth.request_code` first, then `sign_in_with_code` with the returned `info.phone_code_hash`. `random_a` must be fresh random bytes (at least 16, 32+ recommended) whenever a 2FA password is supplied.
