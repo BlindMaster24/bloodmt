@@ -25,6 +25,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Test coverage for login-token/recovery builders, decoders and sanitizer; 166 tests passing.
 - [x] Audit hardening and CDN hash verification; 182 tests passing.
 - [x] Blocking reconnect/multi-DC runtime helpers: `ReconnectPolicy`, `DcEndpoint`, `DcPool` (connect main/download/upload, endpoint table, pooled reconnect) and `Client.reconnect`/`reconnect_with_policy` preserving session state.
+- [x] High-level media transfer orchestration: `upload_file`/`upload_plan_file` with `UploadPolicy`/`UploadOutcome` and `download_file` with CDN redirect/reupload retry/decryption/hash verification returning `DownloadOutcome`; FakeDc end-to-end tests; 196 tests passing.
 - [x] TL API closure expansion: added `messages.getHistory`/`getDialogs`/`getMessages`/`readHistory`, `contacts.getContacts` and `channels.getChannels` roots, deterministic regeneration and typed builders in `bloodmt.messages`/`contacts`/`channels`; 189 tests passing.
 - [x] CDN hash verification: `verify_file_hash`/`verify_file_hashes` (SHA-256 constant-time compare, fail-closed empty list), `CdnHashCheck` and `DownloadAssembler.check_cdn_hashes`; FakeDc CDN flow verifies redirect hashes over assembled plaintext.
 - [x] WSS transport (`WssTransport`, `WssClient`, `WssConfig`) over `pkg/http` `WsConn` with raw binary WebSocket packets, TLS 1.3 `wss://` support, loopback RFC 6455 tests and fail-closed defaults; `package.blood`/`package.lock`/`workspace.blood` declare pinned `http` deps and capability grants.

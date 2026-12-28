@@ -170,7 +170,7 @@ pub fn DownloadAssembler.apply_cdn_chunk(mut a: DownloadAssembler, offset: u64, 
         .None => return DownloadCdnResult.NoRedirect,
     }
     if !info.is_valid() { return DownloadCdnResult.DecryptFailed }
-    let plain = bloodmt.crypto.ctr_crypt_at(info.encryption_key.view_of(), info.encryption_iv.view_of(), offset, encrypted) ?? return DownloadCdnResult.DecryptFailed
+    let plain = decrypt_cdn_chunk(info, offset, encrypted) ?? return DownloadCdnResult.DecryptFailed
     DownloadCdnResult.Chunk(a.add_chunk(offset, plain.view_of()))
 }
 
@@ -219,4 +219,21 @@ pub fn DownloadAssembler.check_cdn_hashes(a: DownloadAssembler) -> CdnHashCheck 
         .None => return CdnHashCheck.Invalid,
     }
     if verify_file_hashes(bytes.view_of(), info.file_hashes.clone()) { CdnHashCheck.Valid } else { CdnHashCheck.Invalid }
+}
+
+/// Replace stored redirect file_hashes after upload.reuploadCdnFile returned fresh hashes.
+pub fn DownloadAssembler.update_redirect_hashes(mut a: DownloadAssembler, move hashes: Vec<bloodmt.tl.FileHash>) -> bool {
+    if hashes.len() == 0u64 { return false }
+    let info = match a.redirect {
+        .Some(r) => r.clone(),
+        .None => return false,
+    }
+    a.redirect = Option.Some(CdnRedirectInfo {
+        dc_id: info.dc_id,
+        file_token: info.file_token,
+        encryption_key: info.encryption_key,
+        encryption_iv: info.encryption_iv,
+        file_hashes: hashes,
+    })
+    true
 }

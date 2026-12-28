@@ -1,0 +1,578 @@
+namespace bloodmt.tests
+
+priv fn mst_pattern(n: u64, seed: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push(((i + seed * 23u64) % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn mst_slice(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+priv fn mst_equals(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn mst_bool_true() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x997275b5u32)
+    w.buf
+}
+
+priv fn mst_bool_false() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xbc799737u32)
+    w.buf
+}
+
+priv fn mst_sha256(data: [u8]) -> Vec<u8> {
+    let digest = std.crypto.sha256(data)
+    let out: Vec<u8> = Vec.new()
+    for i in 0..32u64 { out.push(digest[i]) }
+    out
+}
+
+priv fn mst_location() -> bloodmt.tl.InputFileLocationUnion {
+    bloodmt.tl.InputFileLocationUnion.InputFileLocation(bloodmt.tl.InputFileLocation {
+        volume_id: 7i64,
+        local_id: 8i32,
+        secret: 9i64,
+        file_reference: mst_pattern(4u64, 1u64),
+    })
+}
+
+priv fn mst_upload_file_bytes(data: [u8], mtime: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    let bytes: Vec<u8> = Vec.new()
+    for i in 0..data.len { bytes.push(data[i]) }
+    bloodmt.tl.encode_UploadFile(bloodmt.tl.UploadFile {
+        type: bloodmt.tl.StorageFileTypeUnion.StorageFilePartial(bloodmt.tl.StorageFilePartial {}),
+        mtime,
+        bytes,
+    }, mut w)
+    w.buf
+}
+
+priv fn mst_serve_upload(dc: bloodmt.test.FakeDc, file_id: i64, data: [u8], part_size: u32, expect_big: bool) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x61u8)?
+        defer conn.close()
+        let ok_bytes = mst_bool_true()
+        let total_parts = ((data.len + part_size.to_u64() - 1u64) / part_size.to_u64()).to_i32()
+        let offset = 0u64
+        let part = 0i32
+        while offset < data.len {
+            let req = match conn.recv_request()? {
+                .Some(r) => r,
+                .None => return false,
+            }
+            let r = bloodmt.tl.Reader.new(req.body.clone())
+            let end = if offset + part_size.to_u64() < data.len { offset + part_size.to_u64() } else { data.len }
+            let expected = mst_slice(data, offset, end)
+            if expect_big {
+                let q = bloodmt.tl.decode_UploadSaveBigFilePart(mut r)?
+                if r.remaining() != 0u64 || q.file_id != file_id || q.file_part != part || q.file_total_parts != total_parts || !mst_equals(q.bytes.view_of(), expected.view_of()) { return false }
+            } else {
+                let q = bloodmt.tl.decode_UploadSaveFilePart(mut r)?
+                if r.remaining() != 0u64 || q.file_id != file_id || q.file_part != part || !mst_equals(q.bytes.view_of(), expected.view_of()) { return false }
+            }
+            conn.send_rpc_result(req.message_id, ok_bytes.view_of())?
+            offset = end
+            part += 1i32
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn mst_serve_upload_failures(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x62u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let bad_short = mst_pattern(2u64, 99u64)
+        conn.send_rpc_result(req1.message_id, bad_short.view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let false_bytes = mst_bool_false()
+        conn.send_rpc_result(req2.message_id, false_bytes.view_of())?
+        let req3 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_error(req3.message_id, 400i32, "BAD_PART")?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn mst_serve_download_plain(dc: bloodmt.test.FakeDc, data: [u8], chunk_size: u32) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x63u8)?
+        defer conn.close()
+        let ranges = bloodmt.upload.download_ranges(data.len, chunk_size) ?? return false
+        for ri in 0..ranges.len() {
+            let r = ranges[ri]
+            let req = match conn.recv_request()? {
+                .Some(v) => v,
+                .None => return false,
+            }
+            let rd = bloodmt.tl.Reader.new(req.body.clone())
+            let q = bloodmt.tl.decode_UploadGetFile(mut rd)?
+            if rd.remaining() != 0u64 || q.offset != r.offset || q.limit != r.limit || q.precise || !q.cdn_supported { return false }
+            let loc_ok = match q.location {
+                .InputFileLocation(loc) => loc.volume_id == 7i64 && loc.local_id == 8i32 && loc.secret == 9i64 && loc.file_reference.len() == 4u64,
+                _ => false,
+            }
+            if !loc_ok { return false }
+            let start = r.offset.to_u64()
+            let end = if start + r.limit.to_u64() < data.len { start + r.limit.to_u64() } else { data.len }
+            let bytes = mst_slice(data, start, end)
+            let payload = mst_upload_file_bytes(bytes.view_of(), 123i32)
+            conn.send_rpc_result(req.message_id, payload.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn mst_serve_download_invalid(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x64u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let bad_payload = bloodmt.tl.Writer.new()
+        bad_payload.write_u32(0x12345678u32)
+        conn.send_rpc_result(req.message_id, bad_payload.buf.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn mst_cdn_redirect_payload(token: [u8], key: [u8], iv: [u8], hashes: Vec<bloodmt.tl.FileHash>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadFileCdnRedirect(bloodmt.tl.UploadFileCdnRedirect {
+        dc_id: 4i32,
+        file_token: mst_slice(token, 0u64, token.len),
+        encryption_key: mst_slice(key, 0u64, key.len),
+        encryption_iv: mst_slice(iv, 0u64, iv.len),
+        file_hashes: hashes.clone(),
+    }, mut w)
+    w.buf
+}
+
+priv fn mst_cdn_reupload_payload(hashes: Vec<bloodmt.tl.FileHash>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(hashes.len().to_u32())
+    for i in 0..hashes.len() {
+        bloodmt.tl.encode_FileHash(hashes[i].clone(), mut w)
+    }
+    w.buf
+}
+
+priv fn mst_cdn_data_payload(data: [u8]) -> Vec<u8> {
+    let bytes: Vec<u8> = Vec.new()
+    for i in 0..data.len { bytes.push(data[i]) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadCdnFile(bloodmt.tl.UploadCdnFile { bytes }, mut w)
+    w.buf
+}
+
+priv fn mst_cdn_reupload_needed_payload(request_token: [u8]) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadCdnFileReuploadNeeded(bloodmt.tl.UploadCdnFileReuploadNeeded { request_token: mst_slice(request_token, 0u64, request_token.len) }, mut w)
+    w.buf
+}
+
+priv fn mst_serve_cdn_retry_flow(dc: bloodmt.test.FakeDc, data: [u8]) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x65u8)?
+        defer conn.close()
+        let token = mst_pattern(8u64, 41u64)
+        let key = mst_pattern(32u64, 42u64)
+        let iv = mst_pattern(16u64, 43u64)
+        let request_token = mst_pattern(12u64, 44u64)
+        let wrong_hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+        wrong_hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 5000i32, hash: mst_pattern(32u64, 45u64) })
+        let real_hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+        real_hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 5000i32, hash: mst_sha256(data) })
+        let req1 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let q1 = bloodmt.tl.decode_UploadGetFile(mut r1)?
+        if r1.remaining() != 0u64 || q1.offset != 0i64 || q1.limit != 4096i32 || !q1.cdn_supported { return false }
+        let redirect = mst_cdn_redirect_payload(token.clone(), key.clone(), iv.clone(), wrong_hashes)
+        conn.send_rpc_result(req1.message_id, redirect.view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let q2 = bloodmt.tl.decode_UploadGetCdnFile(mut r2)?
+        if r2.remaining() != 0u64 || !mst_equals(q2.file_token.view_of(), token.view_of()) || q2.offset != 0i64 || q2.limit != 4096i32 { return false }
+        let reup_needed = mst_cdn_reupload_needed_payload(request_token.clone())
+        conn.send_rpc_result(req2.message_id, reup_needed.view_of())?
+        let req3 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let r3 = bloodmt.tl.Reader.new(req3.body.clone())
+        let q3 = bloodmt.tl.decode_UploadReuploadCdnFile(mut r3)?
+        if r3.remaining() != 0u64 || !mst_equals(q3.file_token.view_of(), token.view_of()) || !mst_equals(q3.request_token.view_of(), request_token.view_of()) { return false }
+        let reup_payload = mst_cdn_reupload_payload(real_hashes.clone())
+        conn.send_rpc_result(req3.message_id, reup_payload.view_of())?
+        let req4 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let r4 = bloodmt.tl.Reader.new(req4.body.clone())
+        let q4 = bloodmt.tl.decode_UploadGetCdnFile(mut r4)?
+        if r4.remaining() != 0u64 || q4.offset != 0i64 || q4.limit != 4096i32 { return false }
+        let part0 = mst_slice(data, 0u64, 4096u64)
+        let enc0 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return false
+        let payload0 = mst_cdn_data_payload(enc0.view_of())
+        conn.send_rpc_result(req4.message_id, payload0.view_of())?
+        let req5 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let r5 = bloodmt.tl.Reader.new(req5.body.clone())
+        let q5 = bloodmt.tl.decode_UploadGetCdnFile(mut r5)?
+        if r5.remaining() != 0u64 || q5.offset != 4096i64 || q5.limit != 4096i32 { return false }
+        let part1 = mst_slice(data, 4096u64, data.len)
+        let enc1 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return false
+        let payload1 = mst_cdn_data_payload(enc1.view_of())
+        conn.send_rpc_result(req5.message_id, payload1.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn mst_serve_cdn_single(dc: bloodmt.test.FakeDc, data: [u8], mode: u8) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x66u8)?
+        defer conn.close()
+        let token = mst_pattern(8u64, 41u64)
+        let key = mst_pattern(32u64, 42u64)
+        let iv = mst_pattern(16u64, 43u64)
+        let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+        if mode == 0u8 {
+            hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 4096i32, hash: mst_sha256(data) })
+        } else {
+            hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 4096i32, hash: mst_pattern(32u64, 45u64) })
+        }
+        let req1 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let redirect = mst_cdn_redirect_payload(token, key.clone(), iv.clone(), hashes)
+        conn.send_rpc_result(req1.message_id, redirect.view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        if mode == 0u8 {
+            let bad = bloodmt.tl.Writer.new()
+            bad.write_u32(0x12345678u32)
+            conn.send_rpc_result(req2.message_id, bad.buf.view_of())?
+        } else {
+            let enc = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 0u64, data) ?? return false
+            let payload = mst_cdn_data_payload(enc.view_of())
+            conn.send_rpc_result(req2.message_id, payload.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn mst_serve_cdn_retry_limit(dc: bloodmt.test.FakeDc, data: [u8]) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x67u8)?
+        defer conn.close()
+        let token = mst_pattern(8u64, 41u64)
+        let key = mst_pattern(32u64, 42u64)
+        let iv = mst_pattern(16u64, 43u64)
+        let request_token = mst_pattern(12u64, 44u64)
+        let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+        hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 4096i32, hash: mst_sha256(data) })
+        let req1 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let redirect = mst_cdn_redirect_payload(token.clone(), key, iv, hashes)
+        conn.send_rpc_result(req1.message_id, redirect.view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let reup_needed = mst_cdn_reupload_needed_payload(request_token.clone())
+        conn.send_rpc_result(req2.message_id, reup_needed.view_of())?
+        let req3 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let reup_payload = mst_cdn_reupload_payload(hashes)
+        conn.send_rpc_result(req3.message_id, reup_payload.view_of())?
+        let req4 = match conn.recv_request()? {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let reup_needed2 = mst_cdn_reupload_needed_payload(request_token)
+        conn.send_rpc_result(req4.message_id, reup_needed2.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "upload_file uploads multi-part small files over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(51u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let data = mst_pattern(2500u64, 5u64)
+        let plan = bloodmt.upload.new_upload_plan(data.view_of(), 1024u32) ?? return
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let (outcome, server_ok) = scope {
+            let srv = fork { mst_serve_upload(dc, 42i64, data.view_of(), 1024u32, false) }
+            errdefer srv.cancel()
+            let result = bloodmt.upload.upload_file(mut client, 1_700_000_000_000_000_000u64, 42i64, mut plan)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let ok = match outcome {
+            .Uploaded { file_id, parts, total_bytes, big } => file_id == 42i64 && parts == 3u32 && total_bytes == 2500u64 && !big,
+            _ => false,
+        }
+        assert ok
+        assert plan.complete()
+    }
+}
+
+test "upload_plan_file uses saveBigFilePart for large plans over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(52u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let data = mst_pattern(2500u64, 6u64)
+        let plan = bloodmt.upload.new_upload_plan(data.view_of(), 1024u32) ?? return
+        let policy = bloodmt.upload.UploadPolicy { small_max_bytes: 1024u64 }
+        assert plan.needs_big(policy)
+        assert !plan.needs_big()
+        assert plan.total_bytes() == 2500u64
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let (outcome, server_ok) = scope {
+            let srv = fork { mst_serve_upload(dc, 43i64, data.view_of(), 1024u32, true) }
+            errdefer srv.cancel()
+            let result = bloodmt.upload.upload_plan_file(mut client, 1_700_000_000_000_000_000u64, 43i64, mut plan, policy)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let ok = match outcome {
+            .Uploaded { file_id, parts, total_bytes, big } => file_id == 43i64 && parts == 3u32 && total_bytes == 2500u64 && big,
+            _ => false,
+        }
+        assert ok
+        assert plan.complete()
+    }
+}
+
+test "upload_file reports malformed bool rejected and RPC error outcomes" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(53u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let data = mst_pattern(4u64, 7u64)
+        let plan = bloodmt.upload.new_upload_plan(data.view_of(), 1024u32) ?? return
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let server_ok = scope {
+            let srv = fork { mst_serve_upload_failures(dc) }
+            errdefer srv.cancel()
+            let o1 = bloodmt.upload.upload_file(mut client, 1_700_000_000_000_000_000u64, 44i64, mut plan)?
+            let malformed = match o1 {
+                .MalformedBool { part } => part == 0u32,
+                _ => false,
+            }
+            assert malformed
+            let o2 = bloodmt.upload.upload_file(mut client, 1_700_000_000_000_000_000u64, 44i64, mut plan)?
+            let rejected = match o2 {
+                .Rejected { part } => part == 0u32,
+                _ => false,
+            }
+            assert rejected
+            let o3 = bloodmt.upload.upload_file(mut client, 1_700_000_000_000_000_000u64, 44i64, mut plan)?
+            let rpc_err = match o3 {
+                .RpcError { part, error } => part == 0u32 && error.code == 400i32 && error.message == "BAD_PART",
+                _ => false,
+            }
+            assert rpc_err
+            assert !plan.complete()
+            srv.join_ok()
+        }
+        assert server_ok
+    }
+}
+
+test "download_file downloads multi-range non-CDN files over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(54u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let data = mst_pattern(5000u64, 8u64)
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let location = mst_location()
+        let (outcome, server_ok) = scope {
+            let srv = fork { mst_serve_download_plain(dc, data.view_of(), 4096u32) }
+            errdefer srv.cancel()
+            let result = bloodmt.upload.download_file(mut client, 1_700_000_000_000_000_000u64, location, 5000u64, 4096u32)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let ok = match outcome {
+            .Downloaded { bytes, mtime, from_cdn } => mst_equals(bytes.view_of(), data.view_of()) && mtime == Option.Some(123i32) && !from_cdn,
+            _ => false,
+        }
+        assert ok
+    }
+}
+
+test "download_file handles CDN redirect reupload retry and hash verification" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(55u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let data = mst_pattern(5000u64, 9u64)
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let location = mst_location()
+        let (outcome, server_ok) = scope {
+            let srv = fork { mst_serve_cdn_retry_flow(dc, data.view_of()) }
+            errdefer srv.cancel()
+            let result = bloodmt.upload.download_file(mut client, 1_700_000_000_000_000_000u64, location, 5000u64, 4096u32, false, 2u32)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let ok = match outcome {
+            .Downloaded { bytes, mtime, from_cdn } => mst_equals(bytes.view_of(), data.view_of()) && mtime is .None && from_cdn,
+            _ => false,
+        }
+        assert ok
+    }
+}
+
+test "download_file reports invalid file and CDN hash responses" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(56u8)
+        let location = mst_location()
+        let data = mst_pattern(4096u64, 10u64)
+        let dc_invalid = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_invalid.close()
+        let client1 = bloodmt.Client.connect(0x7f000001u32, dc_invalid.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client1.close()
+        let (outcome1, server_ok1) = scope {
+            let srv = fork { mst_serve_download_invalid(dc_invalid) }
+            errdefer srv.cancel()
+            let result = bloodmt.upload.download_file(mut client1, 1_700_000_000_000_000_000u64, location, 5000u64, 4096u32)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok1
+        assert outcome1 is .InvalidFile { offset: 0i64 }
+        let dc_cdn_invalid = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_cdn_invalid.close()
+        let client2 = bloodmt.Client.connect(0x7f000001u32, dc_cdn_invalid.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client2.close()
+        let (outcome2, server_ok2) = scope {
+            let srv = fork { mst_serve_cdn_single(dc_cdn_invalid, data.view_of(), 0u8) }
+            errdefer srv.cancel()
+            let result = bloodmt.upload.download_file(mut client2, 1_700_000_000_000_000_000u64, location, 4096u64, 4096u32)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok2
+        assert outcome2 is .CdnInvalid { offset: 0i64 }
+        let dc_cdn_hash = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_cdn_hash.close()
+        let client3 = bloodmt.Client.connect(0x7f000001u32, dc_cdn_hash.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client3.close()
+        let (outcome3, server_ok3) = scope {
+            let srv = fork { mst_serve_cdn_single(dc_cdn_hash, data.view_of(), 1u8) }
+            errdefer srv.cancel()
+            let result = bloodmt.upload.download_file(mut client3, 1_700_000_000_000_000_000u64, location, 4096u64, 4096u32)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok3
+        assert outcome3 is .CdnHashInvalid
+    }
+}
+
+test "download_file enforces CDN reupload retry limit" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(57u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let data = mst_pattern(4096u64, 11u64)
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let location = mst_location()
+        let (outcome, server_ok) = scope {
+            let srv = fork { mst_serve_cdn_retry_limit(dc, data.view_of()) }
+            errdefer srv.cancel()
+            let result = bloodmt.upload.download_file(mut client, 1_700_000_000_000_000_000u64, location, 4096u64, 4096u32, false, 1u32)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        assert outcome is .CdnReuploadLimit { offset: 0i64 }
+    }
+}

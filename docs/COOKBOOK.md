@@ -310,3 +310,27 @@ let read_body = bloodmt.messages.read_history(peer, 123i32)
 ```
 
 `bloodmt.contacts.get_contacts(0i64)` and `bloodmt.channels.get_channels(channels)` follow the same pattern.
+
+## Upload and download files with blocking helpers
+
+```blood
+// Upload:
+let data: Vec<u8> = /* file bytes */
+let plan = bloodmt.upload.new_upload_plan(data.view_of()) ?? return
+match bloodmt.upload.upload_file(mut client, timestamp_ns, file_id, mut plan) {
+    .Uploaded { file_id, parts, total_bytes, big } => {},
+    .RpcError { part, error } => { /* inspect error.code/message */ },
+    .Rejected { part } | .MalformedBool { part } | .NoResponse { part } => {},
+    _ => {},
+}
+// Download (CDN redirect, reupload retry and hash verification handled internally):
+let outcome = bloodmt.upload.download_file(mut client, timestamp_ns, location, total_size, 1_048_576u32, false, 3u32)
+match outcome {
+    .Downloaded { bytes, mtime, from_cdn } => { /* verified bytes */ },
+    .CdnHashInvalid => { /* reject downloaded content */ },
+    .CdnReuploadLimit { offset } => { /* retries exhausted */ },
+    _ => {},
+}
+```
+
+`upload_plan_file` accepts an `UploadPolicy` when tuning the small-upload thresholds (`SMALL_UPLOAD_MAX_BYTES`/10 MiB, `SMALL_UPLOAD_MAX_PARTS`/4000 by default); `upload_file` uses the default policy.

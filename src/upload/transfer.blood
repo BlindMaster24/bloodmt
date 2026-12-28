@@ -1,0 +1,237 @@
+/// High-level blocking upload/download orchestration over Client.
+namespace bloodmt.upload
+
+/// Maximum size for upload.saveFilePart uploads (10 MiB).
+pub const SMALL_UPLOAD_MAX_BYTES: u64 = 10_485_760u64
+/// Maximum part count for upload.saveFilePart uploads.
+pub const SMALL_UPLOAD_MAX_PARTS: u32 = 4_000u32
+/// Maximum part count accepted by upload.saveBigFilePart.
+pub const BIG_UPLOAD_MAX_PARTS: u32 = 4_000_000u32
+
+/// Thresholds selecting saveFilePart vs saveBigFilePart.
+@derive(std.Show, std.Eq, Copy)
+pub struct UploadPolicy {
+    pub small_max_bytes: u64 = SMALL_UPLOAD_MAX_BYTES
+    pub small_max_parts: u32 = SMALL_UPLOAD_MAX_PARTS
+}
+
+/// Structured result of upload_file/upload_plan_file.
+@derive(std.Show)
+pub enum UploadOutcome {
+    Uploaded { file_id: i64, parts: u32, total_bytes: u64, big: bool }
+    InvalidPlan
+    MissingRequest { part: u32 }
+    NoResponse { part: u32 }
+    RpcError { part: u32, error: bloodmt.mtproto.RpcCallError }
+    Rejected { part: u32 }
+    MalformedBool { part: u32 }
+}
+
+priv fn transfer_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn transfer_decode_bool(data: [u8]) -> Option<bool> {
+    if data.len != 4u64 { return Option<bool>.None }
+    let r = bloodmt.tl.Reader.new(transfer_copy(data))
+    let parsed: Option<u32> = try { Option.Some(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Option<u32>.None }
+    match parsed {
+        .None => Option<bool>.None,
+        .Some(ctor) => {
+            if ctor == 0x997275b5u32 { return Option.Some(true) }
+            if ctor == 0xbc799737u32 { return Option.Some(false) }
+            Option.None
+        }
+    }
+}
+
+/// Validate an UploadPlan is fresh, non-empty, within part bounds and part size limits.
+pub fn upload_plan_valid(plan: UploadPlan) -> bool {
+    let n = plan.parts.len()
+    if n == 0u64 || n > BIG_UPLOAD_MAX_PARTS.to_u64() { return false }
+    if plan.next_part != 0u32 { return false }
+    for i in 0..n {
+        let len = plan.parts[i].len()
+        if len == 0u64 || len > MAX_PART_SIZE.to_u64() { return false }
+    }
+    true
+}
+
+/// Total bytes stored in an UploadPlan.
+pub fn UploadPlan.total_bytes(p: UploadPlan) -> u64 {
+    let total = 0u64
+    for i in 0..p.parts.len() { total += p.parts[i].len() }
+    total
+}
+
+/// True when a plan exceeds the selected small-upload thresholds and needs saveBigFilePart.
+pub fn UploadPlan.needs_big(p: UploadPlan, policy: UploadPolicy = UploadPolicy {}) -> bool {
+    p.parts.len() > policy.small_max_parts.to_u64() || p.total_bytes() > policy.small_max_bytes
+}
+
+/// Blocking upload of a fresh UploadPlan using the default UploadPolicy.
+pub fn upload_file(mut c: bloodmt.Client, timestamp_ns: u64, file_id: i64, mut plan: UploadPlan) -> UploadOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    upload_plan_file(mut c, timestamp_ns, file_id, mut plan, UploadPolicy {})?
+}
+
+/// Blocking upload of a fresh UploadPlan, selecting saveFilePart or saveBigFilePart per policy.
+pub fn upload_plan_file(mut c: bloodmt.Client, timestamp_ns: u64, file_id: i64, mut plan: UploadPlan, policy: UploadPolicy) -> UploadOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    if !upload_plan_valid(plan) { return UploadOutcome.InvalidPlan }
+    let total_parts = plan.parts.len()
+    let total_bytes = plan.total_bytes()
+    let big = plan.needs_big(policy)
+    let total_parts_i32 = total_parts.to_i32()
+    while !plan.complete() {
+        let chunk = match plan.next_chunk() {
+            .Some(c) => c,
+            .None => return UploadOutcome.InvalidPlan,
+        }
+        let part = chunk.part.to_u32()
+        let body_opt: Option<Vec<u8>> = if big {
+            save_big_file_part(file_id, chunk.part, total_parts_i32, chunk.bytes.view_of())
+        } else {
+            save_file_part(file_id, chunk.part, chunk.bytes.view_of())
+        }
+        let body: Vec<u8> = match body_opt {
+            .Some(v) => v,
+            .None => return UploadOutcome.MissingRequest { part },
+        }
+        let maybe = c.rpc(timestamp_ns, body.view_of())?
+        let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+            .Some(r) => r,
+            .None => return UploadOutcome.NoResponse { part },
+        }
+        match result {
+            .Err(error) => return UploadOutcome.RpcError { part, error },
+            .Ok(payload) => match transfer_decode_bool(payload.view_of()) {
+                .None => return UploadOutcome.MalformedBool { part },
+                .Some(false) => return UploadOutcome.Rejected { part },
+                .Some(true) => plan.advance(),
+            },
+        }
+    }
+    UploadOutcome.Uploaded { file_id, parts: total_parts.to_u32(), total_bytes, big }
+}
+
+/// Structured result of download_file.
+@derive(std.Show)
+pub enum DownloadOutcome {
+    Downloaded { bytes: Vec<u8>, mtime: Option<i32>, from_cdn: bool }
+    InvalidArguments
+    FileFetchFailed { offset: i64 }
+    InvalidFile { offset: i64 }
+    InvalidRedirect { offset: i64 }
+    ChunkRejected { offset: i64, result: DownloadChunkResult }
+    CdnFetchFailed { offset: i64 }
+    CdnInvalid { offset: i64 }
+    CdnReuploadFailed { offset: i64 }
+    CdnReuploadLimit { offset: i64 }
+    CdnChunkRejected { offset: i64, result: DownloadChunkResult }
+    CdnDecryptFailed { offset: i64 }
+    CdnNoRedirect
+    CdnNoHashes
+    CdnHashInvalid
+    Incomplete { received: u64, expected: u64 }
+}
+
+/// Blocking download of a file into verified bytes, including CDN redirect/reupload/hash handling.
+pub fn download_file(mut c: bloodmt.Client, timestamp_ns: u64, location: bloodmt.tl.InputFileLocationUnion, total_size: u64, chunk_size: u32 = MAX_DOWNLOAD_LIMIT, precise: bool = false, cdn_retry_limit: u32 = 3u32) -> DownloadOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let ranges = match download_ranges(total_size, chunk_size) {
+        .Some(r) => r,
+        .None => return DownloadOutcome.InvalidArguments,
+    }
+    let assembler = new_download_assembler(total_size)
+    let from_cdn = false
+    let mtime: Option<i32> = Option.None
+    let ri = 0u64
+    while ri < ranges.len() {
+        let r = ranges[ri].clone()
+        let handled = false
+        if !from_cdn {
+            let fetched_opt = fetch_file_once(mut c, timestamp_ns, location, r.offset, r.limit, precise, true)?
+            let fetched = match fetched_opt {
+                .Some(f) => f,
+                .None => return DownloadOutcome.FileFetchFailed { offset: r.offset },
+            }
+            match fetched.clone() {
+                .Data { mtime: mt, .. } => mtime = Option.Some(mt),
+                .CdnRedirect { .. } => {}
+                .Invalid => {}
+            }
+            let applied = assembler.apply_fetched(r.offset.to_u64(), fetched)
+            match applied {
+                .Chunk(result) => match result {
+                    .Accepted { .. } => { handled = true }
+                    other => return DownloadOutcome.ChunkRejected { offset: r.offset, result: other },
+                },
+                .Redirect { dc_id: _ } => { from_cdn = true }
+                .Invalid => return DownloadOutcome.InvalidFile { offset: r.offset },
+                .InvalidRedirect => return DownloadOutcome.InvalidRedirect { offset: r.offset },
+            }
+        }
+        if !handled {
+            if !from_cdn { return DownloadOutcome.Incomplete { received: assembler.received, expected: total_size } }
+            let offset_u = r.offset.to_u64()
+            let retries = 0u32
+            let got = false
+            while !got {
+                let info = match assembler.redirect.clone() {
+                    .Some(v) => v,
+                    .None => return DownloadOutcome.CdnNoRedirect,
+                }
+                let resp_opt = fetch_cdn_file_once(mut c, timestamp_ns, info.file_token.view_of(), r.offset, r.limit)?
+                let resp = match resp_opt {
+                    .Some(v) => v,
+                    .None => return DownloadOutcome.CdnFetchFailed { offset: r.offset },
+                }
+                match resp {
+                    .Data { bytes } => {
+                        let applied = assembler.apply_cdn_chunk(offset_u, bytes.view_of())
+                        match applied {
+                            .Chunk(result) => match result {
+                                .Accepted { .. } => { got = true }
+                                other => return DownloadOutcome.CdnChunkRejected { offset: r.offset, result: other },
+                            },
+                            .NoRedirect => return DownloadOutcome.CdnNoRedirect,
+                            .DecryptFailed => return DownloadOutcome.CdnDecryptFailed { offset: r.offset },
+                        }
+                    }
+                    .ReuploadNeeded { request_token } => {
+                        if retries >= cdn_retry_limit { return DownloadOutcome.CdnReuploadLimit { offset: r.offset } }
+                        retries += 1u32
+                        let hashes_opt = reupload_cdn_file_once(mut c, timestamp_ns, info.file_token.view_of(), request_token.view_of())?
+                        let hashes = match hashes_opt {
+                            .Some(v) => v,
+                            .None => return DownloadOutcome.CdnReuploadFailed { offset: r.offset },
+                        }
+                        if !assembler.update_redirect_hashes(move hashes) {
+                            return DownloadOutcome.CdnReuploadFailed { offset: r.offset }
+                        }
+                    }
+                    .Invalid => return DownloadOutcome.CdnInvalid { offset: r.offset },
+                }
+            }
+        }
+        ri += 1u64
+    }
+    if from_cdn {
+        match assembler.check_cdn_hashes() {
+            .Valid => match assembler.assemble() {
+                .Some(bytes) => DownloadOutcome.Downloaded { bytes, mtime, from_cdn: true },
+                .None => DownloadOutcome.Incomplete { received: assembler.received, expected: total_size },
+            },
+            .Invalid => DownloadOutcome.CdnHashInvalid,
+            .NoHashes => DownloadOutcome.CdnNoHashes,
+            .NoRedirect => DownloadOutcome.CdnNoRedirect,
+            .Incomplete => DownloadOutcome.Incomplete { received: assembler.received, expected: total_size },
+        }
+    } else {
+        if !assembler.complete() { return DownloadOutcome.Incomplete { received: assembler.received, expected: total_size } }
+        match assembler.assemble() {
+            .Some(bytes) => DownloadOutcome.Downloaded { bytes, mtime, from_cdn: false },
+            .None => DownloadOutcome.Incomplete { received: assembler.received, expected: total_size },
+        }
+    }
+}

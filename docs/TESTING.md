@@ -24,6 +24,7 @@ blood lint
 - **High-level clients**: `Client.rpc`, `ObfuscatedClient` and `WssClient.rpc` over loopback listeners.
 - **WSS**: `WssTransport`/`WssClient` loopback `ws://` tests with a deterministic raw-socket RFC 6455 server, fail-closed insecure/private-address checks, invalid payload/text-frame rejection and a `wss://` TLS ClientHello probe.
 - **Uploads/downloads**: part splitting and plans, builder validation, `upload.File` decoding, `DownloadAssembler` chunk ordering/bounds/overlap/completion, CDN redirect metadata, `getCdnFile`/`reuploadCdnFile` builders, `upload.CdnFile` and `Vector<FileHash>` decoders, CDN chunk decryption/assembly, SHA-256 `file_hashes` verification and `check_cdn_hashes` states, `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once` over FakeDc, and FakeDc upload/download request flows.
+- **Media transfer orchestration**: FakeDc end-to-end multi-part small and big uploads, malformed/false/RPC-error upload outcomes, multi-range non-CDN downloads, CDN redirect with reupload retry and updated hash verification, CDN invalid/hash-invalid responses and reupload retry-limit exhaustion.
 - **Fake DC flows**: `bloodmt.test.FakeDc` loopback tests for encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` (Slice/Finished/TooLong/error/LimitReached), `fetch_channel_difference_once` and media upload requests.
 
 ## Capabilities and fixtures
