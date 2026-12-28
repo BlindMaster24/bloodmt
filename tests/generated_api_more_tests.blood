@@ -1,0 +1,11 @@
+namespace bloodmt.tests
+
+test "generated AuthLogOut codec roundtrips" {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthLogOut(bloodmt.tl.AuthLogOut {}, mut w)
+    assert w.buf.len() == 4u64
+    let r = bloodmt.tl.Reader.new(w.buf)
+    let back = bloodmt.tl.decode_AuthLogOut(mut r)?
+    let _ = back
+    assert r.remaining() == 0u64
+}

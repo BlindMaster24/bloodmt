@@ -66,3 +66,4 @@
 - Added high-level ObfuscatedClient over ObfuscatedTransport and RPC result builder test; 1 test (126 total).
 - Prepared stable v1.0.0 documentation: updated CHANGELOG, README status and ROADMAP with post-1.0 additive backlog.
 - Expanded generated API closure with help.getConfig, auth.sendCode, auth.signIn (generated api.blood ~47.6k lines); generator/check green.
+- Expanded/verified TL API closure (help.getConfig, auth.sendCode/signIn/logOut, updates, messages) and added generated AuthLogOut codec test (127 total).

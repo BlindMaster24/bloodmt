@@ -10,7 +10,7 @@ Stable public API for the core MTProto 2.0 layer and high-level blocking clients
 - Transport: abridged, intermediate, full (CRC) framing; TcpTransport; Obfuscated2 header + CtrStream + ObfuscatedTransport (loopback tested); high-level bloodmt.Client (plain TCP) and ObfuscatedClient.
 - Session: encrypted RPC requests/results/errors, containers, acks, bad_server_salt, bad_msg_notification, future_salts, new_session_created, ping/pong, time offset, binary persistence + files, SessionPool persistence, DC option tables.
 - Updates: UpdatesState pts/qts/seq/date helpers + binary persistence, getState/getDifference request builders.
-- Examples, CI pinned to Blood 0.0.25, 126 meaningful tests.
+- Examples, CI pinned to Blood 0.0.25, 127 meaningful tests.
 
 Policy: Semantic Versioning. 1.x releases add backward-compatible features or fixes; breaking changes require 2.0.0.
 
