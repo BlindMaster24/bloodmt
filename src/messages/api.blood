@@ -1,5 +1,115 @@
-/// TL request builders for messages history, dialogs, messages and read acknowledgements.
+/// TL request builders for messages history, dialogs, sending, editing, deletion and read acknowledgements.
 namespace bloodmt.messages
+
+priv fn msg_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+/// Optional flags and fields for messages.sendMessage.
+@derive(std.Show)
+pub struct SendMessageOptions {
+    pub no_webpage: bool = false
+    pub silent: bool = false
+    pub background: bool = false
+    pub clear_draft: bool = false
+    pub noforwards: bool = false
+    pub update_stickersets_order: bool = false
+    pub invert_media: bool = false
+    pub allow_paid_floodskip: bool = false
+    pub reply_to: Option<bloodmt.tl.InputReplyToUnion> = Option.None
+    pub reply_markup: Option<bloodmt.tl.ReplyMarkupUnion> = Option.None
+    pub entities: Option<Vec<bloodmt.tl.MessageEntityUnion>> = Option.None
+    pub schedule_date: Option<i32> = Option.None
+    pub schedule_repeat_period: Option<i32> = Option.None
+    pub send_as: Option<bloodmt.tl.InputPeerUnion> = Option.None
+    pub quick_reply_shortcut: Option<bloodmt.tl.InputQuickReplyShortcutUnion> = Option.None
+    pub effect: Option<i64> = Option.None
+    pub allow_paid_stars: Option<i64> = Option.None
+    pub suggested_post: Option<bloodmt.tl.SuggestedPost> = Option.None
+    pub rich_message: Option<bloodmt.tl.InputRichMessageUnion> = Option.None
+}
+
+/// Build messages.sendMessage request bytes with optional flags and fields.
+pub fn send_message(peer: bloodmt.tl.InputPeerUnion, message: str, random_id: i64, options: SendMessageOptions = SendMessageOptions {}) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesSendMessage {
+        no_webpage: options.no_webpage,
+        silent: options.silent,
+        background: options.background,
+        clear_draft: options.clear_draft,
+        noforwards: options.noforwards,
+        update_stickersets_order: options.update_stickersets_order,
+        invert_media: options.invert_media,
+        allow_paid_floodskip: options.allow_paid_floodskip,
+        peer: peer.clone(),
+        reply_to: options.reply_to.clone(),
+        message: msg_bytes(message),
+        random_id,
+        reply_markup: options.reply_markup.clone(),
+        entities: options.entities.clone(),
+        schedule_date: options.schedule_date,
+        schedule_repeat_period: options.schedule_repeat_period,
+        send_as: options.send_as.clone(),
+        quick_reply_shortcut: options.quick_reply_shortcut.clone(),
+        effect: options.effect,
+        allow_paid_stars: options.allow_paid_stars,
+        suggested_post: options.suggested_post.clone(),
+        rich_message: options.rich_message.clone(),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSendMessage(req, mut w)
+    w.buf
+}
+
+/// Optional flags and fields for messages.editMessage.
+@derive(std.Show)
+pub struct EditMessageOptions {
+    pub no_webpage: bool = false
+    pub invert_media: bool = false
+    pub media: Option<bloodmt.tl.InputMediaUnion> = Option.None
+    pub reply_markup: Option<bloodmt.tl.ReplyMarkupUnion> = Option.None
+    pub entities: Option<Vec<bloodmt.tl.MessageEntityUnion>> = Option.None
+    pub schedule_date: Option<i32> = Option.None
+    pub schedule_repeat_period: Option<i32> = Option.None
+    pub quick_reply_shortcut_id: Option<i32> = Option.None
+    pub rich_message: Option<bloodmt.tl.InputRichMessageUnion> = Option.None
+}
+
+/// Build messages.editMessage request bytes (layer 237 replacement for editMessageText).
+pub fn edit_message(peer: bloodmt.tl.InputPeerUnion, id: i32, text: Option<str> = Option.None, options: EditMessageOptions = EditMessageOptions {}) -> Vec<u8> {
+    let text_opt: Option<Vec<u8>> = match text {
+        .Some(s) => Option.Some(msg_bytes(s)),
+        .None => Option.None,
+    }
+    let req = bloodmt.tl.MessagesEditMessage {
+        no_webpage: options.no_webpage,
+        invert_media: options.invert_media,
+        peer: peer.clone(),
+        id,
+        message: text_opt,
+        media: options.media.clone(),
+        reply_markup: options.reply_markup.clone(),
+        entities: options.entities.clone(),
+        schedule_date: options.schedule_date,
+        schedule_repeat_period: options.schedule_repeat_period,
+        quick_reply_shortcut_id: options.quick_reply_shortcut_id,
+        rich_message: options.rich_message.clone(),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesEditMessage(req, mut w)
+    w.buf
+}
+
+/// Build messages.deleteMessages request bytes for message ids and optional revoke flag.
+pub fn delete_messages(ids: [i32], revoke: bool = false) -> Vec<u8> {
+    let out: Vec<i32> = Vec.new()
+    for i in 0..ids.len { out.push(ids[i]) }
+    let req = bloodmt.tl.MessagesDeleteMessages { revoke, id: out }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesDeleteMessages(req, mut w)
+    w.buf
+}
 
 /// Build messages.getHistory request bytes.
 pub fn get_history(peer: bloodmt.tl.InputPeerUnion, offset_id: i32, offset_date: i32, add_offset: i32, limit: i32, max_id: i32, min_id: i32, hash: i64 = 0i64) -> Vec<u8> {

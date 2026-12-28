@@ -677,8 +677,13 @@ pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.Io
     roots.push("messages.getDialogs")
     roots.push("messages.getMessages")
     roots.push("messages.readHistory")
+    roots.push("messages.deleteMessages")
+    roots.push("messages.editMessage")
     roots.push("contacts.getContacts")
+    roots.push("contacts.resolveUsername")
     roots.push("channels.getChannels")
+    roots.push("channels.joinChannel")
+    roots.push("channels.leaveChannel")
     roots.push("updates.getDifference")
     let code = generate_api_subset(api_text, roots)
     std.sys.write_text("src/generated/api.blood", code)?

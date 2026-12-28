@@ -152,7 +152,8 @@ Blocking client loops such as `run_difference_loop` are tested by forking the cl
 
 ## 11. Additional API request builders
 
-- `bloodmt.messages`: `get_history(peer, offset_id, offset_date, add_offset, limit, max_id, min_id, hash)`, `get_dialogs(offset_date, offset_id, offset_peer, limit, exclude_pinned, folder_id, hash)`, `get_messages(ids)` and `read_history(peer, max_id)` return TL payloads ready for `Client.rpc` / `WssClient.rpc`.
-- `bloodmt.contacts.get_contacts(hash)` builds `contacts.getContacts` (hash 0 for a full snapshot).
-- `bloodmt.channels.get_channels(channels)` builds `channels.getChannels`.
+- `bloodmt.messages`: `send_message(peer, message, random_id, SendMessageOptions)`, `edit_message(peer, id, text, EditMessageOptions)` (layer 237 unified `messages.editMessage`), `delete_messages(ids, revoke)`, `get_history(...)`, `get_dialogs(...)`, `get_messages(ids)` and `read_history(peer, max_id)` return TL payloads ready for `Client.rpc` / `WssClient.rpc`.
+- `bloodmt.contacts.get_contacts(hash)` builds `contacts.getContacts` (hash 0 for a full snapshot); `resolve_username(username, referer)` builds `contacts.resolveUsername`.
+- `bloodmt.channels.get_channels(channels)`, `join_channel(channel, for_news)` and `leave_channel(channel)` build `channels.getChannels`/`joinChannel`/`leaveChannel`.
+- `bloodmt.users.get_full_user(id)`, `get_full_user_by_id(user_id, access_hash)` and `get_users(ids)` build `users.getFullUser`/`users.getUsers`.
 - Generated response codecs for these calls (`messages.MessagesUnion`, `messages.DialogsUnion`, `messages.Chats`, `contacts.Contacts`, etc.) live in `src/generated/api.blood`.

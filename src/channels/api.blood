@@ -1,4 +1,4 @@
-/// TL request builders for channel queries.
+/// TL request builders for channel queries and membership operations.
 namespace bloodmt.channels
 
 /// Build channels.getChannels request bytes for a list of input channels.
@@ -6,5 +6,21 @@ pub fn get_channels(channels: Vec<bloodmt.tl.InputChannelUnion>) -> Vec<u8> {
     let req = bloodmt.tl.ChannelsGetChannels { id: channels.clone() }
     let w = bloodmt.tl.Writer.new()
     bloodmt.tl.encode_ChannelsGetChannels(req, mut w)
+    w.buf
+}
+
+/// Build channels.joinChannel request bytes with optional for_news flag.
+pub fn join_channel(channel: bloodmt.tl.InputChannelUnion, for_news: bool = false) -> Vec<u8> {
+    let req = bloodmt.tl.ChannelsJoinChannel { for_news, channel: channel.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsJoinChannel(req, mut w)
+    w.buf
+}
+
+/// Build channels.leaveChannel request bytes.
+pub fn leave_channel(channel: bloodmt.tl.InputChannelUnion) -> Vec<u8> {
+    let req = bloodmt.tl.ChannelsLeaveChannel { channel: channel.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsLeaveChannel(req, mut w)
     w.buf
 }

@@ -1,9 +1,27 @@
-/// TL request builders for contact queries.
+/// TL request builders for contact queries and username resolution.
 namespace bloodmt.contacts
+
+priv fn contact_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
 
 /// Build contacts.getContacts request bytes for a state hash (0 for full snapshot).
 pub fn get_contacts(hash: i64 = 0i64) -> Vec<u8> {
     let w = bloodmt.tl.Writer.new()
     bloodmt.tl.encode_ContactsGetContacts(bloodmt.tl.ContactsGetContacts { hash }, mut w)
+    w.buf
+}
+
+/// Build contacts.resolveUsername request bytes with an optional referer.
+pub fn resolve_username(username: str, referer: Option<str> = Option.None) -> Vec<u8> {
+    let ref_opt: Option<Vec<u8>> = match referer {
+        .Some(s) => Option.Some(contact_bytes(s)),
+        .None => Option.None,
+    }
+    let req = bloodmt.tl.ContactsResolveUsername { username: contact_bytes(username), referer: ref_opt }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsResolveUsername(req, mut w)
     w.buf
 }

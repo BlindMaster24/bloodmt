@@ -336,3 +336,15 @@ match outcome {
 ```
 
 `upload_plan_file` accepts an `UploadPolicy` when tuning the small-upload thresholds (`SMALL_UPLOAD_MAX_BYTES`/10 MiB, `SMALL_UPLOAD_MAX_PARTS`/4000 by default); `upload_file` uses the default policy.
+
+## Send edit and delete messages
+
+```blood
+let send_body = bloodmt.messages.send_message(peer, "hello", random_id, bloodmt.messages.SendMessageOptions { silent: true })
+let edit_body = bloodmt.messages.edit_message(peer, 42i32, Option.Some("edited"))
+let delete_body = bloodmt.messages.delete_messages([42i32], true)
+let join_body = bloodmt.channels.join_channel(channel)
+let leave_body = bloodmt.channels.leave_channel(channel)
+let resolve_body = bloodmt.contacts.resolve_username("durov")
+let full_user_body = bloodmt.users.get_full_user_by_id(user_id, access_hash)
+```

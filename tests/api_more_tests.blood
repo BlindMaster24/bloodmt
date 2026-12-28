@@ -1,0 +1,160 @@
+namespace bloodmt.tests
+
+priv fn am_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 55i64 })
+}
+
+priv fn am_channel(channel_id: i64) -> bloodmt.tl.InputChannelUnion {
+    bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id, access_hash: 66i64 })
+}
+
+priv fn am_bytes_equal(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn am_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+test "sendMessage builder encodes text flags random id and options" {
+    let raw = bloodmt.messages.send_message(am_peer(10i64), "hello", 123456i64)
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_MessagesSendMessage(mut r)?
+    assert r.remaining() == 0u64
+    assert !req.no_webpage && !req.silent && !req.background && !req.clear_draft && !req.noforwards
+    assert !req.invert_media && !req.update_stickersets_order && !req.allow_paid_floodskip
+    let msg_ok = am_bytes_equal(req.message.view_of(), am_str("hello").view_of())
+    assert msg_ok
+    assert req.random_id == 123456i64
+    assert req.reply_to is .None && req.reply_markup is .None && req.entities is .None
+    assert req.schedule_date is .None && req.send_as is .None && req.effect is .None
+    let entities: Vec<bloodmt.tl.MessageEntityUnion> = Vec.new()
+    entities.push(bloodmt.tl.MessageEntityUnion.MessageEntityBold(bloodmt.tl.MessageEntityBold { offset: 0i32, length: 5i32 }))
+    let options = bloodmt.messages.SendMessageOptions {
+        no_webpage: true,
+        silent: true,
+        background: true,
+        clear_draft: true,
+        noforwards: true,
+        invert_media: true,
+        reply_to: Option.Some(bloodmt.tl.InputReplyToUnion.InputReplyToMessage(bloodmt.tl.InputReplyToMessage {
+            reply_to_msg_id: 7i32,
+            top_msg_id: Option.None,
+            reply_to_peer_id: Option.None,
+            quote_text: Option.None,
+            quote_entities: Option.None,
+            quote_offset: Option.None,
+            monoforum_peer_id: Option.None,
+            todo_item_id: Option.None,
+            poll_option: Option.None,
+            quote_rich: Option.None,
+        })),
+        entities: Option.Some(entities),
+        schedule_date: Option.Some(1700000000i32),
+        effect: Option.Some(42i64),
+    }
+    let raw2 = bloodmt.messages.send_message(am_peer(11i64), "edited flags", -9i64, options)
+    let r2 = bloodmt.tl.Reader.new(raw2)
+    let req2 = bloodmt.tl.decode_MessagesSendMessage(mut r2)?
+    assert req2.no_webpage && req2.silent && req2.background && req2.clear_draft && req2.noforwards && req2.invert_media
+    assert req2.random_id == -9i64
+    assert req2.schedule_date == Option.Some(1700000000i32) && req2.effect == Option.Some(42i64)
+    let reply_ok = match req2.reply_to {
+        .Some(v) => match v {
+            .InputReplyToMessage(m) => m.reply_to_msg_id == 7i32,
+            _ => false,
+        },
+        .None => false,
+    }
+    assert reply_ok
+    match req2.entities {
+        .Some(list) => assert list.len() == 1u64,
+        .None => assert false,
+    }
+}
+
+test "editMessage and deleteMessages builders encode flags and ids" {
+    let raw = bloodmt.messages.edit_message(am_peer(20i64), 44i32, Option.Some("new text"))
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_MessagesEditMessage(mut r)?
+    assert r.remaining() == 0u64
+    assert req.id == 44i32 && !req.no_webpage && !req.invert_media
+    match req.message {
+        .Some(bytes) => assert am_bytes_equal(bytes.view_of(), am_str("new text").view_of()),
+        .None => assert false,
+    }
+    assert req.media is .None && req.reply_markup is .None && req.entities is .None
+    let options = bloodmt.messages.EditMessageOptions {
+        no_webpage: true,
+        invert_media: true,
+        schedule_date: Option.Some(1700000100i32),
+    }
+    let raw2 = bloodmt.messages.edit_message(am_peer(21i64), 45i32, Option.None, options)
+    let r2 = bloodmt.tl.Reader.new(raw2)
+    let req2 = bloodmt.tl.decode_MessagesEditMessage(mut r2)?
+    assert req2.id == 45i32 && req2.no_webpage && req2.invert_media
+    assert req2.message is .None && req2.schedule_date == Option.Some(1700000100i32)
+    let del = bloodmt.messages.delete_messages([3i32, 4i32, 5i32], true)
+    let rd = bloodmt.tl.Reader.new(del)
+    let reqd = bloodmt.tl.decode_MessagesDeleteMessages(mut rd)?
+    assert reqd.revoke && reqd.id.len() == 3u64 && reqd.id[0u64] == 3i32 && reqd.id[2u64] == 5i32
+    let del2 = bloodmt.messages.delete_messages([9i32])
+    let rd2 = bloodmt.tl.Reader.new(del2)
+    let reqd2 = bloodmt.tl.decode_MessagesDeleteMessages(mut rd2)?
+    assert !reqd2.revoke && reqd2.id.len() == 1u64 && reqd2.id[0u64] == 9i32
+}
+
+test "channels contacts and users builders encode membership resolution and lookups" {
+    let join_raw = bloodmt.channels.join_channel(am_channel(111i64), true)
+    let rj = bloodmt.tl.Reader.new(join_raw)
+    let join = bloodmt.tl.decode_ChannelsJoinChannel(mut rj)?
+    assert join.for_news && rj.remaining() == 0u64
+    let join_chan_ok = match join.channel {
+        .InputChannel(c) => c.channel_id == 111i64 && c.access_hash == 66i64,
+        _ => false,
+    }
+    assert join_chan_ok
+    let leave_raw = bloodmt.channels.leave_channel(am_channel(112i64))
+    let rl = bloodmt.tl.Reader.new(leave_raw)
+    let leave = bloodmt.tl.decode_ChannelsLeaveChannel(mut rl)?
+    let leave_chan_ok = match leave.channel {
+        .InputChannel(c) => c.channel_id == 112i64,
+        _ => false,
+    }
+    assert leave_chan_ok
+    let res_raw = bloodmt.contacts.resolve_username("durov", Option.Some("ref-token"))
+    let rr = bloodmt.tl.Reader.new(res_raw)
+    let res = bloodmt.tl.decode_ContactsResolveUsername(mut rr)?
+    assert am_bytes_equal(res.username.view_of(), am_str("durov").view_of())
+    match res.referer {
+        .Some(v) => assert am_bytes_equal(v.view_of(), am_str("ref-token").view_of()),
+        .None => assert false,
+    }
+    let res2_raw = bloodmt.contacts.resolve_username("durov")
+    let rr2 = bloodmt.tl.Reader.new(res2_raw)
+    let res2 = bloodmt.tl.decode_ContactsResolveUsername(mut rr2)?
+    assert res2.referer is .None
+    let full_raw = bloodmt.users.get_full_user_by_id(7i64, 99i64)
+    let rf = bloodmt.tl.Reader.new(full_raw)
+    let full = bloodmt.tl.decode_UsersGetFullUser(mut rf)?
+    let full_ok = match full.id {
+        .InputUser(u) => u.user_id == 7i64 && u.access_hash == 99i64,
+        _ => false,
+    }
+    assert full_ok
+    let ids: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+    ids.push(bloodmt.tl.InputUserUnion.InputUserSelf(bloodmt.tl.InputUserSelf {}))
+    ids.push(bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id: 8i64, access_hash: 100i64 }))
+    let users_raw = bloodmt.users.get_users(ids)
+    let ru = bloodmt.tl.Reader.new(users_raw)
+    let users_req = bloodmt.tl.decode_UsersGetUsers(mut ru)?
+    assert users_req.id.len() == 2u64
+}

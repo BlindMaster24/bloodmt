@@ -1,0 +1,23 @@
+/// TL request builders for user lookups.
+namespace bloodmt.users
+
+/// Build users.getFullUser request bytes for an InputUser.
+pub fn get_full_user(id: bloodmt.tl.InputUserUnion) -> Vec<u8> {
+    let req = bloodmt.tl.UsersGetFullUser { id: id.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UsersGetFullUser(req, mut w)
+    w.buf
+}
+
+/// Build users.getFullUser request bytes for a user id and access hash.
+pub fn get_full_user_by_id(user_id: i64, access_hash: i64) -> Vec<u8> {
+    get_full_user(bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id, access_hash }))
+}
+
+/// Build users.getUsers request bytes for InputUser selectors.
+pub fn get_users(ids: Vec<bloodmt.tl.InputUserUnion>) -> Vec<u8> {
+    let req = bloodmt.tl.UsersGetUsers { id: ids.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UsersGetUsers(req, mut w)
+    w.buf
+}
