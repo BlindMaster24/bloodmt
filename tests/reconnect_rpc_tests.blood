@@ -1,0 +1,267 @@
+namespace bloodmt.tests
+
+priv fn rst_equals(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn rst_bytes(vals: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..vals.len { out.push(vals[i]) }
+    out
+}
+
+priv fn rst_closed_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 4 })?
+    let p = try { std.sys.Net.local_port(l)? } catch { err => { std.sys.Net.close_quiet(move l); fail err } }
+    std.sys.Net.close_quiet(move l)
+    p
+}
+
+priv fn rst_read_close(move conn: bloodmt.test.FakeDcConn) -> Option<bloodmt.test.FakeDcRequest> needs { std.sys.Net } fails { std.sys.IoError } {
+    defer conn.close()
+    conn.recv_request()?
+}
+
+priv fn rst_serve_drop_reply(dc: bloodmt.test.FakeDc, body: [u8], reply: [u8]) -> bool needs { std.sys.Net } {
+    try {
+        let conn1 = dc.accept(0x71u8)?
+        let req1 = match rst_read_close(move conn1)? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let conn2 = dc.accept(0x72u8)?
+        defer conn2.close()
+        let req2 = match conn2.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        if req2.message_id <= req1.message_id { return false }
+        if !rst_equals(req2.body.view_of(), body) { return false }
+        conn2.send_rpc_result(req2.message_id, reply)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn rst_serve_drop_only(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x73u8)?
+        let req = rst_read_close(move conn)?
+        match req {
+            .Some(_) => true,
+            .None => false,
+        }
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn rst_serve_reply_then_close(dc: bloodmt.test.FakeDc, reply: [u8]) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x74u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_result(req.message_id, reply)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn rst_serve_receive_followup(dc: bloodmt.test.FakeDc, followup: [u8], reply: [u8]) -> bool needs { std.sys.Net } {
+    try {
+        let conn1 = dc.accept(0x75u8)?
+        let req1 = rst_read_close(move conn1)?
+        match req1 {
+            .Some(_) => {}
+            .None => return false,
+        }
+        let conn2 = dc.accept(0x76u8)?
+        defer conn2.close()
+        let req2 = match conn2.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        if !rst_equals(req2.body.view_of(), followup) { return false }
+        conn2.send_rpc_result(req2.message_id, reply)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "rpc_reconnecting retries safe requests after a disconnect before response" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(71u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let policy = bloodmt.mtproto.ReconnectPolicy.new(3u32, 0u64, 0u64, 2u32) ?? return
+        let body = bloodmt.mtproto.encode_ping(101i64)
+        let reply = rst_bytes([0xDEu8, 0xADu8, 0xBEu8, 0xEFu8])
+        let (outcome, server_ok) = scope {
+            let srv = fork { rst_serve_drop_reply(dc, body.view_of(), reply.view_of()) }
+            errdefer srv.cancel()
+            let result = client.rpc_reconnecting(0x7f000001u32, dc.port, policy, 1_700_000_000_000_000_000u64, body.view_of(), true)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let ok = match outcome {
+            .Result { result } => rst_equals(result.view_of(), reply.view_of()),
+            _ => false,
+        }
+        assert ok
+        assert client.session.session_id == 900i64
+    }
+}
+
+test "rpc_reconnecting does not resend unsafe requests after response loss" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(72u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let policy = bloodmt.mtproto.ReconnectPolicy.new(3u32, 0u64, 0u64, 2u32) ?? return
+        let body = bloodmt.mtproto.encode_ping(1i64)
+        let followup = bloodmt.mtproto.encode_ping(2i64)
+        let reply = rst_bytes([0x11u8, 0x22u8, 0x33u8, 0x44u8])
+        let (outcome, server_ok) = scope {
+            let srv = fork { rst_serve_receive_followup(dc, followup.view_of(), reply.view_of()) }
+            errdefer srv.cancel()
+            let result = client.rpc_reconnecting(0x7f000001u32, dc.port, policy, 1_700_000_000_000_000_000u64, body.view_of(), false)?
+            assert result is .Disconnected { phase: .Response, retry_safe: false, reconnected: true }
+            let rpc_opt = client.rpc(1_700_000_001_000_000_000u64, followup.view_of())?
+            let followup_ok = match rpc_opt {
+                .Some(r) => match r {
+                    .Ok(bytes) => rst_equals(bytes.view_of(), reply.view_of()),
+                    .Err(_) => false,
+                },
+                .None => false,
+            }
+            assert followup_ok
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let _ = outcome
+    }
+}
+
+test "rpc_reconnecting returns responses received before disconnect" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(73u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let policy = bloodmt.mtproto.ReconnectPolicy.new(3u32, 0u64, 0u64, 2u32) ?? return
+        let body = bloodmt.mtproto.encode_ping(3i64)
+        let reply = rst_bytes([0x55u8, 0x66u8, 0x77u8, 0x88u8])
+        let (outcome, server_ok) = scope {
+            let srv = fork { rst_serve_reply_then_close(dc, reply.view_of()) }
+            errdefer srv.cancel()
+            let result = client.rpc_reconnecting(0x7f000001u32, dc.port, policy, 1_700_000_000_000_000_000u64, body.view_of(), false)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        let ok = match outcome {
+            .Result { result } => rst_equals(result.view_of(), reply.view_of()),
+            _ => false,
+        }
+        assert ok
+    }
+}
+
+test "rpc_reconnecting reports policy exhaustion and connect_with_policy fails cleanly" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(74u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let dead_port = rst_closed_port()?
+        let policy = bloodmt.mtproto.ReconnectPolicy.new(2u32, 0u64, 0u64, 2u32) ?? return
+        let zero_policy = bloodmt.mtproto.ReconnectPolicy { max_attempts: 0u32 }
+        let body = bloodmt.mtproto.encode_ping(4i64)
+        let (outcome, server_ok) = scope {
+            let srv = fork { rst_serve_drop_only(dc) }
+            errdefer srv.cancel()
+            let invalid_policy = client.rpc_reconnecting(0x7f000001u32, dead_port, zero_policy, 1_700_000_000_000_000_000u64, body.view_of(), true)?
+            assert invalid_policy is .InvalidPolicy
+            let result = client.rpc_reconnecting(0x7f000001u32, dead_port, policy, 1_700_000_000_000_000_000u64, body.view_of(), true)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        assert outcome is .Disconnected { phase: .Response, retry_safe: true, reconnected: false }
+        let pool = bloodmt.mtproto.DcPool.new(2i32, 0i32)
+        pool.sessions.set_key(2i32, auth.clone())
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: dead_port })
+        let maybe_client = pool.connect_with_policy(2i32, 900i64, 17i64, 0i64, policy)
+        match maybe_client {
+            .None => assert true,
+            .Some(c) => {
+                c.close()
+                assert false
+            }
+        }
+    }
+}
+
+test "DcPool endpoint switching reconnects safe RPCs to a replacement endpoint" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(75u8)
+        let dc_a = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_a.close()
+        let dc_b = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_b.close()
+        let pool = bloodmt.mtproto.DcPool.new(2i32, 0i32)
+        pool.sessions.set_key(2i32, auth.clone())
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: dc_a.port })
+        let policy = bloodmt.mtproto.ReconnectPolicy.new(3u32, 0u64, 0u64, 2u32) ?? return
+        let client_opt = pool.connect_with_policy(2i32, 900i64, 17i64, 0i64, policy)
+        let client = match client_opt {
+            .Some(c) => c,
+            .None => return,
+        }
+        defer client.close()
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: dc_b.port })
+        let body = bloodmt.mtproto.encode_ping(5i64)
+        let reply = rst_bytes([0x99u8, 0xAAu8, 0xBBu8, 0xCCu8])
+        let (outcome, ok_a, ok_b) = scope {
+            let srv_a = fork { rst_serve_drop_only(dc_a) }
+            errdefer srv_a.cancel()
+            let srv_b = fork { rst_serve_reply_then_close(dc_b, reply.view_of()) }
+            errdefer srv_b.cancel()
+            let result = pool.rpc_reconnecting(mut client, 2i32, policy, 1_700_000_000_000_000_000u64, body.view_of(), true)?
+            let a = srv_a.join_ok()
+            let b = srv_b.join_ok()
+            (result, a, b)
+        }
+        assert ok_a && ok_b
+        let result_ok = match outcome {
+            .Result { result } => rst_equals(result.view_of(), reply.view_of()),
+            _ => false,
+        }
+        assert result_ok
+        let no_ep = pool.rpc_reconnecting(mut client, 9i32, policy, 1_700_000_001_000_000_000u64, body.view_of(), true)?
+        assert no_ep is .NoEndpoint
+    }
+}

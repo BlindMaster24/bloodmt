@@ -299,6 +299,8 @@ if !pool.reconnect_client(mut client, 2i32, policy) {
 
 `Client.reconnect(addr, port)` performs one connect-then-swap attempt (preserving session ids/salt/msg state and keeping the old transport alive on failure). `Client.reconnect_with_policy` retries with deterministic delays from `ReconnectPolicy`.
 
+For RPC calls, use `Client.rpc_reconnecting(addr, port, policy, timestamp_ns, body, retry_safe)` or `pool.rpc_reconnecting(mut client, dc_id, policy, timestamp_ns, body, retry_safe)`. Set `retry_safe = true` only for idempotent requests: after response loss the request may already have executed, so unsafe calls return `Disconnected { phase: DisconnectPhase.Response, retry_safe: false, reconnected: ... }` and are never resent automatically; reconcile with updates state before deciding to retry. Connection setup failures (`DcPool.connect_with_policy`) are always safe to retry.
+
 ## Fetch dialog and history pages
 
 ```blood

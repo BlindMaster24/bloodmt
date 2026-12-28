@@ -83,3 +83,126 @@ pub fn Client.reconnect_with_policy(mut c: Client, addr: u32, port: u16, policy:
     }
     false
 }
+
+/// Status returned by Client.receive_events_status.
+@derive(std.Show)
+pub enum ClientReceive {
+    Events(Vec<bloodmt.mtproto.IncomingEvent>)
+    Eof
+    Invalid
+}
+
+/// Receive one frame and distinguish decoded events from EOF and invalid/malformed frames.
+pub fn Client.receive_events_status(mut c: Client) -> ClientReceive needs { std.sys.Net } fails { std.sys.IoError } {
+    match c.transport.recv_packet()? {
+        .Frame(pkt) => match bloodmt.mtproto.receive_packet(mut c.session, pkt) {
+            .Some(evs) => ClientReceive.Events(evs),
+            .None => ClientReceive.Invalid,
+        },
+        .Eof => ClientReceive.Eof,
+        .Invalid => ClientReceive.Invalid,
+    }
+}
+
+/// Transport phase where an RPC failed during reconnect-aware execution.
+@derive(std.Show, std.Eq, Copy)
+pub enum DisconnectPhase {
+    Send
+    Response
+}
+
+/// Typed result of Client.rpc_reconnecting / DcPool.rpc_reconnecting.
+@derive(std.Show)
+pub enum RpcReconnectOutcome {
+    Result { result: Vec<u8> }
+    RpcError { error: bloodmt.mtproto.RpcCallError }
+    /// Request could not be generated (for example invalid timestamp).
+    NoRequest
+    /// No matching response arrived while the connection stayed usable.
+    NoResponse
+    /// Local request framing failed before writing.
+    InvalidRequest
+    /// Policy had zero attempts.
+    InvalidPolicy
+    /// Transport failed; Response means the full request was sent and may have executed on the server.
+    Disconnected { phase: DisconnectPhase, retry_safe: bool, reconnected: bool }
+    /// DcPool had no endpoint for the requested DC.
+    NoEndpoint
+}
+
+/// Send an RPC and transparently reconnect on transport failure, retrying only safe requests.
+///
+/// When retry_safe is false, a failure in the Response phase returns Disconnected without
+/// resending because the request may have executed on the server; the client still attempts one
+/// reconnect under policy so the connection can be reused after caller reconciliation.
+pub fn Client.rpc_reconnecting(mut c: Client, addr: u32, port: u16, policy: bloodmt.mtproto.ReconnectPolicy, timestamp_ns: u64, body: [u8], retry_safe: bool) -> RpcReconnectOutcome needs { std.sys.Net, std.sys.Clock } fails { bloodmt.tl.TlError } {
+    if policy.max_attempts == 0u32 { return RpcReconnectOutcome.InvalidPolicy }
+    let attempt = 1u32
+    while attempt <= policy.max_attempts {
+        let sent = match bloodmt.mtproto.next_request(mut c.session, timestamp_ns, body) {
+            .Some(s) => s,
+            .None => return RpcReconnectOutcome.NoRequest,
+        }
+        let send_code = try {
+            c.transport.send_packet(sent.packet.view_of())?
+            0u8
+        } catch {
+            std.sys.IoError { .. } => 1u8,
+            bloodmt.tl.TlError { .. } => 2u8,
+        }
+        if send_code == 2u8 { return RpcReconnectOutcome.InvalidRequest }
+        let failed_phase = DisconnectPhase.Response
+        let transport_failed = false
+        if send_code == 0u8 {
+            let packets = 0u64
+            while packets < 32u64 {
+                let recv_res: Result<ClientReceive, std.sys.IoError> = try {
+                    Result.Ok(c.receive_events_status()?)
+                } catch {
+                    err => Result.Err(err),
+                }
+                match recv_res {
+                    .Err(_) => {
+                        transport_failed = true
+                        failed_phase = DisconnectPhase.Response
+                    }
+                    .Ok(status) => match status {
+                        .Events(events) => {
+                            for i in 0..events.len() {
+                                match events[i].clone() {
+                                    .RpcResult { req_msg_id, result } => if req_msg_id == sent.msg_id { return RpcReconnectOutcome.Result { result } },
+                                    .RpcError { req_msg_id, error } => if req_msg_id == sent.msg_id { return RpcReconnectOutcome.RpcError { error } },
+                                    _ => {}
+                                }
+                            }
+                        }
+                        .Eof | .Invalid => {
+                            transport_failed = true
+                            failed_phase = DisconnectPhase.Response
+                        }
+                    },
+                }
+                if transport_failed { break }
+                packets += 1u64
+            }
+            if !transport_failed { return RpcReconnectOutcome.NoResponse }
+        } else {
+            transport_failed = true
+            failed_phase = DisconnectPhase.Send
+        }
+        if transport_failed {
+            if !retry_safe {
+                let reconnected = c.reconnect_with_policy(addr, port, policy)
+                return RpcReconnectOutcome.Disconnected { phase: failed_phase, retry_safe: false, reconnected }
+            }
+            if attempt >= policy.max_attempts {
+                return RpcReconnectOutcome.Disconnected { phase: failed_phase, retry_safe: true, reconnected: false }
+            }
+            if !c.reconnect_with_policy(addr, port, policy) {
+                return RpcReconnectOutcome.Disconnected { phase: failed_phase, retry_safe: true, reconnected: false }
+            }
+        }
+        attempt += 1u32
+    }
+    RpcReconnectOutcome.NoResponse
+}

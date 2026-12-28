@@ -44,6 +44,6 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 - [x] Reusable fake-DC harness (`bloodmt.test.FakeDc`) and loopback integration flows (RPC results/errors, updates difference loop, channel difference fetch, media upload) done on main (unreleased).
 - [ ] Opt-in live test-DC suite.
 - [x] Auth extras done on main (unreleased): login-token QR builders/decoders and password-recovery request builders/decoders.
-- [~] Blocking reconnect policy and multi-DC `DcPool` runtime helpers done on main (unreleased); multi-threaded/non-blocking client runtime remains.
+- [~] Blocking reconnect policy, multi-DC `DcPool` runtime helpers and reconnect-aware RPC (`rpc_reconnecting`/`connect_with_policy`) done on main (unreleased); multi-threaded/non-blocking client runtime remains. Unsafe RPC response-loss reconciliation remains caller responsibility.
 
 Items move into `docs/PLAN.md` when actively scheduled.

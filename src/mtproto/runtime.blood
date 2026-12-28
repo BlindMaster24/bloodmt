@@ -107,3 +107,34 @@ pub fn DcPool.reconnect_client(p: DcPool, mut c: bloodmt.Client, dc_id: i32, pol
     let ep = p.endpoint(dc_id) ?? return false
     bloodmt.Client.reconnect_with_policy(mut c, ep.addr, ep.port, policy)
 }
+
+/// Connect a blocking Client with safe connection-setup retries under policy.
+pub fn DcPool.connect_with_policy(p: DcPool, dc_id: i32, session_id: i64, salt: i64, time_offset_seconds: i64, policy: ReconnectPolicy = ReconnectPolicy {}) -> Option<bloodmt.Client> needs { std.sys.Net, std.sys.Clock } {
+    if policy.max_attempts == 0u32 { return Option<bloodmt.Client>.None }
+    let key = p.sessions.auth_key(dc_id) ?? return Option<bloodmt.Client>.None
+    let ep = p.endpoint(dc_id) ?? return Option<bloodmt.Client>.None
+    let attempt = 1u32
+    while attempt <= policy.max_attempts {
+        let delay = policy.delay_for_attempt(attempt) ?? 0u64
+        if delay > 0u64 {
+            std.time.sleep(std.time.Duration { ns: (delay * 1_000_000u64).to_i64() })
+        }
+        let maybe: Option<bloodmt.Client> = try {
+            Option.Some(bloodmt.Client.connect(ep.addr, ep.port, key, session_id, salt, time_offset_seconds)?)
+        } catch {
+            std.sys.IoError { .. } => Option<bloodmt.Client>.None,
+        }
+        match maybe {
+            .Some(c) => return Option.Some(c),
+            .None => {}
+        }
+        attempt += 1u32
+    }
+    Option<bloodmt.Client>.None
+}
+
+/// Run a reconnect-aware RPC using the endpoint stored for dc_id in the pool.
+pub fn DcPool.rpc_reconnecting(p: DcPool, mut c: bloodmt.Client, dc_id: i32, policy: ReconnectPolicy, timestamp_ns: u64, body: [u8], retry_safe: bool) -> bloodmt.RpcReconnectOutcome needs { std.sys.Net, std.sys.Clock } fails { bloodmt.tl.TlError } {
+    let ep = p.endpoint(dc_id) ?? return bloodmt.RpcReconnectOutcome.NoEndpoint
+    bloodmt.Client.rpc_reconnecting(mut c, ep.addr, ep.port, policy, timestamp_ns, body, retry_safe)?
+}
