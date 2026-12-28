@@ -48,6 +48,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - CDN hash verification helpers in `bloodmt.upload`: `verify_file_hash`, `verify_file_hashes` (constant-time SHA-256 range checks, fail-closed on empty lists), `CdnHashCheck` and `DownloadAssembler.check_cdn_hashes`; tests cover valid/invalid/incomplete/missing metadata and FakeDc CDN plaintext verification.
 - WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (234 total).
 
+- Orchestration v3 deterministic audit tests for channel-state persistence codecs, expanded closure builders/decoders and malformed payload rejection (238 total).
 ### Fixed
 - TL code generator sanitizes the `region` Blood keyword in generated field names (`region_`), fixing codegen for `authorization` schema fields.
 - AES-CTR counter increment wraps `0xFF` bytes without trapping in `ctr_crypt`, `CtrStream.apply` and `ctr_crypt_at`.

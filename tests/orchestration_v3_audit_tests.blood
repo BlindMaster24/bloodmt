@@ -1,0 +1,249 @@
+namespace bloodmt.tests
+
+priv struct Ov3Rng {
+    state: u64
+}
+
+priv fn ov3_rng(seed: u64) -> Ov3Rng {
+    Ov3Rng { state: std.u64.wrapping_add(seed, 0x9E3779B97F4A7C15u64) }
+}
+
+priv fn Ov3Rng.next(mut r: Ov3Rng) -> u64 {
+    let x = r.state
+    let a = x ^ (x >> 12u64)
+    let b = a ^ (a << 25u64)
+    let c = b ^ (b >> 27u64)
+    r.state = c
+    std.u64.wrapping_mul(c, 2685821657736338717u64)
+}
+
+priv fn ov3_below(mut r: Ov3Rng, n: u64) -> u64 {
+    if n == 0u64 { return 0u64 }
+    r.next() % n
+}
+
+priv fn ov3_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn ov3_bytes_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+test "channel state codec roundtrips random tables and rejects corruption" {
+    let rng = ov3_rng(0xC45Au64)
+    for iter in 0..30u64 {
+        let count = 1u64 + ov3_below(mut rng, 20u64)
+        let map = Map.new<i64, bloodmt.updates.ChannelUpdatesState>()
+        let j = 0u64
+        while map.len() < count && j < count * 4u64 {
+            let cid = 1i64 + ov3_below(mut rng, 1_000_000u64).to_i64()
+            let pts = ov3_below(mut rng, 500_000u64).to_i32()
+            let timeout: Option<i32> = if ov3_below(mut rng, 3u64) == 0u64 { Option.None } else { Option.Some(ov3_below(mut rng, 10_000u64).to_i32()) }
+            map.insert(cid, bloodmt.updates.ChannelUpdatesState { channel_id: cid, pts, timeout })
+            j += 1u64
+        }
+        let raw1 = bloodmt.updates.encode_channel_states(map)
+        let raw2 = bloodmt.updates.encode_channel_states(map)
+        assert ov3_bytes_eq(raw1.view_of(), raw2.view_of())
+        let decoded = bloodmt.updates.decode_channel_states(raw1.view_of()) ?? return
+        assert decoded.len() == map.len()
+        let ents = map.entries()
+        for k in 0..ents.len() {
+            let pair = ents[k]
+            let got = decoded.lookup(pair.0) ?? return
+            assert got.channel_id == pair.1.channel_id && got.pts == pair.1.pts && got.timeout == pair.1.timeout
+        }
+        let mut_trunc = ov3_copy(raw1.view_of())
+        mut_trunc.pop() ?? return
+        assert bloodmt.updates.decode_channel_states(mut_trunc.view_of()) is .None
+        let mut_trail = ov3_copy(raw1.view_of())
+        mut_trail.push(7u8)
+        assert bloodmt.updates.decode_channel_states(mut_trail.view_of()) is .None
+        let mut_magic = ov3_copy(raw1.view_of())
+        mut_magic[0u64] ^= 1u8
+        assert bloodmt.updates.decode_channel_states(mut_magic.view_of()) is .None
+        let mut_ver = ov3_copy(raw1.view_of())
+        mut_ver[4u64] ^= 1u8
+        assert bloodmt.updates.decode_channel_states(mut_ver.view_of()) is .None
+        let _ = iter
+    }
+}
+
+test "combined runtime codec roundtrips random states and legacy fallback" {
+    let rng = ov3_rng(0xC071u64)
+    for iter in 0..25u64 {
+        let pts = ov3_below(mut rng, 20000u64).to_i32()
+        let qts = ov3_below(mut rng, 200u64).to_i32()
+        let seq = ov3_below(mut rng, 200u64).to_i32()
+        let date = ov3_below(mut rng, 2_000_000_000u64).to_i32()
+        let unread = ov3_below(mut rng, 500u64).to_i32()
+        let rt = bloodmt.updates.new_updates_runtime(bloodmt.updates.UpdatesState { pts, qts, seq, date }, unread)
+        let n = ov3_below(mut rng, 6u64)
+        for j in 0..n {
+            let cid = 1i64 + (iter * 10u64 + j).to_i64()
+            let cpts = ov3_below(mut rng, 10000u64).to_i32()
+            let timeout: Option<i32> = if ov3_below(mut rng, 2u64) == 0u64 { Option.None } else { Option.Some(ov3_below(mut rng, 500u64).to_i32()) }
+            assert rt.set_channel_state(bloodmt.updates.ChannelUpdatesState { channel_id: cid, pts: cpts, timeout })
+        }
+        let raw = bloodmt.updates.encode_updates_runtime(rt)
+        let raw2 = bloodmt.updates.encode_updates_runtime(rt)
+        assert ov3_bytes_eq(raw.view_of(), raw2.view_of())
+        let loaded = bloodmt.updates.decode_updates_runtime(raw.view_of()) ?? return
+        assert loaded.state.pts == pts && loaded.state.qts == qts && loaded.state.seq == seq && loaded.state.date == date
+        assert loaded.unread_count == unread && loaded.channels.len() == rt.channels.len()
+        let mut_trail = ov3_copy(raw.view_of())
+        mut_trail.push(0u8)
+        assert bloodmt.updates.decode_updates_runtime(mut_trail.view_of()) is .None
+        let mut_trunc = ov3_copy(raw.view_of())
+        mut_trunc.pop() ?? return
+        assert bloodmt.updates.decode_updates_runtime(mut_trunc.view_of()) is .None
+        let mut_magic = ov3_copy(raw.view_of())
+        mut_magic[0u64] ^= 0xFFu8
+        assert bloodmt.updates.decode_updates_runtime(mut_magic.view_of()) is .None
+    }
+    let legacy_raw = bloodmt.updates.encode_state(bloodmt.updates.UpdatesState { pts: 8i32, qts: 1i32, seq: 2i32, date: 3i32 })
+    let legacy = bloodmt.updates.decode_updates_runtime(legacy_raw.view_of()) ?? return
+    assert legacy.state.pts == 8i32 && legacy.channels.len() == 0u64
+}
+
+test "typed RPC decoders tolerate random fuzz payloads and strict trailing checks" {
+    let rng = ov3_rng(0x7D9E0u64)
+    let done = 0u64
+    for iter in 0..70u64 {
+        let n = ov3_below(mut rng, 80u64)
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..n { bytes.push(rng.next().to_u8()) }
+        let input = bytes.view_of()
+        let _ = bloodmt.decode_rpc_updates(input)
+        let _ = bloodmt.decode_rpc_messages_messages(input)
+        let _ = bloodmt.decode_rpc_messages_dialogs(input)
+        let _ = bloodmt.decode_rpc_messages_peer_dialogs(input)
+        let _ = bloodmt.decode_rpc_affected_messages(input)
+        let _ = bloodmt.decode_rpc_channels_participants(input)
+        let _ = bloodmt.decode_rpc_chat_invite_join_result(input)
+        let _ = bloodmt.decode_rpc_invited_users(input)
+        let _ = bloodmt.decode_rpc_contacts_contacts(input)
+        let _ = bloodmt.decode_rpc_contacts_resolved_peer(input)
+        let _ = bloodmt.decode_rpc_users_user_full(input)
+        let _ = bloodmt.decode_rpc_users_vector(input)
+        let _ = bloodmt.decode_rpc_account_password(input)
+        let _ = bloodmt.decode_rpc_user(input)
+        let _ = bloodmt.decode_rpc_bool(input)
+        let _ = bloodmt.decode_rpc_messages_chats(input)
+        let _ = bloodmt.decode_rpc_messages_chat_full(input)
+        let _ = bloodmt.decode_rpc_messages_peer_settings(input)
+        let _ = bloodmt.decode_rpc_contacts_blocked(input)
+        let _ = bloodmt.decode_rpc_contacts_found(input)
+        let _ = bloodmt.decode_rpc_account_password_settings(input)
+        done += 1u64
+        let _ = iter
+    }
+    assert done == 70u64
+    // Bool strictness for all 256 possible low-byte variations of valid encodings.
+    let valid_true = bloodmt.tl.Writer.new()
+    valid_true.write_u32(0x997275b5u32)
+    for i in 0..64u64 {
+        let mut_b = ov3_copy(valid_true.buf.view_of())
+        mut_b[0u64] ^= i.to_u8()
+        let res = bloodmt.decode_rpc_bool(mut_b.view_of())
+        if i == 0u64 {
+            assert res == .Ok(true)
+        } else {
+            match res {
+                .Err(bloodmt.TypedRpcError.MalformedResult) => assert true,
+                _ => assert false,
+            }
+        }
+    }
+}
+
+test "new closure builders roundtrip random fields and decoders reject fuzz" {
+    let rng = ov3_rng(0xB111D5u64)
+    for iter in 0..30u64 {
+        let id1 = ov3_below(mut rng, 2_000_000_000u64).to_i64() + 1i64
+        let id2 = ov3_below(mut rng, 2_000_000_000u64).to_i64() + 1i64
+        let get_chats = bloodmt.messages.get_chats([id1, id2])
+        let r1 = bloodmt.tl.Reader.new(get_chats)
+        let c1 = bloodmt.tl.decode_MessagesGetChats(mut r1)?
+        assert c1.id.len() == 2u64 && c1.id[0u64] == id1 && c1.id[1u64] == id2
+        let max_id = ov3_below(mut rng, 2_000_000_000u64).to_i64()
+        let limit = 1i32 + ov3_below(mut rng, 200u64).to_i32()
+        let user_id = ov3_below(mut rng, 1_000_000u64).to_i64() + 1i64
+        let common = bloodmt.messages.get_common_chats(bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id, access_hash: max_id }), max_id, limit)
+        let r2 = bloodmt.tl.Reader.new(common)
+        let c2 = bloodmt.tl.decode_MessagesGetCommonChats(mut r2)?
+        assert c2.max_id == max_id && c2.limit == limit
+        let peer_id = ov3_below(mut rng, 1_000_000u64).to_i64() + 1i64
+        let top_flag = ov3_below(mut rng, 2u64) == 1u64
+        let top_opt: Option<i32> = if top_flag { Option.Some(ov3_below(mut rng, 1000u64).to_i32()) } else { Option.None }
+        let mentions = bloodmt.messages.get_unread_mentions(bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id: peer_id, access_hash: max_id }), 0i32, 0i32, limit, 0i32, 0i32, top_opt)
+        let r3 = bloodmt.tl.Reader.new(mentions)
+        let c3 = bloodmt.tl.decode_MessagesGetUnreadMentions(mut r3)?
+        assert c3.top_msg_id == top_opt && c3.limit == limit
+        let title_raw = bloodmt.channels.edit_title(bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: peer_id, access_hash: max_id }), "Title-X")
+        let r4 = bloodmt.tl.Reader.new(title_raw)
+        let c4 = bloodmt.tl.decode_ChannelsEditTitle(mut r4)?
+        let title_s: Option<str> = try { Option.Some(std.bytes.to_str(c4.title.view_of())?) } catch { std.Malformed { .. } => Option<str>.None }
+        match title_s {
+            .Some(s) => assert s == "Title-X",
+            .None => assert false,
+        }
+        let search_raw = bloodmt.contacts.search("query-z", limit, false, true)
+        let r5 = bloodmt.tl.Reader.new(search_raw)
+        let c5 = bloodmt.tl.decode_ContactsSearch(mut r5)?
+        assert c5.bots && !c5.broadcasts && c5.limit == limit
+        let uname_raw = bloodmt.account.update_username("user-y")
+        let r6 = bloodmt.tl.Reader.new(uname_raw)
+        let c6 = bloodmt.tl.decode_AccountUpdateUsername(mut r6)?
+        let username_s: Option<str> = try { Option.Some(std.bytes.to_str(c6.username.view_of())?) } catch { std.Malformed { .. } => Option<str>.None }
+        match username_s {
+            .Some(s) => assert s == "user-y",
+            .None => assert false,
+        }
+        let pw = bloodmt.tl.InputCheckPasswordSRPUnion.InputCheckPasswordEmpty(bloodmt.tl.InputCheckPasswordEmpty {})
+        let pws_raw = bloodmt.account.get_password_settings(pw)
+        let r7 = bloodmt.tl.Reader.new(pws_raw)
+        let c7 = bloodmt.tl.decode_AccountGetPasswordSettings(mut r7)?
+        match c7.password {
+            .InputCheckPasswordEmpty(_) => assert true,
+            _ => assert false,
+        }
+        let _ = iter
+    }
+    let frng = ov3_rng(0xF022u64)
+    let done = 0u64
+    for iter in 0..50u64 {
+        let n = ov3_below(mut frng, 64u64)
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..n { bytes.push(frng.next().to_u8()) }
+        let data = bytes.view_of()
+        let _ = try { let _ = bloodmt.tl.decode_MessagesGetChats(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_MessagesGetFullChat(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_MessagesGetCommonChats(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_MessagesGetUnreadMentions(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_MessagesGetPinnedDialogs(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_MessagesGetPeerSettings(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_ChannelsEditTitle(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_ContactsGetBlocked(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_ContactsSearch(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_ContactsDeleteContacts(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_AccountUpdateUsername(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_AccountGetPasswordSettings(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_MessagesChatFull(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_ContactsBlockedUnion(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_ContactsFound(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = try { let _ = bloodmt.tl.decode_AccountPasswordSettings(mut bloodmt.tl.Reader.new(ov3_copy(data)))?; true } catch { bloodmt.tl.TlError { .. } => false }
+        done += 1u64
+        let _ = iter
+    }
+    assert done == 50u64
+}

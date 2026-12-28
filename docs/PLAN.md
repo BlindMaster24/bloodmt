@@ -59,4 +59,4 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 3. `blood lint --format=compact` (no warnings/errors)
 4. `blood build bloodmt.examples.hello.main -o .tmp_build.exe` and remove binary
 5. Update `CHANGELOG.md` (Unreleased or version section), docs and `docs/DEVLOG.md`
-6. Commit and push; CI green
+6. Commit and push; CI green- [x] Orchestration v3 audit: random channel-state codec roundtrips/corruption, new closure builder/decoder fuzz and malformed payload rejection (238 tests total).
