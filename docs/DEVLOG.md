@@ -65,3 +65,4 @@
 - Added new_session_created event/salt update + encoder, high-level bloodmt.Client (connect/send_body/receive_events/rpc/close), loopback RPC test; 2 tests (125 total).
 - Added high-level ObfuscatedClient over ObfuscatedTransport and RPC result builder test; 1 test (126 total).
 - Prepared stable v1.0.0 documentation: updated CHANGELOG, README status and ROADMAP with post-1.0 additive backlog.
+- Expanded generated API closure with help.getConfig, auth.sendCode, auth.signIn (generated api.blood ~47.6k lines); generator/check green.

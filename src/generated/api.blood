@@ -20095,6 +20095,348 @@ pub fn decode_DcOption(mut r: Reader) -> DcOption fails { TlError } {
     decode_DcOption_after_id(mut r)?
 }
 
+/// TL constructor `config` (id 0xcc1a241e).
+@derive(std.Show)
+pub struct Config {
+    pub default_p2p_contacts: bool,
+    pub preload_featured_stickers: bool,
+    pub revoke_pm_inbox: bool,
+    pub blocked_mode: bool,
+    pub force_try_ipv6: bool,
+    pub fpnv_allowed: bool,
+    pub date: i32,
+    pub expires: i32,
+    pub test_mode: bool,
+    pub this_dc: i32,
+    pub dc_options: Vec<DcOption>,
+    pub dc_txt_domain_name: Vec<u8>,
+    pub chat_size_max: i32,
+    pub megagroup_size_max: i32,
+    pub forwarded_count_max: i32,
+    pub online_update_period_ms: i32,
+    pub offline_blur_timeout_ms: i32,
+    pub offline_idle_timeout_ms: i32,
+    pub online_cloud_timeout_ms: i32,
+    pub notify_cloud_delay_ms: i32,
+    pub notify_default_delay_ms: i32,
+    pub push_chat_period_ms: i32,
+    pub push_chat_limit: i32,
+    pub edit_time_limit: i32,
+    pub revoke_time_limit: i32,
+    pub revoke_pm_time_limit: i32,
+    pub rating_e_decay: i32,
+    pub stickers_recent_limit: i32,
+    pub channels_read_media_period: i32,
+    pub tmp_sessions: Option<i32>,
+    pub call_receive_timeout_ms: i32,
+    pub call_ring_timeout_ms: i32,
+    pub call_connect_timeout_ms: i32,
+    pub call_packet_timeout_ms: i32,
+    pub me_url_prefix: Vec<u8>,
+    pub autoupdate_url_prefix: Option<Vec<u8>>,
+    pub gif_search_username: Option<Vec<u8>>,
+    pub venue_search_username: Option<Vec<u8>>,
+    pub img_search_username: Option<Vec<u8>>,
+    pub static_maps_provider: Option<Vec<u8>>,
+    pub caption_length_max: i32,
+    pub message_length_max: i32,
+    pub webfile_dc_id: i32,
+    pub suggested_lang_code: Option<Vec<u8>>,
+    pub lang_pack_version: Option<i32>,
+    pub base_lang_pack_version: Option<i32>,
+    pub reactions_default: Option<ReactionUnion>,
+    pub autologin_token: Option<Vec<u8>>,
+}
+
+/// Serialize Config.
+pub fn encode_Config(x: Config, mut w: Writer) {
+    w.write_u32(0xcc1a241eu32)
+    let flags: u32 = 0u32
+    if x.default_p2p_contacts { flags = flags | (1u32 << 3u32) }
+    if x.preload_featured_stickers { flags = flags | (1u32 << 4u32) }
+    if x.revoke_pm_inbox { flags = flags | (1u32 << 6u32) }
+    if x.blocked_mode { flags = flags | (1u32 << 8u32) }
+    if x.force_try_ipv6 { flags = flags | (1u32 << 14u32) }
+    if x.fpnv_allowed { flags = flags | (1u32 << 17u32) }
+    if x.tmp_sessions is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.autoupdate_url_prefix is .Some(_) { flags = flags | (1u32 << 7u32) }
+    if x.gif_search_username is .Some(_) { flags = flags | (1u32 << 9u32) }
+    if x.venue_search_username is .Some(_) { flags = flags | (1u32 << 10u32) }
+    if x.img_search_username is .Some(_) { flags = flags | (1u32 << 11u32) }
+    if x.static_maps_provider is .Some(_) { flags = flags | (1u32 << 12u32) }
+    if x.suggested_lang_code is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.lang_pack_version is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.base_lang_pack_version is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.reactions_default is .Some(_) { flags = flags | (1u32 << 15u32) }
+    if x.autologin_token is .Some(_) { flags = flags | (1u32 << 16u32) }
+    w.write_u32(flags)
+    w.write_i32(x.date)
+    w.write_i32(x.expires)
+    w.write_u32(if x.test_mode { 0x997275b5u32 } else { 0xbc799737u32 })
+    w.write_i32(x.this_dc)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.dc_options.len().to_u32())
+    for i0 in 0..x.dc_options.len() {
+        encode_DcOption(x.dc_options[i0], mut w)
+    }
+    w.write_tl_bytes(x.dc_txt_domain_name)
+    w.write_i32(x.chat_size_max)
+    w.write_i32(x.megagroup_size_max)
+    w.write_i32(x.forwarded_count_max)
+    w.write_i32(x.online_update_period_ms)
+    w.write_i32(x.offline_blur_timeout_ms)
+    w.write_i32(x.offline_idle_timeout_ms)
+    w.write_i32(x.online_cloud_timeout_ms)
+    w.write_i32(x.notify_cloud_delay_ms)
+    w.write_i32(x.notify_default_delay_ms)
+    w.write_i32(x.push_chat_period_ms)
+    w.write_i32(x.push_chat_limit)
+    w.write_i32(x.edit_time_limit)
+    w.write_i32(x.revoke_time_limit)
+    w.write_i32(x.revoke_pm_time_limit)
+    w.write_i32(x.rating_e_decay)
+    w.write_i32(x.stickers_recent_limit)
+    w.write_i32(x.channels_read_media_period)
+    match x.tmp_sessions {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    w.write_i32(x.call_receive_timeout_ms)
+    w.write_i32(x.call_ring_timeout_ms)
+    w.write_i32(x.call_connect_timeout_ms)
+    w.write_i32(x.call_packet_timeout_ms)
+    w.write_tl_bytes(x.me_url_prefix)
+    match x.autoupdate_url_prefix {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.gif_search_username {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.venue_search_username {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.img_search_username {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.static_maps_provider {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    w.write_i32(x.caption_length_max)
+    w.write_i32(x.message_length_max)
+    w.write_i32(x.webfile_dc_id)
+    match x.suggested_lang_code {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.lang_pack_version {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.base_lang_pack_version {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.reactions_default {
+        .Some(v) => {
+            encode_ReactionUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.autologin_token {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize Config fields after the constructor id.
+pub fn decode_Config_after_id(mut r: Reader) -> Config fails { TlError } {
+    let flags = r.read_u32()?
+    let default_p2p_contacts = (flags & (1u32 << 3u32)) != 0u32
+    let preload_featured_stickers = (flags & (1u32 << 4u32)) != 0u32
+    let revoke_pm_inbox = (flags & (1u32 << 6u32)) != 0u32
+    let blocked_mode = (flags & (1u32 << 8u32)) != 0u32
+    let force_try_ipv6 = (flags & (1u32 << 14u32)) != 0u32
+    let fpnv_allowed = (flags & (1u32 << 17u32)) != 0u32
+    let date = r.read_i32()?
+    let expires = r.read_i32()?
+    let test_mode = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+    let this_dc = r.read_i32()?
+    let dc_options = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<DcOption>()
+        for i0 in 0..n0 {
+            list0.push(decode_DcOption(mut r)?)
+        }
+        list0
+    }
+    let dc_txt_domain_name = r.read_tl_bytes()?
+    let chat_size_max = r.read_i32()?
+    let megagroup_size_max = r.read_i32()?
+    let forwarded_count_max = r.read_i32()?
+    let online_update_period_ms = r.read_i32()?
+    let offline_blur_timeout_ms = r.read_i32()?
+    let offline_idle_timeout_ms = r.read_i32()?
+    let online_cloud_timeout_ms = r.read_i32()?
+    let notify_cloud_delay_ms = r.read_i32()?
+    let notify_default_delay_ms = r.read_i32()?
+    let push_chat_period_ms = r.read_i32()?
+    let push_chat_limit = r.read_i32()?
+    let edit_time_limit = r.read_i32()?
+    let revoke_time_limit = r.read_i32()?
+    let revoke_pm_time_limit = r.read_i32()?
+    let rating_e_decay = r.read_i32()?
+    let stickers_recent_limit = r.read_i32()?
+    let channels_read_media_period = r.read_i32()?
+    let tmp_sessions: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        tmp_sessions = .Some(fv)
+    }
+    let call_receive_timeout_ms = r.read_i32()?
+    let call_ring_timeout_ms = r.read_i32()?
+    let call_connect_timeout_ms = r.read_i32()?
+    let call_packet_timeout_ms = r.read_i32()?
+    let me_url_prefix = r.read_tl_bytes()?
+    let autoupdate_url_prefix: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 7u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        autoupdate_url_prefix = .Some(fv)
+    }
+    let gif_search_username: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 9u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        gif_search_username = .Some(fv)
+    }
+    let venue_search_username: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 10u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        venue_search_username = .Some(fv)
+    }
+    let img_search_username: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 11u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        img_search_username = .Some(fv)
+    }
+    let static_maps_provider: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 12u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        static_maps_provider = .Some(fv)
+    }
+    let caption_length_max = r.read_i32()?
+    let message_length_max = r.read_i32()?
+    let webfile_dc_id = r.read_i32()?
+    let suggested_lang_code: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        suggested_lang_code = .Some(fv)
+    }
+    let lang_pack_version: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = r.read_i32()?
+        lang_pack_version = .Some(fv)
+    }
+    let base_lang_pack_version: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = r.read_i32()?
+        base_lang_pack_version = .Some(fv)
+    }
+    let reactions_default: Option<ReactionUnion> = Option<ReactionUnion>.None
+    if (flags & (1u32 << 15u32)) != 0u32 {
+        let fv = decode_ReactionUnion(mut r)?
+        reactions_default = .Some(fv)
+    }
+    let autologin_token: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 16u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        autologin_token = .Some(fv)
+    }
+    Config {
+        default_p2p_contacts,
+        preload_featured_stickers,
+        revoke_pm_inbox,
+        blocked_mode,
+        force_try_ipv6,
+        fpnv_allowed,
+        date,
+        expires,
+        test_mode,
+        this_dc,
+        dc_options,
+        dc_txt_domain_name,
+        chat_size_max,
+        megagroup_size_max,
+        forwarded_count_max,
+        online_update_period_ms,
+        offline_blur_timeout_ms,
+        offline_idle_timeout_ms,
+        online_cloud_timeout_ms,
+        notify_cloud_delay_ms,
+        notify_default_delay_ms,
+        push_chat_period_ms,
+        push_chat_limit,
+        edit_time_limit,
+        revoke_time_limit,
+        revoke_pm_time_limit,
+        rating_e_decay,
+        stickers_recent_limit,
+        channels_read_media_period,
+        tmp_sessions,
+        call_receive_timeout_ms,
+        call_ring_timeout_ms,
+        call_connect_timeout_ms,
+        call_packet_timeout_ms,
+        me_url_prefix,
+        autoupdate_url_prefix,
+        gif_search_username,
+        venue_search_username,
+        img_search_username,
+        static_maps_provider,
+        caption_length_max,
+        message_length_max,
+        webfile_dc_id,
+        suggested_lang_code,
+        lang_pack_version,
+        base_lang_pack_version,
+        reactions_default,
+        autologin_token,
+    }
+}
+
+/// Deserialize Config including the constructor id.
+pub fn decode_Config(mut r: Reader) -> Config fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xcc1a241eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_Config_after_id(mut r)?
+}
+
 /// TL constructor `nearestDc` (id 0x8e1a1775).
 @derive(std.Show)
 pub struct NearestDc {
@@ -47221,6 +47563,29 @@ pub fn decode_UpdatesGetDifference(mut r: Reader) -> UpdatesGetDifference fails 
     let id = r.read_u32()?
     if id != 0x19c2f763u32 { fail TlError { at: r.pos - 4u64 } }
     decode_UpdatesGetDifference_after_id(mut r)?
+}
+
+/// TL constructor `help.getConfig` (id 0xc4f9186b).
+@derive(std.Show)
+pub struct HelpGetConfig {
+}
+
+/// Serialize HelpGetConfig.
+pub fn encode_HelpGetConfig(x: HelpGetConfig, mut w: Writer) {
+    w.write_u32(0xc4f9186bu32)
+}
+
+/// Deserialize HelpGetConfig fields after the constructor id.
+pub fn decode_HelpGetConfig_after_id(mut r: Reader) -> HelpGetConfig fails { TlError } {
+    HelpGetConfig {
+    }
+}
+
+/// Deserialize HelpGetConfig including the constructor id.
+pub fn decode_HelpGetConfig(mut r: Reader) -> HelpGetConfig fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xc4f9186bu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_HelpGetConfig_after_id(mut r)?
 }
 
 /// TL constructor `help.getNearestDc` (id 0x1fb33026).

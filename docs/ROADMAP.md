@@ -17,5 +17,5 @@ Policy: Semantic Versioning. 1.x releases add backward-compatible features or fi
 ## Post-1.0 backlog (additive, 1.x)
 
 - WSS transport and SRP-6a (2FA) flows.
-- Full TL API generation beyond the current closed subset, update difference loops, media upload/download.
+- Expanded TL API closure (help.getConfig, auth.sendCode, auth.signIn added in 1.1 work); full API coverage, update difference loops, media upload/download remain.
 - Opt-in live test-DC suite and fake-DC harness.
