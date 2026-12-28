@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **213 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **217 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 

@@ -1,0 +1,483 @@
+/// Blocking updates runtime: getState, difference loop, channel differences and processed events.
+namespace bloodmt.updates
+
+/// Summary of a decoded message object referenced by an update.
+@derive(std.Show)
+pub struct ProcessedMessage {
+    pub message_id: i32
+    pub date: i32
+    pub text: Vec<u8>
+}
+
+/// Decoded common update payload exposed to callers.
+@derive(std.Show)
+pub enum ProcessedUpdate {
+    NewMessage { message: ProcessedMessage, pts: i32, pts_count: i32 }
+    EditMessage { message: ProcessedMessage, pts: i32, pts_count: i32 }
+    NewChannelMessage { message: ProcessedMessage, pts: i32, pts_count: i32 }
+    EditChannelMessage { message: ProcessedMessage, pts: i32, pts_count: i32 }
+    DifferenceNewMessage { message: ProcessedMessage, channel_id: Option<i64> }
+    DeleteMessages { ids: Vec<i32>, pts: i32, pts_count: i32 }
+    DeleteChannelMessages { channel_id: i64, ids: Vec<i32>, pts: i32, pts_count: i32 }
+    ReadHistoryInbox { max_id: i32, still_unread_count: i32, pts: i32, pts_count: i32 }
+    ReadHistoryOutbox { max_id: i32, pts: i32, pts_count: i32 }
+    ReadChannelInbox { channel_id: i64, max_id: i32, still_unread_count: i32, pts: i32 }
+    ReadChannelOutbox { channel_id: i64, max_id: i32 }
+    Other
+}
+
+/// Outcome of applying one raw Update payload to UpdatesState.
+@derive(std.Show)
+pub enum UpdateApply {
+    Applied { state: UpdatesState, event: ProcessedUpdate }
+    Duplicate { event: ProcessedUpdate }
+    Gap { event: ProcessedUpdate, pts: i32 }
+    Unhandled { event: ProcessedUpdate }
+    Invalid
+}
+
+/// Decoded outcome of one updates.Difference payload with events.
+@derive(std.Show)
+pub enum DifferenceBatch {
+    Empty { state: UpdatesState }
+    Finished { state: UpdatesState, events: Vec<ProcessedUpdate> }
+    Slice { state: UpdatesState, events: Vec<ProcessedUpdate> }
+    TooLong { pts: i32 }
+    Invalid
+}
+
+/// Decoded outcome of one updates.ChannelDifference payload with events.
+@derive(std.Show)
+pub enum ChannelDifferenceBatch {
+    Empty { final: bool, pts: i32, timeout: Option<i32> }
+    TooLong { final: bool, timeout: Option<i32> }
+    Difference { final: bool, pts: i32, timeout: Option<i32>, events: Vec<ProcessedUpdate> }
+    Invalid
+}
+
+@derive(std.Show, std.Eq, Copy)
+pub enum UpdatesStage {
+    GetState
+    GetDifference
+    ChannelDifference
+}
+
+@derive(std.Show)
+pub enum UpdatesError {
+    NoResponse { stage: UpdatesStage }
+    Rpc { stage: UpdatesStage, error: bloodmt.mtproto.RpcCallError }
+    Malformed { stage: UpdatesStage }
+}
+
+@derive(std.Show)
+pub enum UpdatesRunStatus {
+    Done
+    TooLong { pts: i32 }
+    LimitReached
+    Failed { error: UpdatesError }
+}
+
+@derive(std.Show)
+pub struct UpdatesRunOutcome {
+    pub status: UpdatesRunStatus
+    pub state: UpdatesState
+    pub unread_count: i32
+    pub batches: u64
+    pub events: Vec<ProcessedUpdate>
+}
+
+@derive(std.Show)
+pub enum ChannelRunStatus {
+    Done
+    TooLong
+    LimitReached
+    Failed { error: UpdatesError }
+}
+
+@derive(std.Show)
+pub struct ChannelRunOutcome {
+    pub status: ChannelRunStatus
+    pub pts: i32
+    pub timeout: Option<i32>
+    pub final: bool
+    pub batches: u64
+    pub events: Vec<ProcessedUpdate>
+}
+
+/// Runtime state holder with file persistence hooks.
+pub struct UpdatesRuntime {
+    pub state: UpdatesState
+    pub unread_count: i32
+}
+
+pub fn empty_updates_runtime() -> UpdatesRuntime {
+    UpdatesRuntime { state: new_updates_state(), unread_count: 0i32 }
+}
+
+pub fn new_updates_runtime(state: UpdatesState, unread_count: i32 = 0i32) -> UpdatesRuntime {
+    UpdatesRuntime { state, unread_count }
+}
+
+/// Persist the runtime state atomically to path.
+pub fn UpdatesRuntime.save(rt: UpdatesRuntime, path: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    save_state_file(path, rt.state)?
+}
+
+/// Load a runtime from a previously saved state file.
+pub fn load_updates_runtime(path: str) -> Option<UpdatesRuntime> needs { std.sys.Fs } fails { std.sys.IoError } {
+    match load_state_file(path)? {
+        .Some(state) => Option.Some(UpdatesRuntime { state, unread_count: 0i32 }),
+        .None => Option<UpdatesRuntime>.None,
+    }
+}
+
+priv fn rt_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn rt_from_tl_state(s: bloodmt.tl.UpdatesState) -> UpdatesState {
+    UpdatesState { pts: s.pts, qts: s.qts, seq: s.seq, date: s.date }
+}
+
+priv fn rt_tl_to_runtime_state(s: bloodmt.tl.UpdatesState) -> UpdatesState {
+    UpdatesState { pts: s.pts, qts: s.qts, seq: s.seq, date: s.date }
+}
+
+/// Decode updates.getState response payload strictly.
+pub fn decode_state_snapshot(data: [u8]) -> Option<UpdatesState> {
+    let r = bloodmt.tl.Reader.new(rt_copy(data))
+    let parsed: Option<bloodmt.tl.UpdatesState> = try {
+        let value = bloodmt.tl.decode_UpdatesState(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<bloodmt.tl.UpdatesState>.None,
+    }
+    match parsed {
+        .Some(v) => Option.Some(rt_tl_to_runtime_state(v)),
+        .None => Option<UpdatesState>.None,
+    }
+}
+
+/// Decode the unread count from a getState payload together with mapped state.
+pub fn decode_state_unread(data: [u8]) -> Option<i32> {
+    let r = bloodmt.tl.Reader.new(rt_copy(data))
+    let parsed: Option<bloodmt.tl.UpdatesState> = try {
+        let value = bloodmt.tl.decode_UpdatesState(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<bloodmt.tl.UpdatesState>.None,
+    }
+    match parsed {
+        .Some(v) => Option.Some(v.unread_count),
+        .None => Option<i32>.None,
+    }
+}
+
+priv fn rt_message_summary(msg: bloodmt.tl.MessageUnion) -> Option<ProcessedMessage> {
+    match msg.clone() {
+        .Message(m) => Option.Some(ProcessedMessage { message_id: m.id, date: m.date, text: m.message.clone() }),
+        .MessageService(m) => Option.Some(ProcessedMessage { message_id: m.id, date: m.date, text: Vec.new() }),
+        .MessageEmpty(m) => Option.Some(ProcessedMessage { message_id: m.id, date: 0i32, text: Vec.new() }),
+    }
+}
+
+priv fn rt_peer_channel(peer: bloodmt.tl.PeerUnion) -> Option<i64> {
+    match peer {
+        .PeerChannel(c) => Option.Some(c.channel_id),
+        _ => Option<i64>.None,
+    }
+}
+
+priv fn rt_message_channel(msg: bloodmt.tl.MessageUnion) -> Option<i64> {
+    match msg.clone() {
+        .Message(m) => rt_peer_channel(m.peer_id),
+        .MessageService(m) => rt_peer_channel(m.peer_id),
+        .MessageEmpty(m) => match m.peer_id {
+            .Some(p) => rt_peer_channel(p),
+            .None => Option<i64>.None,
+        },
+    }
+}
+
+/// Decode one TL-encoded Update object strictly.
+pub fn decode_update_payload(data: [u8]) -> Option<bloodmt.tl.UpdateUnion> {
+    let r = bloodmt.tl.Reader.new(rt_copy(data))
+    let parsed: Option<bloodmt.tl.UpdateUnion> = try {
+        let value = bloodmt.tl.decode_UpdateUnion(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<bloodmt.tl.UpdateUnion>.None,
+    }
+    parsed
+}
+
+/// Classify a decoded UpdateUnion into a common ProcessedUpdate.
+pub fn classify_update(update: bloodmt.tl.UpdateUnion) -> ProcessedUpdate {
+    match update {
+        .UpdateNewMessage(x) => match rt_message_summary(x.message) {
+            .Some(message) => ProcessedUpdate.NewMessage { message, pts: x.pts, pts_count: x.pts_count },
+            .None => ProcessedUpdate.Other,
+        },
+        .UpdateEditMessage(x) => match rt_message_summary(x.message) {
+            .Some(message) => ProcessedUpdate.EditMessage { message, pts: x.pts, pts_count: x.pts_count },
+            .None => ProcessedUpdate.Other,
+        },
+        .UpdateNewChannelMessage(x) => match rt_message_summary(x.message) {
+            .Some(message) => ProcessedUpdate.NewChannelMessage { message, pts: x.pts, pts_count: x.pts_count },
+            .None => ProcessedUpdate.Other,
+        },
+        .UpdateEditChannelMessage(x) => match rt_message_summary(x.message) {
+            .Some(message) => ProcessedUpdate.EditChannelMessage { message, pts: x.pts, pts_count: x.pts_count },
+            .None => ProcessedUpdate.Other,
+        },
+        .UpdateDeleteMessages(x) => ProcessedUpdate.DeleteMessages { ids: x.messages.clone(), pts: x.pts, pts_count: x.pts_count },
+        .UpdateDeleteChannelMessages(x) => ProcessedUpdate.DeleteChannelMessages { channel_id: x.channel_id, ids: x.messages.clone(), pts: x.pts, pts_count: x.pts_count },
+        .UpdateReadHistoryInbox(x) => ProcessedUpdate.ReadHistoryInbox { max_id: x.max_id, still_unread_count: x.still_unread_count, pts: x.pts, pts_count: x.pts_count },
+        .UpdateReadHistoryOutbox(x) => ProcessedUpdate.ReadHistoryOutbox { max_id: x.max_id, pts: x.pts, pts_count: x.pts_count },
+        .UpdateReadChannelInbox(x) => ProcessedUpdate.ReadChannelInbox { channel_id: x.channel_id, max_id: x.max_id, still_unread_count: x.still_unread_count, pts: x.pts },
+        .UpdateReadChannelOutbox(x) => ProcessedUpdate.ReadChannelOutbox { channel_id: x.channel_id, max_id: x.max_id },
+        _ => ProcessedUpdate.Other,
+    }
+}
+
+/// Decode and classify one raw Update payload.
+pub fn process_update_payload(data: [u8]) -> Option<ProcessedUpdate> {
+    match decode_update_payload(data) {
+        .Some(update) => Option.Some(classify_update(update)),
+        .None => Option<ProcessedUpdate>.None,
+    }
+}
+
+priv fn rt_event_pts(event: ProcessedUpdate) -> Option<(i32, i32)> {
+    match event {
+        .NewMessage { pts, pts_count, .. } => Option.Some((pts, pts_count)),
+        .EditMessage { pts, pts_count, .. } => Option.Some((pts, pts_count)),
+        .NewChannelMessage { pts, pts_count, .. } => Option.Some((pts, pts_count)),
+        .EditChannelMessage { pts, pts_count, .. } => Option.Some((pts, pts_count)),
+        .DeleteMessages { pts, pts_count, .. } => Option.Some((pts, pts_count)),
+        .DeleteChannelMessages { pts, pts_count, .. } => Option.Some((pts, pts_count)),
+        .ReadHistoryInbox { pts, pts_count, .. } => Option.Some((pts, pts_count)),
+        .ReadHistoryOutbox { pts, pts_count, .. } => Option.Some((pts, pts_count)),
+        _ => Option<(i32, i32)>.None,
+    }
+}
+
+/// Apply one raw Update payload to current state using pts/pts_count gap detection.
+pub fn apply_update(current: UpdatesState, data: [u8]) -> UpdateApply {
+    let update = match decode_update_payload(data) {
+        .Some(u) => u,
+        .None => return UpdateApply.Invalid,
+    }
+    let event = classify_update(update)
+    match event.clone() {
+        .Other => UpdateApply.Unhandled { event },
+        .ReadChannelInbox { pts, max_id, still_unread_count, channel_id } => {
+            let state_after = current
+            if pts > state_after.pts { state_after.pts = pts }
+            UpdateApply.Applied { state: state_after, event: ProcessedUpdate.ReadChannelInbox { channel_id, max_id, still_unread_count, pts } }
+        }
+        .ReadChannelOutbox { channel_id, max_id } => UpdateApply.Applied { state: current, event: ProcessedUpdate.ReadChannelOutbox { channel_id, max_id } },
+        other => {
+            let pair = match rt_event_pts(other.clone()) {
+                .Some(p) => p,
+                .None => return UpdateApply.Unhandled { event: other },
+            }
+            let pts = pair.0
+            let pts_count = pair.1
+            match check_pts(current, pts, pts_count) {
+                .Gap => UpdateApply.Gap { event: other, pts },
+                .Duplicate => UpdateApply.Duplicate { event: other },
+                .Apply => {
+                    let state_after = current
+                    advance_pts(mut state_after, pts)
+                    UpdateApply.Applied { state: state_after, event: other }
+                }
+            }
+        }
+    }
+}
+
+priv fn rt_events_from(new_messages: Vec<bloodmt.tl.MessageUnion>, other_updates: Vec<bloodmt.tl.UpdateUnion>) -> Vec<ProcessedUpdate> {
+    let out: Vec<ProcessedUpdate> = Vec.new()
+    for i in 0..new_messages.len() {
+        let msg = new_messages[i].clone()
+        match rt_message_summary(msg.clone()) {
+            .Some(message) => out.push(ProcessedUpdate.DifferenceNewMessage { message, channel_id: rt_message_channel(msg) }),
+            .None => out.push(ProcessedUpdate.Other),
+        }
+    }
+    for i in 0..other_updates.len() {
+        out.push(classify_update(other_updates[i].clone()))
+    }
+    out
+}
+
+/// Decode and apply one updates.Difference payload with its events.
+pub fn apply_difference_batch(current: UpdatesState, data: [u8]) -> DifferenceBatch {
+    let r = bloodmt.tl.Reader.new(rt_copy(data))
+    let decoded: Result<bloodmt.tl.UpdatesDifferenceUnion, bloodmt.tl.TlError> = try {
+        Result.Ok(bloodmt.tl.decode_UpdatesDifferenceUnion(mut r)?)
+    } catch {
+        bloodmt.tl.TlError { .. } => Result.Err(bloodmt.tl.TlError { at: 0u64 }),
+    }
+    match decoded {
+        .Err(_) => DifferenceBatch.Invalid,
+        .Ok(value) => {
+            if r.remaining() != 0u64 { return DifferenceBatch.Invalid }
+            match value {
+                .UpdatesDifferenceEmpty(x) => DifferenceBatch.Empty { state: UpdatesState { pts: current.pts, qts: current.qts, seq: x.seq, date: x.date } },
+                .UpdatesDifference(x) => DifferenceBatch.Finished {
+                    state: rt_from_tl_state(x.state),
+                    events: rt_events_from(x.new_messages, x.other_updates),
+                },
+                .UpdatesDifferenceSlice(x) => DifferenceBatch.Slice {
+                    state: rt_from_tl_state(x.intermediate_state),
+                    events: rt_events_from(x.new_messages, x.other_updates),
+                },
+                .UpdatesDifferenceTooLong(x) => DifferenceBatch.TooLong { pts: x.pts },
+            }
+        }
+    }
+}
+
+/// Decode one updates.ChannelDifference payload with its events.
+pub fn apply_channel_difference_batch(data: [u8]) -> ChannelDifferenceBatch {
+    let r = bloodmt.tl.Reader.new(rt_copy(data))
+    let decoded: Result<bloodmt.tl.UpdatesChannelDifferenceUnion, bloodmt.tl.TlError> = try {
+        Result.Ok(bloodmt.tl.decode_UpdatesChannelDifferenceUnion(mut r)?)
+    } catch {
+        bloodmt.tl.TlError { .. } => Result.Err(bloodmt.tl.TlError { at: 0u64 }),
+    }
+    match decoded {
+        .Err(_) => ChannelDifferenceBatch.Invalid,
+        .Ok(value) => {
+            if r.remaining() != 0u64 { return ChannelDifferenceBatch.Invalid }
+            match value {
+                .UpdatesChannelDifferenceEmpty(x) => ChannelDifferenceBatch.Empty { final: x.final, pts: x.pts, timeout: x.timeout },
+                .UpdatesChannelDifferenceTooLong(x) => ChannelDifferenceBatch.TooLong { final: x.final, timeout: x.timeout },
+                .UpdatesChannelDifference(x) => ChannelDifferenceBatch.Difference {
+                    final: x.final,
+                    pts: x.pts,
+                    timeout: x.timeout,
+                    events: rt_events_from(x.new_messages, x.other_updates),
+                },
+            }
+        }
+    }
+}
+
+/// Perform getState and then drive getDifference slices until done/TooLong/error/limit.
+pub fn run_updates(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: u64, max_steps: u64) -> UpdatesRunOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let events: Vec<ProcessedUpdate> = Vec.new()
+    let state_body = get_state()
+    let state_maybe = c.rpc(timestamp_ns, state_body.view_of())?
+    let state_result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match state_maybe {
+        .Some(r) => r,
+        .None => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.NoResponse { stage: UpdatesStage.GetState } }, state: rt.state, unread_count: rt.unread_count, batches: 0u64, events },
+    }
+    let state_payload: Vec<u8> = match state_result {
+        .Err(error) => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.Rpc { stage: UpdatesStage.GetState, error } }, state: rt.state, unread_count: rt.unread_count, batches: 0u64, events },
+        .Ok(payload) => payload,
+    }
+    let snap = match decode_state_snapshot(state_payload.view_of()) {
+        .Some(s) => s,
+        .None => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.GetState } }, state: rt.state, unread_count: rt.unread_count, batches: 0u64, events },
+    }
+    let unread = match decode_state_unread(state_payload.view_of()) {
+        .Some(v) => v,
+        .None => 0i32,
+    }
+    rt.state = snap
+    rt.unread_count = unread
+    let batches = 0u64
+    while batches < max_steps {
+        let body = get_difference(rt.state.pts, rt.state.date, rt.state.qts)
+        let maybe = c.rpc(timestamp_ns, body.view_of())?
+        let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+            .Some(r) => r,
+            .None => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.NoResponse { stage: UpdatesStage.GetDifference } }, state: rt.state, unread_count: rt.unread_count, batches, events },
+        }
+        let payload: Vec<u8> = match result {
+            .Err(error) => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.Rpc { stage: UpdatesStage.GetDifference, error } }, state: rt.state, unread_count: rt.unread_count, batches, events },
+            .Ok(p) => p,
+        }
+        match apply_difference_batch(rt.state, payload.view_of()) {
+            .Empty { state } => {
+                batches += 1u64
+                rt.state = state
+                return UpdatesRunOutcome { status: UpdatesRunStatus.Done, state: rt.state, unread_count: rt.unread_count, batches, events }
+            }
+            .Finished { state, events: more } => {
+                batches += 1u64
+                for i in 0..more.len() { events.push(more[i].clone()) }
+                rt.state = state
+                return UpdatesRunOutcome { status: UpdatesRunStatus.Done, state: rt.state, unread_count: rt.unread_count, batches, events }
+            }
+            .Slice { state, events: more } => {
+                batches += 1u64
+                for i in 0..more.len() { events.push(more[i].clone()) }
+                rt.state = state
+            }
+            .TooLong { pts } => {
+                batches += 1u64
+                return UpdatesRunOutcome { status: UpdatesRunStatus.TooLong { pts }, state: rt.state, unread_count: rt.unread_count, batches, events }
+            }
+            .Invalid => {
+                return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.GetDifference } }, state: rt.state, unread_count: rt.unread_count, batches, events }
+            }
+        }
+    }
+    UpdatesRunOutcome { status: UpdatesRunStatus.LimitReached, state: rt.state, unread_count: rt.unread_count, batches, events }
+}
+
+/// Drive updates.getChannelDifference through non-final batches until final/TooLong/error/limit.
+pub fn run_channel_difference(mut c: bloodmt.Client, timestamp_ns: u64, channel: bloodmt.tl.InputChannelUnion, filter: bloodmt.tl.ChannelMessagesFilterUnion, initial_pts: i32, limit: i32, max_steps: u64) -> ChannelRunOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let events: Vec<ProcessedUpdate> = Vec.new()
+    let pts = initial_pts
+    let timeout: Option<i32> = Option.None
+    let final = false
+    let batches = 0u64
+    while batches < max_steps {
+        let body = match get_channel_difference(channel, filter, pts, limit, false) {
+            .Some(b) => b,
+            .None => return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference } }, pts, timeout, final, batches, events },
+        }
+        let maybe = c.rpc(timestamp_ns, body.view_of())?
+        let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+            .Some(r) => r,
+            .None => return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.NoResponse { stage: UpdatesStage.ChannelDifference } }, pts, timeout, final, batches, events },
+        }
+        let payload: Vec<u8> = match result {
+            .Err(error) => return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.Rpc { stage: UpdatesStage.ChannelDifference, error } }, pts, timeout, final, batches, events },
+            .Ok(p) => p,
+        }
+        match apply_channel_difference_batch(payload.view_of()) {
+            .Invalid => return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference } }, pts, timeout, final, batches, events },
+            .TooLong { final: f, timeout: t } => {
+                batches += 1u64
+                return ChannelRunOutcome { status: ChannelRunStatus.TooLong, pts, timeout: t, final: f, batches, events }
+            }
+            .Empty { final: f, pts: p, timeout: t } => {
+                batches += 1u64
+                pts = p
+                timeout = t
+                final = f
+                if f { return ChannelRunOutcome { status: ChannelRunStatus.Done, pts, timeout, final, batches, events } }
+            }
+            .Difference { final: f, pts: p, timeout: t, events: more } => {
+                batches += 1u64
+                for i in 0..more.len() { events.push(more[i].clone()) }
+                pts = p
+                timeout = t
+                final = f
+                if f { return ChannelRunOutcome { status: ChannelRunStatus.Done, pts, timeout, final, batches, events } }
+            }
+        }
+    }
+    ChannelRunOutcome { status: ChannelRunStatus.LimitReached, pts, timeout, final, batches, events }
+}

@@ -366,3 +366,22 @@ match outcome {
 ```
 
 For a two-step flow call `bloodmt.auth.request_code` first, then `sign_in_with_code` with the returned `info.phone_code_hash`. `random_a` must be fresh random bytes (at least 16, 32+ recommended) whenever a 2FA password is supplied.
+
+## Run a blocking updates loop
+
+```blood
+let mut rt = bloodmt.updates.empty_updates_runtime()
+let outcome = bloodmt.updates.run_updates(mut rt, mut client, timestamp_ns, 32u64)?
+match outcome.status {
+    .Done => {
+        // handle outcome.events (ProcessedUpdate values), then persist:
+        let holder = bloodmt.updates.UpdatesRuntime { state: outcome.state, unread_count: outcome.unread_count }
+        holder.save(path)?
+    },
+    .TooLong { pts } => { /* refetch dialogs/messages from pts */ },
+    .LimitReached => {},
+    .Failed { error } => {},
+}
+// Channel updates:
+let channel_outcome = bloodmt.updates.run_channel_difference(mut client, timestamp_ns, channel, filter, channel_pts, 100i32, 8u64)?
+```

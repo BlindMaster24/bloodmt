@@ -1,0 +1,401 @@
+namespace bloodmt.tests
+
+priv fn ur_tl_state(pts: i32, qts: i32, date: i32, seq: i32, unread: i32) -> bloodmt.tl.UpdatesState {
+    bloodmt.tl.UpdatesState { pts, qts, date, seq, unread_count: unread }
+}
+
+priv fn ur_state_bytes(pts: i32, qts: i32, date: i32, seq: i32, unread: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesState(ur_tl_state(pts, qts, date, seq, unread), mut w)
+    w.buf
+}
+
+priv fn ur_msg_empty(id: i32, channel: Option<i64>) -> bloodmt.tl.MessageUnion {
+    let peer: Option<bloodmt.tl.PeerUnion> = match channel {
+        .Some(cid) => Option.Some(bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: cid })),
+        .None => Option.None,
+    }
+    bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id, peer_id: peer })
+}
+
+priv fn ur_ints(vals: [i32]) -> Vec<i32> {
+    let out: Vec<i32> = Vec.new()
+    for i in 0..vals.len { out.push(vals[i]) }
+    out
+}
+
+priv fn ur_update_new_bytes(id: i32, pts: i32, pts_count: i32) -> Vec<u8> {
+    let u = bloodmt.tl.UpdateUnion.UpdateNewMessage(bloodmt.tl.UpdateNewMessage {
+        message: ur_msg_empty(id, Option.None),
+        pts,
+        pts_count,
+    })
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdateUnion(u, mut w)
+    w.buf
+}
+
+priv fn ur_update_delete_union(ids: [i32], pts: i32, pts_count: i32) -> bloodmt.tl.UpdateUnion {
+    bloodmt.tl.UpdateUnion.UpdateDeleteMessages(bloodmt.tl.UpdateDeleteMessages {
+        messages: ur_ints(ids),
+        pts,
+        pts_count,
+    })
+}
+
+priv fn ur_slice_payload(pts: i32, qts: i32, date: i32, seq: i32, msgs: Vec<bloodmt.tl.MessageUnion>, updates: Vec<bloodmt.tl.UpdateUnion>) -> Vec<u8> {
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let enc: Vec<bloodmt.tl.EncryptedMessageUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceSlice(bloodmt.tl.UpdatesDifferenceSlice {
+        topics: Option.None,
+        new_messages: msgs.clone(),
+        new_encrypted_messages: enc,
+        other_updates: updates.clone(),
+        chats,
+        users,
+        intermediate_state: ur_tl_state(pts, qts, date, seq, 0i32),
+    }, mut w)
+    w.buf
+}
+
+priv fn ur_finished_payload(pts: i32, qts: i32, date: i32, seq: i32, msgs: Vec<bloodmt.tl.MessageUnion>, updates: Vec<bloodmt.tl.UpdateUnion>) -> Vec<u8> {
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let enc: Vec<bloodmt.tl.EncryptedMessageUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifference(bloodmt.tl.UpdatesDifference {
+        topics: Option.None,
+        new_messages: msgs.clone(),
+        new_encrypted_messages: enc,
+        other_updates: updates.clone(),
+        chats,
+        users,
+        state: ur_tl_state(pts, qts, date, seq, 0i32),
+    }, mut w)
+    w.buf
+}
+
+priv fn ur_empty_difference_payload(date: i32, seq: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceEmpty(bloodmt.tl.UpdatesDifferenceEmpty { date, seq }, mut w)
+    w.buf
+}
+
+priv fn ur_channel_diff_payload(final: bool, pts: i32, timeout: Option<i32>, msgs: Vec<bloodmt.tl.MessageUnion>, updates: Vec<bloodmt.tl.UpdateUnion>) -> Vec<u8> {
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifference(bloodmt.tl.UpdatesChannelDifference {
+        final,
+        pts,
+        timeout,
+        topics: Option.None,
+        new_messages: msgs.clone(),
+        other_updates: updates.clone(),
+        chats,
+        users,
+    }, mut w)
+    w.buf
+}
+
+priv fn ur_serve_sync(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x91u8)?
+        defer conn.close()
+        let req0 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r0 = bloodmt.tl.Reader.new(req0.body.clone())
+        let _q0 = bloodmt.tl.decode_UpdatesGetState(mut r0)?
+        if r0.remaining() != 0u64 { return false }
+        conn.send_rpc_result(req0.message_id, ur_state_bytes(10i32, 2i32, 100i32, 3i32, 5i32).view_of())?
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let q1 = bloodmt.tl.decode_UpdatesGetDifference(mut r1)?
+        if r1.remaining() != 0u64 || q1.pts != 10i32 || q1.date != 100i32 || q1.qts != 2i32 { return false }
+        let slice_msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        slice_msgs.push(ur_msg_empty(50i32, Option.None))
+        let slice_updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+        slice_updates.push(ur_update_delete_union([1i32, 2i32], 15i32, 2i32))
+        let slice = ur_slice_payload(15i32, 2i32, 120i32, 4i32, slice_msgs, slice_updates)
+        conn.send_rpc_result(req1.message_id, slice.view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let q2 = bloodmt.tl.decode_UpdatesGetDifference(mut r2)?
+        if r2.remaining() != 0u64 || q2.pts != 15i32 || q2.date != 120i32 || q2.qts != 2i32 { return false }
+        let fin_updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+        let upd2 = bloodmt.tl.UpdateUnion.UpdateNewMessage(bloodmt.tl.UpdateNewMessage {
+            message: ur_msg_empty(60i32, Option.None),
+            pts: 20i32,
+            pts_count: 2i32,
+        })
+        fin_updates.push(upd2)
+        let fin_msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        let fin = ur_finished_payload(20i32, 3i32, 130i32, 6i32, fin_msgs, fin_updates)
+        conn.send_rpc_result(req2.message_id, fin.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn ur_serve_empty_and_errors(dc: bloodmt.test.FakeDc, mode: u8) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x92u8)?
+        defer conn.close()
+        let req0 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        if mode == 2u8 {
+            conn.send_rpc_error(req0.message_id, 420i32, "FLOOD_WAIT_1")?
+            return true
+        }
+        conn.send_rpc_result(req0.message_id, ur_state_bytes(10i32, 2i32, 100i32, 3i32, 0i32).view_of())?
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        if mode == 0u8 {
+            conn.send_rpc_result(req1.message_id, ur_empty_difference_payload(150i32, 9i32).view_of())?
+        } else {
+            let bad = bloodmt.tl.Writer.new()
+            bad.write_u32(0xdeadbeefu32)
+            conn.send_rpc_result(req1.message_id, bad.buf.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn ur_serve_channel(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x93u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let q1 = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r1)?
+        let channel_ok = match q1.channel {
+            .InputChannel(c) => c.channel_id == 111i64 && c.access_hash == 222i64,
+            _ => false,
+        }
+        let filter_ok = match q1.filter {
+            .ChannelMessagesFilterEmpty(_) => true,
+            _ => false,
+        }
+        if r1.remaining() != 0u64 || !channel_ok || !filter_ok || q1.pts != 40i32 || q1.limit != 100i32 || q1.force { return false }
+        let msgs1: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        msgs1.push(ur_msg_empty(70i32, Option.Some(111i64)))
+        let up1: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+        up1.push(bloodmt.tl.UpdateUnion.UpdateDeleteChannelMessages(bloodmt.tl.UpdateDeleteChannelMessages {
+            channel_id: 111i64,
+            messages: ur_ints([5i32]),
+            pts: 45i32,
+            pts_count: 1i32,
+        }))
+        conn.send_rpc_result(req1.message_id, ur_channel_diff_payload(false, 45i32, Option.Some(30i32), msgs1, up1).view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let q2 = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r2)?
+        if r2.remaining() != 0u64 || q2.pts != 45i32 { return false }
+        let msgs2: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        let up2: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+        up2.push(bloodmt.tl.UpdateUnion.UpdateReadChannelOutbox(bloodmt.tl.UpdateReadChannelOutbox {
+            channel_id: 111i64,
+            max_id: 9i32,
+        }))
+        conn.send_rpc_result(req2.message_id, ur_channel_diff_payload(true, 50i32, Option.Some(10i32), msgs2, up2).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "run_updates applies sequential difference batches and persists state over FakeDc" {
+    provide {
+        std.sys.Net.Live,
+        std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks,
+        std.sys.SystemFs,
+        std.sys.SystemEnv,
+    } {
+        let auth = bloodmt.test.test_auth_key(91u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let rt = bloodmt.updates.empty_updates_runtime()
+        let (outcome, server_ok) = scope {
+            let srv = fork { ur_serve_sync(dc) }
+            errdefer srv.cancel()
+            let result = bloodmt.updates.run_updates(mut rt, mut client, 1_700_000_000_000_000_000u64, 4u64)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        assert outcome.status is .Done
+        assert outcome.batches == 2u64 && outcome.unread_count == 5i32
+        assert outcome.state.pts == 20i32 && outcome.state.qts == 3i32 && outcome.state.seq == 6i32 && outcome.state.date == 130i32
+        assert outcome.events.len() == 3u64
+        match outcome.events[0u64] {
+            .DifferenceNewMessage { message, channel_id } => assert message.message_id == 50i32 && channel_id is .None,
+            _ => assert false,
+        }
+        match outcome.events[1u64] {
+            .DeleteMessages { ids, pts, pts_count } => assert ids.len() == 2u64 && ids[0u64] == 1i32 && pts == 15i32 && pts_count == 2i32,
+            _ => assert false,
+        }
+        match outcome.events[2u64] {
+            .NewMessage { message, pts, pts_count } => assert message.message_id == 60i32 && pts == 20i32 && pts_count == 2i32,
+            _ => assert false,
+        }
+        let dir = std.r#test.TempDir.with_prefix("bloodmt_updates_rt")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = std.path.join(std.r#test.TempDir.path(dir), "updates.bin")
+        let holder = bloodmt.updates.UpdatesRuntime { state: outcome.state, unread_count: outcome.unread_count }
+        holder.save(path.clone())?
+        let loaded = bloodmt.updates.load_updates_runtime(path)? ?? return
+        assert loaded.state.pts == 20i32 && loaded.state.qts == 3i32 && loaded.state.seq == 6i32 && loaded.state.date == 130i32
+    }
+}
+
+test "apply_update detects pts gaps duplicates and empty differences" {
+    let base = bloodmt.updates.UpdatesState { pts: 5i32, qts: 1i32, seq: 2i32, date: 100i32 }
+    let applied_bytes = ur_update_new_bytes(10i32, 7i32, 2i32)
+    let applied = bloodmt.updates.apply_update(base, applied_bytes.view_of())
+    match applied {
+        .Applied { state, event } => {
+            assert state.pts == 7i32
+            match event {
+                .NewMessage { message, pts, pts_count } => assert message.message_id == 10i32 && pts == 7i32 && pts_count == 2i32,
+                _ => assert false,
+            }
+        }
+        _ => assert false,
+    }
+    let state7 = bloodmt.updates.UpdatesState { pts: 7i32, qts: 1i32, seq: 2i32, date: 100i32 }
+    assert bloodmt.updates.apply_update(state7, applied_bytes.view_of()) is .Duplicate { .. }
+    let gap_bytes = ur_update_new_bytes(11i32, 10i32, 1i32)
+    assert bloodmt.updates.apply_update(state7, gap_bytes.view_of()) is .Gap { pts: 10i32, .. }
+    let bad_update = bloodmt.tl.Writer.new()
+    bad_update.write_u8(1u8)
+    bad_update.write_u8(2u8)
+    bad_update.write_u8(3u8)
+    assert bloodmt.updates.apply_update(state7, bad_update.buf.view_of()) is .Invalid
+    let empty = ur_empty_difference_payload(150i32, 9i32)
+    match bloodmt.updates.apply_difference_batch(state7, empty.view_of()) {
+        .Empty { state } => assert state.pts == 7i32 && state.qts == 1i32 && state.seq == 9i32 && state.date == 150i32,
+        _ => assert false,
+    }
+}
+
+test "run_updates handles empty differences malformed payloads and RPC errors" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(92u8)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc0.close()
+        let c0 = bloodmt.Client.connect(0x7f000001u32, dc0.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer c0.close()
+        let rt0 = bloodmt.updates.empty_updates_runtime()
+        let (o0, ok0) = scope {
+            let srv = fork { ur_serve_empty_and_errors(dc0, 0u8) }
+            errdefer srv.cancel()
+            let res = bloodmt.updates.run_updates(mut rt0, mut c0, 1_700_000_000_000_000_000u64, 3u64)?
+            let ok = srv.join_ok()
+            (res, ok)
+        }
+        assert ok0 && o0.status is .Done && o0.batches == 1u64 && o0.events.len() == 0u64
+        assert o0.state.pts == 10i32 && o0.state.seq == 9i32 && o0.state.date == 150i32
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc1.close()
+        let c1 = bloodmt.Client.connect(0x7f000001u32, dc1.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer c1.close()
+        let rt1 = bloodmt.updates.empty_updates_runtime()
+        let (o1, ok1) = scope {
+            let srv = fork { ur_serve_empty_and_errors(dc1, 1u8) }
+            errdefer srv.cancel()
+            let res = bloodmt.updates.run_updates(mut rt1, mut c1, 1_700_000_000_000_000_000u64, 3u64)?
+            let ok = srv.join_ok()
+            (res, ok)
+        }
+        assert ok1 && o1.status is .Failed { error: .Malformed { stage: .GetDifference } }
+        let dc2 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc2.close()
+        let c2 = bloodmt.Client.connect(0x7f000001u32, dc2.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer c2.close()
+        let rt2 = bloodmt.updates.empty_updates_runtime()
+        let (o2, ok2) = scope {
+            let srv = fork { ur_serve_empty_and_errors(dc2, 2u8) }
+            errdefer srv.cancel()
+            let res = bloodmt.updates.run_updates(mut rt2, mut c2, 1_700_000_000_000_000_000u64, 3u64)?
+            let ok = srv.join_ok()
+            (res, ok)
+        }
+        assert ok2
+        let rpc_ok = match o2.status {
+            .Failed { error } => match error {
+                .Rpc { stage, error: rpc } => stage == bloodmt.updates.UpdatesStage.GetState && rpc.code == 420i32 && rpc.message == "FLOOD_WAIT_1",
+                _ => false,
+            },
+            _ => false,
+        }
+        assert rpc_ok
+    }
+}
+
+test "run_channel_difference follows batches and decodes channel updates" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(93u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let channel = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
+        let filter = bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+        let (outcome, server_ok) = scope {
+            let srv = fork { ur_serve_channel(dc) }
+            errdefer srv.cancel()
+            let res = bloodmt.updates.run_channel_difference(mut client, 1_700_000_000_000_000_000u64, channel, filter, 40i32, 100i32, 5u64)?
+            let ok = srv.join_ok()
+            (res, ok)
+        }
+        assert server_ok
+        assert outcome.status is .Done && outcome.batches == 2u64 && outcome.pts == 50i32 && outcome.final && outcome.timeout == Option.Some(10i32)
+        assert outcome.events.len() == 3u64
+        match outcome.events[0u64] {
+            .DifferenceNewMessage { message, channel_id } => assert message.message_id == 70i32 && channel_id == Option.Some(111i64),
+            _ => assert false,
+        }
+        match outcome.events[1u64] {
+            .DeleteChannelMessages { channel_id, ids, pts, pts_count } => assert channel_id == 111i64 && ids.len() == 1u64 && ids[0u64] == 5i32 && pts == 45i32 && pts_count == 1i32,
+            _ => assert false,
+        }
+        match outcome.events[2u64] {
+            .ReadChannelOutbox { channel_id, max_id } => assert channel_id == 111i64 && max_id == 9i32,
+            _ => assert false,
+        }
+        let bad_channel = ur_channel_diff_payload(true, 50i32, Option.None, Vec.new(), Vec.new())
+        let mut_trailing = bad_channel.clone()
+        mut_trailing.push(0u8)
+        assert bloodmt.updates.apply_channel_difference_batch(mut_trailing.view_of()) is .Invalid
+    }
+}
