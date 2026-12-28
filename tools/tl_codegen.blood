@@ -652,6 +652,7 @@ pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.Io
     roots.push("help.getConfig")
     roots.push("auth.sendCode")
     roots.push("auth.signIn")
+    roots.push("auth.checkPassword")
     roots.push("auth.sendCode")
     roots.push("auth.signIn")
     roots.push("updates.getState")

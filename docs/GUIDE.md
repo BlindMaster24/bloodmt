@@ -54,6 +54,13 @@ let value = r.read_i64()?
 All return encoded TL payloads ready for wrapping in a session request:
 - `send_code(phone_number, api_id, api_hash)`
 - `sign_in(phone_number, phone_code_hash, phone_code)`
+- `check_password(srp_id, A, M1)`
+
+### 2FA password helpers
+- `bloodmt.crypto.srp_ph1`, `srp_ph2`, `srp_sh` implement Telegram's SH/PH1/PH2 hashing.
+- `srp_verifier(password, salt1, salt2, g, p)` computes `v`; `srp_compute_proof(password, salt1, salt2, g, p, srp_B, random_a)` returns `SrpProof { A, M1 }`.
+- `srp_generator_ok`, `srp_is_safe_prime`, `srp_validate_params` validate Telegram SRP parameters.
+- `bloodmt.auth.parse_account_password`, `password_verifier` and `check_password_request` turn an `account.getPassword` response into an `auth.checkPassword` payload.
 - `sign_up(phone_number, phone_code_hash, first_name, last_name)`
 - `resend_code`, `cancel_code`
 - `import_bot_authorization(api_id, api_hash, bot_token)`
@@ -93,6 +100,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 - Ordering checks: `check_pts(state, pts, pts_count)` returns `PtsCheck`; `check_seq(state, seq)` returns `SeqCheck`; `advance_pts`, `advance_seq`, `advance_date` update state.
 - Persistence: `encode_state`/`decode_state` and `save_state_file`/`load_state_file`.
 - Request builders: `bloodmt.updates.get_state()` and `get_difference(pts, date, qts)`.
+- Difference application: `apply_difference(state, payload)` classifies `updates.differenceEmpty/Difference/DifferenceSlice/DifferenceTooLong` into `DifferenceStep`; `fetch_difference_once(client, timestamp_ns, state)` and `run_difference_loop(client, timestamp_ns, state, max_steps)` drive `getDifference` over a client.
 
 ## 8. High-level clients
 

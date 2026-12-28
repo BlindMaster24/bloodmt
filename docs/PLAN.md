@@ -13,16 +13,19 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] High-level blocking `bloodmt.Client` (plain TCP) and `ObfuscatedClient`; file persistence helpers for pool/state.
 - [x] Examples, CI pinned to Blood 0.0.25, documentation suite (README, getting started, API guide, cookbook, testing, design, roadmap, plan, changelog, security policy, devlog).
 
+## Done on main (unreleased after 1.1.0)
+
+- [x] SRP-6a (2FA): PH1/PH2 derivation, parameter validation, verifier/proof, `parse_account_password` and `check_password_request` with `auth.checkPassword` builder.
+- [x] `apply_difference`, `fetch_difference_once` and `run_difference_loop` for updates difference states.
+
 ## In progress
 
-- [~] Prepare next feature batch (SRP-6a / 2FA, update difference loop).
+- [~] Prepare next feature batch (WSS transport, media upload/download).
 
 ## Pending (post-1.1 backlog)
 
-- [ ] SRP-6a (2FA) with `account.getPassword` + `auth.checkPassword` and PBKDF2/HMAC helpers.
 - [ ] WSS transport.
 - [ ] Full TL API closure beyond current roots.
-- [ ] `getDifference`/`getChannelDifference` loop integration.
 - [ ] Media upload/download chunking and reassembly.
 - [ ] Fake-DC harness and opt-in live test-DC suite.
 - [ ] Non-blocking client runtime and reconnect policy.

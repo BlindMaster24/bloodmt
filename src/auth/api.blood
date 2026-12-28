@@ -110,3 +110,16 @@ pub fn cancel_code(phone_number: str, phone_code_hash: str) -> Vec<u8> {
     w.write_tl_bytes(phone_bytes(phone_code_hash))
     w.buf
 }
+
+/// Build auth.checkPassword request bytes with an SRP-6a proof.
+pub fn check_password(srp_id: i64, A: [u8], M1: [u8]) -> Vec<u8> {
+    let a_vec: Vec<u8> = Vec.new()
+    for i in 0..A.len() { a_vec.push(A[i]) }
+    let m1_vec: Vec<u8> = Vec.new()
+    for i in 0..M1.len() { m1_vec.push(M1[i]) }
+    let proof = bloodmt.tl.InputCheckPasswordSRP { srp_id, A: a_vec, M1: m1_vec }
+    let req = bloodmt.tl.AuthCheckPassword { password: bloodmt.tl.InputCheckPasswordSRPUnion.InputCheckPasswordSRP(proof) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthCheckPassword(req, mut w)
+    w.buf
+}

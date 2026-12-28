@@ -32079,6 +32079,64 @@ pub fn decode_SecurePasswordKdfAlgoSHA512(mut r: Reader) -> SecurePasswordKdfAlg
     decode_SecurePasswordKdfAlgoSHA512_after_id(mut r)?
 }
 
+/// TL constructor `inputCheckPasswordEmpty` (id 0x9880f658).
+@derive(std.Show)
+pub struct InputCheckPasswordEmpty {
+}
+
+/// Serialize InputCheckPasswordEmpty.
+pub fn encode_InputCheckPasswordEmpty(x: InputCheckPasswordEmpty, mut w: Writer) {
+    w.write_u32(0x9880f658u32)
+}
+
+/// Deserialize InputCheckPasswordEmpty fields after the constructor id.
+pub fn decode_InputCheckPasswordEmpty_after_id(mut r: Reader) -> InputCheckPasswordEmpty fails { TlError } {
+    InputCheckPasswordEmpty {
+    }
+}
+
+/// Deserialize InputCheckPasswordEmpty including the constructor id.
+pub fn decode_InputCheckPasswordEmpty(mut r: Reader) -> InputCheckPasswordEmpty fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9880f658u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputCheckPasswordEmpty_after_id(mut r)?
+}
+
+/// TL constructor `inputCheckPasswordSRP` (id 0xd27ff082).
+@derive(std.Show)
+pub struct InputCheckPasswordSRP {
+    pub srp_id: i64,
+    pub A: Vec<u8>,
+    pub M1: Vec<u8>,
+}
+
+/// Serialize InputCheckPasswordSRP.
+pub fn encode_InputCheckPasswordSRP(x: InputCheckPasswordSRP, mut w: Writer) {
+    w.write_u32(0xd27ff082u32)
+    w.write_i64(x.srp_id)
+    w.write_tl_bytes(x.A)
+    w.write_tl_bytes(x.M1)
+}
+
+/// Deserialize InputCheckPasswordSRP fields after the constructor id.
+pub fn decode_InputCheckPasswordSRP_after_id(mut r: Reader) -> InputCheckPasswordSRP fails { TlError } {
+    let srp_id = r.read_i64()?
+    let A = r.read_tl_bytes()?
+    let M1 = r.read_tl_bytes()?
+    InputCheckPasswordSRP {
+        srp_id,
+        A,
+        M1,
+    }
+}
+
+/// Deserialize InputCheckPasswordSRP including the constructor id.
+pub fn decode_InputCheckPasswordSRP(mut r: Reader) -> InputCheckPasswordSRP fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd27ff082u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputCheckPasswordSRP_after_id(mut r)?
+}
+
 /// TL constructor `pageTableCell` (id 0x34566b6a).
 @derive(std.Show)
 pub struct PageTableCell {
@@ -47133,6 +47191,33 @@ pub fn decode_AuthImportBotAuthorization(mut r: Reader) -> AuthImportBotAuthoriz
     decode_AuthImportBotAuthorization_after_id(mut r)?
 }
 
+/// TL constructor `auth.checkPassword` (id 0xd18b4d16).
+@derive(std.Show)
+pub struct AuthCheckPassword {
+    pub password: InputCheckPasswordSRPUnion,
+}
+
+/// Serialize AuthCheckPassword.
+pub fn encode_AuthCheckPassword(x: AuthCheckPassword, mut w: Writer) {
+    w.write_u32(0xd18b4d16u32)
+    encode_InputCheckPasswordSRPUnion(x.password, mut w)
+}
+
+/// Deserialize AuthCheckPassword fields after the constructor id.
+pub fn decode_AuthCheckPassword_after_id(mut r: Reader) -> AuthCheckPassword fails { TlError } {
+    let password = decode_InputCheckPasswordSRPUnion(mut r)?
+    AuthCheckPassword {
+        password,
+    }
+}
+
+/// Deserialize AuthCheckPassword including the constructor id.
+pub fn decode_AuthCheckPassword(mut r: Reader) -> AuthCheckPassword fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd18b4d16u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthCheckPassword_after_id(mut r)?
+}
+
 /// TL constructor `account.getPassword` (id 0x548a30f5).
 @derive(std.Show)
 pub struct AccountGetPassword {
@@ -50476,6 +50561,27 @@ pub fn decode_SecurePasswordKdfAlgoUnion(mut r: Reader) -> SecurePasswordKdfAlgo
     if id == 0x004a8537u32 { return .SecurePasswordKdfAlgoUnknown(decode_SecurePasswordKdfAlgoUnknown_after_id(mut r)?) }
     if id == 0xbbf2dda0u32 { return .SecurePasswordKdfAlgoPBKDF2HMACSHA512iter100000(decode_SecurePasswordKdfAlgoPBKDF2HMACSHA512iter100000_after_id(mut r)?) }
     if id == 0x86471d92u32 { return .SecurePasswordKdfAlgoSHA512(decode_SecurePasswordKdfAlgoSHA512_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type InputCheckPasswordSRP.
+@derive(std.Show)
+pub enum InputCheckPasswordSRPUnion {
+    InputCheckPasswordEmpty(InputCheckPasswordEmpty),
+    InputCheckPasswordSRP(InputCheckPasswordSRP),
+}
+
+pub fn encode_InputCheckPasswordSRPUnion(x: InputCheckPasswordSRPUnion, mut w: Writer) {
+    match x {
+        .InputCheckPasswordEmpty(v) => encode_InputCheckPasswordEmpty(v, mut w),
+        .InputCheckPasswordSRP(v) => encode_InputCheckPasswordSRP(v, mut w),
+    }
+}
+
+pub fn decode_InputCheckPasswordSRPUnion(mut r: Reader) -> InputCheckPasswordSRPUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x9880f658u32 { return .InputCheckPasswordEmpty(decode_InputCheckPasswordEmpty_after_id(mut r)?) }
+    if id == 0xd27ff082u32 { return .InputCheckPasswordSRP(decode_InputCheckPasswordSRP_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 

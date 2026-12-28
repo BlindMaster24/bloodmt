@@ -70,3 +70,4 @@
 - Added file persistence helpers for SessionPool and UpdatesState with temp-dir test (128 total).
 - Prepared additive v1.1.0 release notes and README status update.
 - Consolidated documentation before further feature work: rewrote README, CHANGELOG (Keep a Changelog categories, Unreleased + 1.1.0/1.0.0), DESIGN, ROADMAP, PLAN, added GETTING_STARTED/GUIDE/COOKBOOK/TESTING guides and SECURITY.md; updated AGENTS.md, package.blood and blood-resource.json to v1.1.0 on Blood 0.0.25.
+- Added SRP-6a (2FA) crypto/auth helpers and updates difference decoding/loop; 9 new tests.

@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` — stable core, **128 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers and updates difference loops with **137 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -23,11 +23,13 @@ The crypto and network layers are implemented from published specifications and 
 - RSA PKCS#1 v1.5 encryption, Telegram padded variant and key fingerprint.
 - BigInt helpers: modular exponentiation, GCD, Miller-Rabin, Pollard rho factoring, modular inverse, big-endian conversions.
 - Constant-time equality helper.
+- SRP-6a (2FA): PH1/PH2 password derivation, safe-prime/generator validation, verifier and client proof (`A`/`M1`) helpers.
 
 ### Authentication
 - `req_pq_multi` / DH handshake state machine (`handshake_start`, `handshake_step`, `perform_handshake`) with simulated server vectors.
 - DH exchange helpers (`build_pq_inner_data`, `decrypt_server_dh_answer`, `build_client_dh_encrypted`, `verify_dh_gen`).
-- Auth request builders: `send_code`, `sign_in`, `sign_up`, `resend_code`, `cancel_code`, `import_bot_authorization`, `import_authorization`, `export_authorization`, `log_out`, `reset_authorizations`.
+- Auth request builders: `send_code`, `sign_in`, `sign_up`, `resend_code`, `cancel_code`, `import_bot_authorization`, `import_authorization`, `export_authorization`, `log_out`, `reset_authorizations`, `check_password`.
+- 2FA password helpers: `parse_account_password`, `password_verifier`, `check_password_request`.
 
 ### Transports
 - Framing for abridged, intermediate and full (CRC32) MTProto transports with incremental `FrameStream`.
@@ -41,7 +43,7 @@ The crypto and network layers are implemented from published specifications and 
 
 ### Updates and clients
 - `UpdatesState` helpers (`check_pts`, `advance_pts`, `check_seq`, `advance_seq`, `advance_date`) with binary and file persistence.
-- `getState` / `getDifference` request builders.
+- `getState` / `getDifference` request builders and difference decoding/loop helpers: `apply_difference`, `fetch_difference_once`, `run_difference_loop`.
 - High-level blocking `bloodmt.Client` (plain TCP) and `bloodmt.ObfuscatedClient` with `connect`, `send_body`, `receive_events`, `rpc` and `close`.
 
 ### Tooling and CI

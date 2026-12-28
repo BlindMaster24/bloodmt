@@ -6,7 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-_Nothing yet._
+### Added
+- Telegram SRP-6a password helpers in `bloodmt.crypto`: `srp_sh`, `srp_ph1`, `srp_ph2`, `srp_generator_ok`, `srp_is_safe_prime`, `srp_validate_params`, `srp_verifier` and `srp_compute_proof` producing 256-byte `A` and `M1`.
+- `auth.checkPassword` TL builder and `bloodmt.auth` password helpers: `parse_account_password`, `password_verifier` and `check_password_request`; generated API closure now includes `auth.checkPassword`.
+- Updates difference support: `bloodmt.updates.apply_difference` decodes `updates.differenceEmpty/Difference/DifferenceSlice/DifferenceTooLong`, plus `fetch_difference_once` and `run_difference_loop` over `bloodmt.Client`.
+- Reference-vector tests for SRP-6a and difference decoding/classification.
 
 ## [1.1.0] - 2026-12-28
 

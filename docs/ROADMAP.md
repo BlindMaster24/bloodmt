@@ -36,10 +36,10 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 
 ## Post-1.1 backlog (additive, 1.x)
 
-- [ ] SRP-6a (2FA) password flow: `account.getPassword`, SRP computations and `auth.checkPassword`.
+- [x] SRP-6a (2FA) password flow: `account.getPassword`, SRP computations and `auth.checkPassword` — on main, unreleased.
 - [ ] WSS transport (`pkg/http` WebSocket/TLS layer).
 - [ ] Full TL API closure beyond the current root subset.
-- [ ] `getDifference`/`getChannelDifference` update loop integration.
+- [~] `getDifference` decoding/loop over `Client` done on main (unreleased); `getChannelDifference` pending.
 - [ ] Media upload/download (chunked `savePart`/`saveBigFilePart`, `getFile` reassembly).
 - [ ] Fake-DC harness and opt-in live test-DC suite.
 - [ ] Multi-threaded/non-blocking client runtime and reconnect policy.

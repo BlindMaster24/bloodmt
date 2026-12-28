@@ -1,0 +1,151 @@
+/// Telegram SRP-6a password proof and verifier helpers.
+namespace bloodmt.crypto
+
+/// Client-side SRP-6a proof: padded public value A and password proof M1.
+@derive(std.Show)
+pub struct SrpProof {
+    pub A: Vec<u8>
+    pub M1: Vec<u8>
+}
+
+priv fn srp_eq(a: std.bigint.BigInt, b: std.bigint.BigInt) -> bool {
+    a.sub(b).is_zero()
+}
+
+priv fn srp_rem(a: std.bigint.BigInt, b: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    try { .Some(a.rem(b)?) } catch { std.DivByZero { .. } => Option<std.bigint.BigInt>.None }
+}
+
+priv fn srp_div(a: std.bigint.BigInt, b: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
+    try { .Some(a.div(b)?) } catch { std.DivByZero { .. } => Option<std.bigint.BigInt>.None }
+}
+
+priv fn srp_bytes_of_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    out
+}
+
+priv fn srp_concat(a: [u8], b: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..a.len() { out.push(a[i]) }
+    for i in 0..b.len() { out.push(b[i]) }
+    out
+}
+
+/// SH(data, salt) := SHA256(salt || data || salt).
+pub fn srp_sh(data: [u8], salt: [u8]) -> [u8; 32] {
+    let buf: Vec<u8> = Vec.new()
+    for i in 0..salt.len() { buf.push(salt[i]) }
+    for i in 0..data.len() { buf.push(data[i]) }
+    for i in 0..salt.len() { buf.push(salt[i]) }
+    std.crypto.sha256(buf.view_of())
+}
+
+/// PH1(password, salt1, salt2) := SH(SH(password, salt1), salt2).
+pub fn srp_ph1(password: str, salt1: [u8], salt2: [u8]) -> [u8; 32] {
+    let pw = srp_bytes_of_str(password)
+    let first = srp_sh(pw.view_of(), salt1)
+    srp_sh(first, salt2)
+}
+
+/// PH2(password, salt1, salt2) := SH(PBKDF2-HMAC-SHA512(PH1, salt1, 100000, 64), salt2).
+pub fn srp_ph2(password: str, salt1: [u8], salt2: [u8]) -> Option<[u8; 32]> {
+    let first = srp_ph1(password, salt1, salt2)
+    let derived = try { std.crypto.pbkdf2_hmac_sha512(first, salt1, 100_000u32, 64u64)? } catch { std.crypto.Pbkdf2Error.InvalidIterations => return Option<[u8; 32]>.None, std.crypto.Pbkdf2Error.EmptyOutput => return Option<[u8; 32]>.None, std.crypto.Pbkdf2Error.OutputTooLong => return Option<[u8; 32]>.None }
+    Option.Some(srp_sh(derived.view_of(), salt2))
+}
+
+/// Check whether g is a valid Telegram SRP generator for prime p.
+pub fn srp_generator_ok(p: std.bigint.BigInt, g: i32) -> bool {
+    if g < 2i32 || g > 7i32 { return false }
+    let m = if g == 2i32 { 8u64 } else if g == 3i32 { 3u64 } else if g == 4i32 { 0u64 } else if g == 5i32 { 5u64 } else if g == 6i32 { 24u64 } else { 7u64 }
+    if m == 0u64 { return true }
+    let rem_b = srp_rem(p, std.bigint.BigInt.from_u64(m)) ?? return false
+    let r = rem_b.to_u64_wrapping()
+    if g == 2i32 { return r == 7u64 }
+    if g == 3i32 { return r == 2u64 }
+    if g == 5i32 { return r == 1u64 || r == 4u64 }
+    if g == 6i32 { return r == 19u64 || r == 23u64 }
+    r == 3u64 || r == 5u64 || r == 6u64
+}
+
+/// Probabilistic safe-prime test: p and (p-1)/2 are both probable primes.
+pub fn srp_is_safe_prime(p: std.bigint.BigInt, rounds: u64) -> bool {
+    if p.is_neg() || p.is_zero() { return false }
+    let one = std.bigint.BigInt.one()
+    let two = std.bigint.BigInt.from_u64(2u64)
+    if srp_eq(p.clone(), one) || srp_eq(p.clone(), two) { return false }
+    let even = srp_rem(p.clone(), two.clone()) ?? return false
+    if even.is_zero() { return false }
+    let half = srp_div(p.sub(one), two) ?? return false
+    is_probable_prime(p, rounds) && is_probable_prime(half, rounds)
+}
+
+/// Validate Telegram SRP parameters: 2048-bit safe prime p and generator g in 2..7.
+pub fn srp_validate_params(g: i32, p_bytes: [u8], rounds: u64) -> bool {
+    let p = bigint_from_be(p_bytes)
+    if p.bit_len() != 2048u64 { return false }
+    if !srp_generator_ok(p.clone(), g) { return false }
+    srp_is_safe_prime(p, rounds)
+}
+
+/// Compute the SRP verifier v := g^x mod p as 256-byte big-endian bytes.
+pub fn srp_verifier(password: str, salt1: [u8], salt2: [u8], g: i32, p_bytes: [u8]) -> Option<Vec<u8>> {
+    if g < 2i32 || g > 7i32 || p_bytes.len() == 0u64 { return Option<Vec<u8>>.None }
+    let p = bigint_from_be(p_bytes)
+    if p.is_neg() || p.is_zero() { return Option<Vec<u8>>.None }
+    let x_hash = srp_ph2(password, salt1, salt2) ?? return Option<Vec<u8>>.None
+    let x = bigint_from_be(x_hash)
+    let g_bi = std.bigint.BigInt.from_u64(g.to_u64())
+    let v = mod_pow(g_bi, x, p) ?? return Option<Vec<u8>>.None
+    bigint_to_be(v, 256u64)
+}
+
+/// Compute Telegram SRP-6a proof (A and M1) for the given password and server parameters.
+/// `random_a` must be a fresh secret random exponent (256 random bytes recommended).
+pub fn srp_compute_proof(password: str, salt1: [u8], salt2: [u8], g: i32, p_bytes: [u8], srp_B: [u8], random_a: [u8]) -> Option<SrpProof> {
+    if g < 2i32 || g > 7i32 || p_bytes.len() == 0u64 || random_a.len() < 16u64 || srp_B.len() == 0u64 { return Option<SrpProof>.None }
+    let p = bigint_from_be(p_bytes)
+    if p.is_neg() || p.is_zero() { return Option<SrpProof>.None }
+    let p_padded = bigint_to_be(p.clone(), 256u64) ?? return Option<SrpProof>.None
+    let g_bi = std.bigint.BigInt.from_u64(g.to_u64())
+    let g_padded = bigint_to_be(g_bi.clone(), 256u64) ?? return Option<SrpProof>.None
+    let a_bi = bigint_from_be(random_a)
+    if a_bi.is_zero() || a_bi.is_neg() { return Option<SrpProof>.None }
+    let b_bi = bigint_from_be(srp_B)
+    if b_bi.is_zero() || b_bi.is_neg() { return Option<SrpProof>.None }
+    if !b_bi.sub(p.clone()).is_neg() { return Option<SrpProof>.None }
+    let b_padded = bigint_to_be(b_bi.clone(), 256u64) ?? return Option<SrpProof>.None
+    let a_public = mod_pow(g_bi.clone(), a_bi.clone(), p.clone()) ?? return Option<SrpProof>.None
+    let a_padded = bigint_to_be(a_public, 256u64) ?? return Option<SrpProof>.None
+    let k = bigint_from_be(std.crypto.sha256(srp_concat(p_padded.view_of(), g_padded.view_of()).view_of()))
+    let x_hash = srp_ph2(password, salt1, salt2) ?? return Option<SrpProof>.None
+    let x = bigint_from_be(x_hash)
+    let v = mod_pow(g_bi, x.clone(), p.clone()) ?? return Option<SrpProof>.None
+    let kv = srp_rem(k.mul(v), p.clone()) ?? return Option<SrpProof>.None
+    let u = bigint_from_be(std.crypto.sha256(srp_concat(a_padded.view_of(), b_padded.view_of()).view_of()))
+    if u.is_zero() { return Option<SrpProof>.None }
+    let t = b_bi.sub(kv)
+    let t_mod = if t.is_neg() { t.add(p.clone()) } else { t }
+    if t_mod.is_neg() || t_mod.is_zero() { return Option<SrpProof>.None }
+    let exp = a_bi.add(u.mul(x))
+    let s = mod_pow(t_mod, exp, p) ?? return Option<SrpProof>.None
+    let s_padded = bigint_to_be(s, 256u64) ?? return Option<SrpProof>.None
+    let k_a = std.crypto.sha256(s_padded.view_of())
+    let hp = std.crypto.sha256(p_padded.view_of())
+    let hg = std.crypto.sha256(g_padded.view_of())
+    let hs1 = std.crypto.sha256(salt1)
+    let hs2 = std.crypto.sha256(salt2)
+    let m: Vec<u8> = Vec.new()
+    for i in 0..32u64 { m.push(hp[i] ^ hg[i]) }
+    for i in 0..32u64 { m.push(hs1[i]) }
+    for i in 0..32u64 { m.push(hs2[i]) }
+    for i in 0..256u64 { m.push(a_padded[i]) }
+    for i in 0..256u64 { m.push(b_padded[i]) }
+    for i in 0..32u64 { m.push(k_a[i]) }
+    let m1 = std.crypto.sha256(m.view_of())
+    let m1_vec: Vec<u8> = Vec.new()
+    for i in 0..32u64 { m1_vec.push(m1[i]) }
+    Option.Some(SrpProof { A: a_padded, M1: m1_vec })
+}

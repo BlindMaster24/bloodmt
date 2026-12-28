@@ -1,0 +1,108 @@
+namespace bloodmt.tests
+
+priv fn diff_state() -> bloodmt.updates.UpdatesState {
+    bloodmt.updates.UpdatesState { pts: 5i32, qts: 1i32, seq: 2i32, date: 100i32 }
+}
+
+priv fn diff_tl_state(pts: i32, seq: i32, date: i32) -> bloodmt.tl.UpdatesState {
+    bloodmt.tl.UpdatesState { pts, qts: 1i32, date, seq, unread_count: 0i32 }
+}
+
+priv fn diff_empty_bytes(seq: i32, date: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceEmpty(bloodmt.tl.UpdatesDifferenceEmpty { date, seq }, mut w)
+    w.buf
+}
+
+priv fn diff_too_long_bytes(pts: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceTooLong(bloodmt.tl.UpdatesDifferenceTooLong { pts }, mut w)
+    w.buf
+}
+
+priv fn diff_full_bytes(final_state: bloodmt.tl.UpdatesState) -> Vec<u8> {
+    let topics: Option<Vec<bloodmt.tl.ForumTopicUnion>> = Option.None
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let enc: Vec<bloodmt.tl.EncryptedMessageUnion> = Vec.new()
+    let other: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifference(bloodmt.tl.UpdatesDifference {
+        topics,
+        new_messages: msgs,
+        new_encrypted_messages: enc,
+        other_updates: other,
+        chats,
+        users,
+        state: final_state.clone(),
+    }, mut w)
+    w.buf
+}
+
+priv fn diff_slice_bytes(intermediate: bloodmt.tl.UpdatesState) -> Vec<u8> {
+    let topics: Option<Vec<bloodmt.tl.ForumTopicUnion>> = Option.None
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let enc: Vec<bloodmt.tl.EncryptedMessageUnion> = Vec.new()
+    let other: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceSlice(bloodmt.tl.UpdatesDifferenceSlice {
+        topics,
+        new_messages: msgs,
+        new_encrypted_messages: enc,
+        other_updates: other,
+        chats,
+        users,
+        intermediate_state: intermediate.clone(),
+    }, mut w)
+    w.buf
+}
+
+test "apply_difference handles differenceEmpty" {
+    let step = bloodmt.updates.apply_difference(diff_state(), diff_empty_bytes(9i32, 1234i32).view_of())
+    let ok = match step {
+        .Empty { state } => state.pts == 5i32 && state.qts == 1i32 && state.seq == 9i32 && state.date == 1234i32,
+        _ => false,
+    }
+    assert ok
+}
+
+test "apply_difference handles complete difference and counts updates" {
+    let payload = diff_full_bytes(diff_tl_state(20i32, 4i32, 200i32))
+    let step = bloodmt.updates.apply_difference(diff_state(), payload.view_of())
+    let ok = match step {
+        .Finished { state, new_messages, other_updates, chats, users } =>
+            state.pts == 20i32 && state.seq == 4i32 && state.date == 200i32 && new_messages == 0u64 && other_updates == 0u64 && chats == 0u64 && users == 0u64,
+        _ => false,
+    }
+    assert ok
+}
+
+test "apply_difference handles differenceSlice and differenceTooLong" {
+    let payload = diff_slice_bytes(diff_tl_state(11i32, 3i32, 150i32))
+    let step = bloodmt.updates.apply_difference(diff_state(), payload.view_of())
+    let ok = match step {
+        .Slice { state, .. } => state.pts == 11i32 && state.date == 150i32,
+        _ => false,
+    }
+    assert ok
+    let too_long = match bloodmt.updates.apply_difference(diff_state(), diff_too_long_bytes(99i32).view_of()) {
+        .TooLong { pts } => pts == 99i32,
+        _ => false,
+    }
+    assert too_long
+}
+
+test "apply_difference rejects malformed and trailing payloads" {
+    assert bloodmt.updates.apply_difference(diff_state(), []) is .Invalid
+    let payload = diff_empty_bytes(1i32, 2i32)
+    let extended: Vec<u8> = Vec.new()
+    for i in 0..payload.len() { extended.push(payload[i]) }
+    extended.push(0u8)
+    assert bloodmt.updates.apply_difference(diff_state(), extended.view_of()) is .Invalid
+    let wrong = bloodmt.tl.Writer.new()
+    wrong.write_u32(0x12345678u32)
+    assert bloodmt.updates.apply_difference(diff_state(), wrong.buf.view_of()) is .Invalid
+}

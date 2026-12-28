@@ -1,0 +1,154 @@
+namespace bloodmt.tests
+
+const SRP_P_HEX: str = "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552bb9ed529077096966d670c354e4abc9804f1746c08ca18217c32905e462e36ce3be39e772c180e86039b2783a2ec07a28fb5c55df06f4c52c9de2bcbf6955817183995497cea956ae515d2261898fa051015728e5a8aacaa68ffffffffffffffff"
+const SRP_A_HEX: str = "ce8736a3ad7c8260e0c5e5a457931ad19966d693e5c32414496b73d7f4e8bdaf51763d49d07a56b0a188048d61d52bd2a06e706a7a46664113e794057474d04c96b5bb151a50b27818a513cd8d6ecf037fc638b3b2f1084c58d4419735ba12c9a4391e2b3133bd660785e468569be85c7ad4f904d98a13f5e8695ff8cc5e22834228a8ea2c082ff49a07607e8e5c1278ce8091725678fde112491091bf4cf3b1759ccb32c1de0b90a074b1e3ffe179d71a292ff29ce9580c3a978793598c0e008289e7ab7783b2b75caf9152267e8c981dbb28fde07f2e11ffe1e3984097d1602c61ffd0714d9523455377c177df3be6b3c81e69f762c04be910a225f323882d"
+const SRP_B_HEX: str = "85e5c1fedfe5059ec3a90acbb79df131122c3663c4ca9f2608e25e09a86503bffec983fab1cbd2f326935046ed0f3f9e7df732bac9996052c8998850ec4c80eb12261b06369403a8f0b541d8599a89bec63875ce6655f38759fe3a78a8972cf818ca44187696540ffda3dc3d942dd83b389bb709d38168709d726758d758948c961fa79d67e64ddcd90ea554c4a526de86e7e35eb2225152157e643d94645994a25aba3703ca4c654f8354d11e6b5989cec0eb0001e55af37efdf0e7c45e1397b69b7813eec04d4d0fe599b9bd08545e5bdaa47759a083c95696fd96dcf6e30d63158255e33daa03caf367c2e883f3fca5ed7ab093d7fe281a06bf53a083d897"
+const SRP_V_HEX: str = "ac948a5a93cb9f7323729ecc09bee413e9320f7435ff9946ae022c757daeabdef65255884940aab1e69c65b5974b737c47129c8625f66790447306a63d6c95a03398d1abab05f691c57c39928956e21317b95a06d9b1608e4e61b676624fc122717c988e0cb5ca0c76903aacffcc024294369628f0dee38854672bd652ebdb9533ce2eae6f2f8674031f04a2055f074f2f0aa8cbe4fb9719129242d9b624d5ab46b2a5d24294bf5033ab2bcb0c1819084667f89c546def1c21155e2da97786a0b9c196aff806975acdcb91034a369909680fe8fe65809b41de1ca3bb4c925d865cd70d38e4998c94ab4dc7dfc490bb91c94f3e2db3b747c7e6098653b6529f04"
+const SRP_M1_HEX: str = "4bddc56cb27c441518ed98e9a46d505557a10b565d6df1915cbcdd1e49f900aa"
+const SRP_M1W_HEX: str = "9c9e547d3874f8a71288c086789a91e5d30c3cb69bb3de6f98c77f85fa44fd22"
+const SRP_PH2_HEX: str = "d75057ee64d2cbd6a84907f6b28ff52c860e177bc34051f61cae31cf3d16b809"
+
+priv fn srp_hex_val(c: u8) -> u8 {
+    if c >= '0' && c <= '9' { c - '0' }
+    else if c >= 'a' && c <= 'f' { c - 'a' + 10u8 }
+    else { 0u8 }
+}
+
+priv fn srp_arr32(a: [u8; 32]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..32u64 { out.push(a[i]) }
+    out
+}
+
+priv fn srp_hex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i + 1u64 < s.len() {
+        out.push(srp_hex_val(s.byte(i)) * 16u8 + srp_hex_val(s.byte(i + 1u64)))
+        i += 2u64
+    }
+    out
+}
+
+priv fn srp_bytes_eq(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    let i = 0u64
+    while i < a.len() {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn srp_str_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    out
+}
+
+priv fn srp_random_a() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 1u64..33u64 { out.push(i.to_u8()) }
+    out
+}
+
+priv fn srp_account(p: [u8], b: [u8]) -> bloodmt.tl.AccountPassword {
+    let s1 = srp_str_bytes("tel-salt-one-0123456789abcdef")
+    let s2 = srp_str_bytes("tel-salt-two-fedcba9876543210")
+    let p_vec: Vec<u8> = Vec.new()
+    for i in 0..p.len() { p_vec.push(p[i]) }
+    let b_vec: Vec<u8> = Vec.new()
+    for i in 0..b.len() { b_vec.push(b[i]) }
+    let algo = bloodmt.tl.PasswordKdfAlgoUnion.PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow(
+        bloodmt.tl.PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow {
+            salt1: s1,
+            salt2: s2,
+            g: 2i32,
+            p: p_vec,
+        },
+    )
+    bloodmt.tl.AccountPassword {
+        has_recovery: false,
+        has_secure_values: false,
+        has_password: true,
+        current_algo: Option.Some(algo),
+        srp_B: Option.Some(b_vec),
+        srp_id: Option.Some(123456789i64),
+        hint: Option.None,
+        email_unconfirmed_pattern: Option.None,
+        new_algo: bloodmt.tl.PasswordKdfAlgoUnion.PasswordKdfAlgoUnknown(bloodmt.tl.PasswordKdfAlgoUnknown {}),
+        new_secure_algo: bloodmt.tl.SecurePasswordKdfAlgoUnion.SecurePasswordKdfAlgoUnknown(bloodmt.tl.SecurePasswordKdfAlgoUnknown {}),
+        secure_random: Vec.new(),
+        pending_reset_date: Option.None,
+        login_email_pattern: Option.None,
+    }
+}
+
+test "SRP proof matches the independent 2048-bit reference vector" {
+    let p = srp_hex(SRP_P_HEX)
+    let s1 = srp_str_bytes("tel-salt-one-0123456789abcdef")
+    let s2 = srp_str_bytes("tel-salt-two-fedcba9876543210")
+    let b = srp_hex(SRP_B_HEX)
+    let random_a = srp_random_a()
+    let proof = bloodmt.crypto.srp_compute_proof("correct horse battery staple", s1.view_of(), s2.view_of(), 2i32, p.view_of(), b.view_of(), random_a.view_of()) ?? return
+    assert srp_bytes_eq(proof.A.view_of(), srp_hex(SRP_A_HEX).view_of())
+    assert srp_bytes_eq(proof.M1.view_of(), srp_hex(SRP_M1_HEX).view_of())
+}
+
+test "SRP wrong password produces a different proof" {
+    let p = srp_hex(SRP_P_HEX)
+    let s1 = srp_str_bytes("tel-salt-one-0123456789abcdef")
+    let s2 = srp_str_bytes("tel-salt-two-fedcba9876543210")
+    let b = srp_hex(SRP_B_HEX)
+    let random_a = srp_random_a()
+    let proof = bloodmt.crypto.srp_compute_proof("wrong password", s1.view_of(), s2.view_of(), 2i32, p.view_of(), b.view_of(), random_a.view_of()) ?? return
+    assert srp_bytes_eq(proof.A.view_of(), srp_hex(SRP_A_HEX).view_of())
+    assert srp_bytes_eq(proof.M1.view_of(), srp_hex(SRP_M1W_HEX).view_of())
+}
+
+test "SRP password derivation and verifier match reference outputs" {
+    let p = srp_hex(SRP_P_HEX)
+    let s1 = srp_str_bytes("tel-salt-one-0123456789abcdef")
+    let s2 = srp_str_bytes("tel-salt-two-fedcba9876543210")
+    let ph2 = bloodmt.crypto.srp_ph2("correct horse battery staple", s1.view_of(), s2.view_of()) ?? return
+    let ph2_bytes = srp_arr32(ph2)
+    assert srp_bytes_eq(ph2_bytes.view_of(), srp_hex(SRP_PH2_HEX).view_of())
+    let verifier = bloodmt.crypto.srp_verifier("correct horse battery staple", s1.view_of(), s2.view_of(), 2i32, p.view_of()) ?? return
+    assert srp_bytes_eq(verifier.view_of(), srp_hex(SRP_V_HEX).view_of())
+}
+
+test "SRP safe prime and generator checks follow Telegram rules" {
+    let p23 = std.bigint.BigInt.from_u64(23u64)
+    let p25 = std.bigint.BigInt.from_u64(25u64)
+    assert bloodmt.crypto.srp_is_safe_prime(p23.clone(), 8u64)
+    assert !bloodmt.crypto.srp_is_safe_prime(p25, 8u64)
+    assert bloodmt.crypto.srp_generator_ok(p23.clone(), 2i32)
+    assert bloodmt.crypto.srp_generator_ok(p23.clone(), 3i32)
+    assert !bloodmt.crypto.srp_generator_ok(p23.clone(), 5i32)
+    assert bloodmt.crypto.srp_validate_params(2i32, srp_hex(SRP_P_HEX).view_of(), 2u64)
+    assert bloodmt.crypto.srp_generator_ok(std.bigint.BigInt.from_u64(23u64), 7i32) == false
+    assert !bloodmt.crypto.srp_validate_params(9i32, srp_hex(SRP_P_HEX).view_of(), 2u64)
+}
+
+test "account password parsing and auth.checkPassword request carry the proof" {
+    let p = srp_hex(SRP_P_HEX)
+    let b = srp_hex(SRP_B_HEX)
+    let account = srp_account(p.view_of(), b.view_of())
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountPassword(account, mut w)
+    let parsed = bloodmt.auth.parse_account_password(w.buf.view_of()) ?? return
+    assert parsed.has_password && parsed.srp_id == Option.Some(123456789i64)
+    let req_bytes = bloodmt.auth.check_password_request("correct horse battery staple", parsed, srp_random_a().view_of()) ?? return
+    let r = bloodmt.tl.Reader.new(req_bytes)
+    let decoded = bloodmt.tl.decode_AuthCheckPassword(mut r)?
+    assert r.remaining() == 0u64
+    match decoded.password {
+        .InputCheckPasswordSRP(proof) => {
+            assert proof.srp_id == 123456789i64
+            assert srp_bytes_eq(proof.A.view_of(), srp_hex(SRP_A_HEX).view_of())
+            assert srp_bytes_eq(proof.M1.view_of(), srp_hex(SRP_M1_HEX).view_of())
+            assert true
+        }
+        .InputCheckPasswordEmpty(_) => assert false,
+    }
+}
