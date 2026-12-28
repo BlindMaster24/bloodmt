@@ -23,10 +23,11 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Download assembly and CDN helpers: `DownloadAssembler`, `DownloadChunk`/results, `CdnRedirectInfo`, `apply_fetched`, `get_cdn_file`/`reupload_cdn_file` builders, `decode_cdn_file`/`decode_file_hashes` decoders and generated API roots for `upload.getCdnFile`/`upload.reuploadCdnFile`.
 - [x] Auth extras: `auth.exportLoginToken`/`importLoginToken`/`acceptLoginToken` builders and `decode_login_token`; `auth.requestPasswordRecovery`/`recoverPassword`/`checkRecoveryPassword` builders and `decode_password_recovery`; generator field sanitization for the `region` keyword; generated API roots for all six auth methods.
 - [x] Test coverage for login-token/recovery builders, decoders and sanitizer; 166 tests passing.
+- [x] CDN fetch/reupload client helpers (`fetch_file_once`, `fetch_cdn_file_once`, `reupload_cdn_file_once`), offset-addressed `ctr_crypt_at`, CDN chunk decryption (`decrypt_cdn_chunk`, `DownloadAssembler.apply_cdn_chunk`) and counter-carry fix in AES-CTR; 169 tests passing.
 
 ## In progress
 
-- [~] Optional CDN fetch/reupload loop, WSS transport and non-blocking client runtime.
+- [~] WSS transport and non-blocking client runtime (optional CDN hash-verification orchestration remains).
 
 ## Pending (post-1.1 backlog)
 

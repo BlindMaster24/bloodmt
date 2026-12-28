@@ -15,14 +15,14 @@ blood lint
 
 ## Test categories
 
-- **Crypto vectors**: AES-256 ECB/IGE/CTR vectors, MTProto 2.0 KDF/encrypt/decrypt roundtrips, RSA PKCS#1 v1.5/fingerprint, BigInt math/factorization, constant-time equality.
+- **Crypto vectors**: AES-256 ECB/IGE/CTR vectors, counter-carry and offset-addressed `ctr_crypt_at` checks, MTProto 2.0 KDF/encrypt/decrypt roundtrips, RSA PKCS#1 v1.5/fingerprint, BigInt math/factorization, constant-time equality.
 - **TL codecs**: generated encode/decode roundtrips for constructors and vectors, auth request builders, malformed/truncated input failures.
 - **Transports**: abridged/intermediate/full framing, CRC corruption, partial byte-wise streams, oversized frames, `TcpTransport` loopback, obfuscated2 header and stream roundtrips.
 - **Auth**: handshake state machine with simulated server responses, DH validation/derivation helpers, nonce hashes, auth request builders, SRP-6a password proof, login-token and password-recovery builders/decoders.
 - **Session**: message ids/seq numbers, padding, request encryption, server packet decoding, RPC result/error, containers, acks, bad salt/message notifications, future salts, ping/pong, `new_session_created`, persistence.
 - **Updates/pool**: state transitions/checks, binary and file persistence, DC option tables.
 - **High-level clients**: `Client.rpc` and `ObfuscatedClient` over loopback listeners.
-- **Uploads/downloads**: part splitting and plans, builder validation, `upload.File` decoding, `DownloadAssembler` chunk ordering/bounds/overlap/completion, CDN redirect metadata, `getCdnFile`/`reuploadCdnFile` builders, `upload.CdnFile` and `Vector<FileHash>` decoders, and FakeDc upload/download request flows.
+- **Uploads/downloads**: part splitting and plans, builder validation, `upload.File` decoding, `DownloadAssembler` chunk ordering/bounds/overlap/completion, CDN redirect metadata, `getCdnFile`/`reuploadCdnFile` builders, `upload.CdnFile` and `Vector<FileHash>` decoders, CDN chunk decryption/assembly, `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once` over FakeDc, and FakeDc upload/download request flows.
 - **Fake DC flows**: `bloodmt.test.FakeDc` loopback tests for encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` (Slice/Finished/TooLong/error/LimitReached), `fetch_channel_difference_once` and media upload requests.
 
 ## Capabilities and fixtures

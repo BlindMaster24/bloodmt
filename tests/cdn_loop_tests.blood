@@ -1,0 +1,266 @@
+namespace bloodmt.tests
+
+priv fn cdt_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn cdt_pattern(n: u64, seed: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push(((i + seed * 17u64) % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn cdt_slice(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+priv fn cdt_bytes_equal(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+test "ctr_crypt_at matches continuous ctr_crypt at aligned and unaligned offsets" {
+    let key = cdt_pattern(32u64, 11u64)
+    let iv_vec = cdt_pattern(16u64, 12u64)
+    let iv: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { iv[i] = iv_vec[i] }
+    let plain = cdt_pattern(96u64, 13u64)
+    let full = bloodmt.crypto.ctr_crypt(key.view_of(), iv, plain.view_of()) ?? return
+    let whole = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv_vec.view_of(), 0u64, full.view_of()) ?? return
+    assert cdt_bytes_equal(whole.view_of(), plain.view_of())
+    let block_in = cdt_slice(full.view_of(), 16u64, 48u64)
+    let block_out = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv_vec.view_of(), 16u64, block_in.view_of()) ?? return
+    assert cdt_bytes_equal(block_out.view_of(), cdt_slice(plain.view_of(), 16u64, 48u64).view_of())
+    let odd_in = cdt_slice(full.view_of(), 21u64, 46u64)
+    let odd_out = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv_vec.view_of(), 21u64, odd_in.view_of()) ?? return
+    assert cdt_bytes_equal(odd_out.view_of(), cdt_slice(plain.view_of(), 21u64, 46u64).view_of())
+    let bad_key = cdt_pattern(31u64, 1u64)
+    let bad_iv = cdt_pattern(15u64, 1u64)
+    assert bloodmt.crypto.ctr_crypt_at(bad_key.view_of(), iv_vec.view_of(), 0u64, plain.view_of()) is .None
+    assert bloodmt.crypto.ctr_crypt_at(key.view_of(), bad_iv.view_of(), 0u64, plain.view_of()) is .None
+    let carry_iv: [u8; 16] = [0xFFu8; 16]
+    let carry_plain = cdt_pattern(64u64, 14u64)
+    let carry_cipher = bloodmt.crypto.ctr_crypt(key.view_of(), carry_iv, carry_plain.view_of()) ?? return
+    let carry_iv_bytes = cdt_pattern(16u64, 1u64)
+    for i in 0..16u64 { carry_iv_bytes[i] = 0xFFu8 }
+    let carry_offset = bloodmt.crypto.ctr_crypt_at(key.view_of(), carry_iv_bytes.view_of(), 48u64, cdt_slice(carry_cipher.view_of(), 48u64, 64u64).view_of()) ?? return
+    assert cdt_bytes_equal(carry_offset.view_of(), cdt_slice(carry_plain.view_of(), 48u64, 64u64).view_of())
+    let stream = bloodmt.crypto.CtrStream.new(key.view_of(), carry_iv) ?? return
+    let streamed = bloodmt.crypto.CtrStream.apply(mut stream, carry_plain.view_of()) ?? return
+    assert cdt_bytes_equal(streamed.view_of(), carry_cipher.view_of())
+}
+
+test "DownloadAssembler decrypts CDN chunks with redirect metadata and assembles" {
+    let key = cdt_pattern(32u64, 21u64)
+    let iv = cdt_pattern(16u64, 22u64)
+    let full = cdt_pattern(5000u64, 23u64)
+    let part0 = cdt_slice(full.view_of(), 0u64, 4096u64)
+    let part1 = cdt_slice(full.view_of(), 4096u64, 5000u64)
+    let enc0 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return
+    let enc1 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return
+    let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+    hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 1_048_576i32, hash: cdt_pattern(32u64, 24u64) })
+    let redirect = bloodmt.upload.FetchedFile.CdnRedirect {
+        dc_id: 4i32,
+        file_token: cdt_pattern(8u64, 25u64),
+        encryption_key: key.clone(),
+        encryption_iv: iv.clone(),
+        file_hashes: hashes,
+    }
+    let before = bloodmt.upload.new_download_assembler(5000u64)
+    assert before.apply_cdn_chunk(0u64, enc0.view_of()) is .NoRedirect
+    assert before.apply_fetched(0u64, redirect) is .Redirect { dc_id: 4i32 }
+    assert before.apply_cdn_chunk(4096u64, enc1.view_of()) is .Chunk(.Accepted { received: 904u64, complete: false })
+    assert before.apply_cdn_chunk(0u64, enc0.view_of()) is .Chunk(.Accepted { received: 5000u64, complete: true })
+    let assembled = before.assemble() ?? return
+    assert cdt_bytes_equal(assembled.view_of(), full.view_of())
+    let stored = match before.redirect {
+        .Some(info) => info.clone(),
+        .None => return,
+    }
+    let decrypted = bloodmt.upload.decrypt_cdn_chunk(stored, 0u64, enc0.view_of()) ?? return
+    assert cdt_bytes_equal(decrypted.view_of(), part0.view_of())
+    let bad_info = bloodmt.upload.CdnRedirectInfo {
+        dc_id: 4i32,
+        file_token: cdt_pattern(8u64, 25u64),
+        encryption_key: cdt_pattern(31u64, 21u64),
+        encryption_iv: iv.clone(),
+        file_hashes: Vec.new(),
+    }
+    assert bloodmt.upload.decrypt_cdn_chunk(bad_info, 0u64, enc0.view_of()) is .None
+}
+
+priv fn cdt_client_flow(port: u16, auth: [u8]) -> Option<u64> needs { std.sys.Net } {
+    try {
+        let key = cdt_copy(auth)
+        let client = bloodmt.Client.connect(0x7f000001u32, port, key, 900i64, 17i64, 0i64)?
+        defer client.close()
+        let token = cdt_pattern(8u64, 31u64)
+        let enc_key = cdt_pattern(32u64, 32u64)
+        let enc_iv = cdt_pattern(16u64, 33u64)
+        let location = bloodmt.tl.InputFileLocationUnion.InputFileLocation(bloodmt.tl.InputFileLocation {
+            volume_id: 7i64,
+            local_id: 8i32,
+            secret: 9i64,
+            file_reference: cdt_pattern(4u64, 34u64),
+        })
+        let mut_mask = 0u64
+        let fetched_opt = bloodmt.upload.fetch_file_once(mut client, 1_700_000_000_000_000_000u64, location, 0i64, 4096i32, false, true)?
+        match fetched_opt {
+            .Some(fetched) => match fetched {
+                .CdnRedirect { dc_id, file_token, encryption_key, encryption_iv, file_hashes } => {
+                    if dc_id == 4i32 && cdt_bytes_equal(file_token.view_of(), token.view_of()) && cdt_bytes_equal(encryption_key.view_of(), enc_key.view_of()) && cdt_bytes_equal(encryption_iv.view_of(), enc_iv.view_of()) && file_hashes.len() == 1u64 && file_hashes[0u64].offset == 0i64 {
+                        mut_mask = mut_mask | 1u64
+                    }
+                }
+                _ => {}
+            },
+            .None => {}
+        }
+        let request_token = cdt_pattern(12u64, 35u64)
+        let r1_opt = bloodmt.upload.fetch_cdn_file_once(mut client, 1_700_000_001_000_000_000u64, token.view_of(), 0i64, 4096i32)?
+        let reupload_token: Vec<u8> = match r1_opt {
+            .Some(resp) => match resp {
+                .ReuploadNeeded { request_token: got } => {
+                    if cdt_bytes_equal(got.view_of(), request_token.view_of()) { mut_mask = mut_mask | 2u64 }
+                    got
+                }
+                _ => Vec.new(),
+            },
+            .None => Vec.new(),
+        }
+        let hashes_opt = bloodmt.upload.reupload_cdn_file_once(mut client, 1_700_000_002_000_000_000u64, token.view_of(), reupload_token.view_of())?
+        match hashes_opt {
+            .Some(hashes) => {
+                if hashes.len() == 1u64 && hashes[0u64].offset == 0i64 && hashes[0u64].limit == 1_048_576i32 && hashes[0u64].hash.len() == 32u64 {
+                    mut_mask = mut_mask | 4u64
+                }
+            }
+            .None => {}
+        }
+        let r2_opt = bloodmt.upload.fetch_cdn_file_once(mut client, 1_700_000_003_000_000_000u64, token.view_of(), 0i64, 4096i32)?
+        match r2_opt {
+            .Some(resp) => match resp {
+                .Data { bytes } => {
+                    let plain_opt = bloodmt.crypto.ctr_crypt_at(enc_key.view_of(), enc_iv.view_of(), 0u64, bytes.view_of())
+                    match plain_opt {
+                        .Some(plain) => {
+                            let expected = cdt_pattern(4096u64, 36u64)
+                            if cdt_bytes_equal(plain.view_of(), expected.view_of()) { mut_mask = mut_mask | 8u64 }
+                        }
+                        .None => {}
+                    }
+                }
+                _ => {}
+            },
+            .None => {}
+        }
+        Option.Some(mut_mask)
+    } catch {
+        std.sys.IoError { .. } => Option.None,
+        bloodmt.tl.TlError { .. } => Option.None,
+    }
+}
+
+priv fn cdt_serve(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let conn = dc.accept(0x48u8)?
+    defer conn.close()
+    let token = cdt_pattern(8u64, 31u64)
+    let enc_key = cdt_pattern(32u64, 32u64)
+    let enc_iv = cdt_pattern(16u64, 33u64)
+    let request_token = cdt_pattern(12u64, 35u64)
+    let plain0 = cdt_pattern(4096u64, 36u64)
+    let enc0 = bloodmt.crypto.ctr_crypt_at(enc_key.view_of(), enc_iv.view_of(), 0u64, plain0.view_of()) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    let ok = true
+    let req1 = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let rd1 = bloodmt.tl.Reader.new(req1.body.clone())
+    let q1 = bloodmt.tl.decode_UploadGetFile(mut rd1)?
+    let loc1_ok = match q1.location {
+        .InputFileLocation(loc) => loc.volume_id == 7i64 && loc.local_id == 8i32 && loc.secret == 9i64 && loc.file_reference.len() == 4u64,
+        _ => false,
+    }
+    if !(rd1.remaining() == 0u64 && q1.offset == 0i64 && q1.limit == 4096i32 && !q1.precise && q1.cdn_supported && loc1_ok) { ok = false }
+    let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+    hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 1_048_576i32, hash: cdt_pattern(32u64, 37u64) })
+    let w1 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadFileCdnRedirect(bloodmt.tl.UploadFileCdnRedirect {
+        dc_id: 4i32,
+        file_token: token.clone(),
+        encryption_key: enc_key.clone(),
+        encryption_iv: enc_iv.clone(),
+        file_hashes: hashes.clone(),
+    }, mut w1)
+    conn.send_rpc_result(req1.message_id, w1.buf.view_of())?
+    let req2 = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let rd2 = bloodmt.tl.Reader.new(req2.body.clone())
+    let q2 = bloodmt.tl.decode_UploadGetCdnFile(mut rd2)?
+    if !(rd2.remaining() == 0u64 && cdt_bytes_equal(q2.file_token.view_of(), token.view_of()) && q2.offset == 0i64 && q2.limit == 4096i32) { ok = false }
+    let w2 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadCdnFileReuploadNeeded(bloodmt.tl.UploadCdnFileReuploadNeeded { request_token: request_token.clone() }, mut w2)
+    conn.send_rpc_result(req2.message_id, w2.buf.view_of())?
+    let req3 = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let rd3 = bloodmt.tl.Reader.new(req3.body.clone())
+    let q3 = bloodmt.tl.decode_UploadReuploadCdnFile(mut rd3)?
+    if !(rd3.remaining() == 0u64 && cdt_bytes_equal(q3.file_token.view_of(), token.view_of()) && cdt_bytes_equal(q3.request_token.view_of(), request_token.view_of())) { ok = false }
+    let w3 = bloodmt.tl.Writer.new()
+    w3.write_u32(0x1cb5c415u32)
+    w3.write_u32(1u32)
+    bloodmt.tl.encode_FileHash(bloodmt.tl.FileHash { offset: 0i64, limit: 1_048_576i32, hash: cdt_pattern(32u64, 37u64) }, mut w3)
+    conn.send_rpc_result(req3.message_id, w3.buf.view_of())?
+    let req4 = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let rd4 = bloodmt.tl.Reader.new(req4.body.clone())
+    let q4 = bloodmt.tl.decode_UploadGetCdnFile(mut rd4)?
+    if !(rd4.remaining() == 0u64 && cdt_bytes_equal(q4.file_token.view_of(), token.view_of()) && q4.offset == 0i64 && q4.limit == 4096i32) { ok = false }
+    let w4 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadCdnFile(bloodmt.tl.UploadCdnFile { bytes: enc0 }, mut w4)
+    conn.send_rpc_result(req4.message_id, w4.buf.view_of())?
+    ok
+}
+
+test "CDN fetch reupload and data helpers run over FakeDc" {
+    provide { std.sys.Net.Live, std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(8u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let port = dc.port
+        let scope_result = scope {
+            let task = fork { cdt_client_flow(port, auth.view_of()) }
+            errdefer task.cancel()
+            let server_ok = cdt_serve(dc)?
+            let mask = task.join_ok()
+            (server_ok, mask)
+        }
+        let (server_ok, mask) = scope_result
+        assert server_ok
+        assert mask == Option.Some(15u64)
+    }
+}

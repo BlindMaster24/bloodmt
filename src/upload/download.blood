@@ -148,3 +148,28 @@ pub fn DownloadAssembler.assemble(a: DownloadAssembler) -> Option<Vec<u8>> {
     if cursor != a.expected_size { return Option<Vec<u8>>.None }
     Option.Some(out)
 }
+
+/// Result of applying an encrypted CDN chunk to a DownloadAssembler.
+@derive(std.Show)
+pub enum DownloadCdnResult {
+    Chunk(DownloadChunkResult)
+    NoRedirect
+    DecryptFailed
+}
+
+/// Decrypt one encrypted CDN chunk with validated redirect metadata using AES-256-CTR at offset.
+pub fn decrypt_cdn_chunk(info: CdnRedirectInfo, offset: u64, data: [u8]) -> Option<Vec<u8>> {
+    if !info.is_valid() { return Option<Vec<u8>>.None }
+    bloodmt.crypto.ctr_crypt_at(info.encryption_key.view_of(), info.encryption_iv.view_of(), offset, data)
+}
+
+/// Decrypt and store a CDN chunk using the assembler's stored redirect metadata.
+pub fn DownloadAssembler.apply_cdn_chunk(mut a: DownloadAssembler, offset: u64, encrypted: [u8]) -> DownloadCdnResult {
+    let info = match a.redirect {
+        .Some(r) => r.clone(),
+        .None => return DownloadCdnResult.NoRedirect,
+    }
+    if !info.is_valid() { return DownloadCdnResult.DecryptFailed }
+    let plain = bloodmt.crypto.ctr_crypt_at(info.encryption_key.view_of(), info.encryption_iv.view_of(), offset, encrypted) ?? return DownloadCdnResult.DecryptFailed
+    DownloadCdnResult.Chunk(a.add_chunk(offset, plain.view_of()))
+}

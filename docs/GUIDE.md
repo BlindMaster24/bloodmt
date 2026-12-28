@@ -26,7 +26,8 @@ let value = r.read_i64()?
 ### AES
 - `bloodmt.crypto.Aes256.new(key)` builds an expanded AES-256 key schedule; `encrypt_block`/`decrypt_block` operate on 16-byte blocks.
 - `ige_encrypt(key, iv, data)` / `ige_decrypt(key, iv, data)` implement AES-256-IGE for MTProto payloads.
-- `ctr_crypt(key, iv, data)` implements one-shot AES-256-CTR.
+- `ctr_crypt(key, iv, data)` implements one-shot AES-256-CTR across 16-byte blocks with carry-safe counter increments.
+- `ctr_crypt_at(key, iv, offset, data)` applies the AES-256-CTR keystream starting at a byte offset (big-endian counter addition), used for Telegram CDN chunks.
 - `CtrStream.new(key, iv)` + `CtrStream.apply(data)` provide continuous streaming CTR encryption for obfuscated2.
 
 ### MTProto 2.0
@@ -130,6 +131,7 @@ client.close()
 - Response decoding: `decode_upload_file(data)` returns `FetchedFile.Data { bytes, mtime }`, `FetchedFile.CdnRedirect { dc_id, file_token, encryption_key, encryption_iv, file_hashes }` or `FetchedFile.Invalid`.
 - Download assembly: `new_download_assembler(expected_size)` returns `DownloadAssembler { expected_size, received, chunks, redirect }`; `complete`, `missing_bytes`, `add_chunk(offset, bytes)` (returns `DownloadChunkResult`), `set_redirect`, `apply_fetched(offset, fetched)` (returns `DownloadApplyResult`), and `assemble()` which returns the contiguous file bytes only when every byte of `expected_size` is covered.
 - CDN metadata and responses: `CdnRedirectInfo.is_valid()`; `get_cdn_file(file_token, offset, limit)` and `reupload_cdn_file(file_token, request_token)` builders; `decode_cdn_file(data)` returns `CdnFileResponse.Data`, `ReuploadNeeded` or `Invalid`; `decode_file_hashes(data)` decodes strict `Vector<FileHash>` responses.
+- CDN client and decryption helpers: `decrypt_cdn_chunk(info, offset, data)` and `DownloadAssembler.apply_cdn_chunk(offset, encrypted)` decrypt CDN chunks via AES-CTR at the file offset and store them; `fetch_file_once(client, timestamp_ns, location, offset, limit, precise, cdn_supported)`, `fetch_cdn_file_once(client, timestamp_ns, file_token, offset, limit)` and `reupload_cdn_file_once(client, timestamp_ns, file_token, request_token)` wrap the corresponding RPCs over a blocking `Client`.
 
 ## 10. Fake DC test harness
 

@@ -1,0 +1,44 @@
+/// Blocking client helpers for upload.getFile, upload.getCdnFile and upload.reuploadCdnFile.
+namespace bloodmt.upload
+
+/// Fetch one upload.getFile range over a Client and decode its upload.File result.
+pub fn fetch_file_once(mut c: bloodmt.Client, timestamp_ns: u64, location: bloodmt.tl.InputFileLocationUnion, offset: i64, limit: i32, precise: bool = false, cdn_supported: bool = false) -> Option<FetchedFile> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = get_file(location, offset, limit, precise, cdn_supported) ?? return Option<FetchedFile>.None
+    let maybe = c.rpc(timestamp_ns, body)?
+    let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+        .Some(r) => r,
+        .None => return Option<FetchedFile>.None,
+    }
+    match result {
+        Result.Ok(payload) => Option.Some(decode_upload_file(payload.view_of())),
+        Result.Err(_) => Option.None,
+    }
+}
+
+/// Fetch one upload.getCdnFile range over a Client and decode its upload.CdnFile result.
+pub fn fetch_cdn_file_once(mut c: bloodmt.Client, timestamp_ns: u64, file_token: [u8], offset: i64, limit: i32) -> Option<CdnFileResponse> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = get_cdn_file(file_token, offset, limit) ?? return Option<CdnFileResponse>.None
+    let maybe = c.rpc(timestamp_ns, body)?
+    let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+        .Some(r) => r,
+        .None => return Option<CdnFileResponse>.None,
+    }
+    match result {
+        Result.Ok(payload) => Option.Some(decode_cdn_file(payload.view_of())),
+        Result.Err(_) => Option.None,
+    }
+}
+
+/// Request CDN re-upload over a Client and decode the Vector<FileHash> response.
+pub fn reupload_cdn_file_once(mut c: bloodmt.Client, timestamp_ns: u64, file_token: [u8], request_token: [u8]) -> Option<Vec<bloodmt.tl.FileHash>> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = reupload_cdn_file(file_token, request_token) ?? return Option<Vec<bloodmt.tl.FileHash>>.None
+    let maybe = c.rpc(timestamp_ns, body)?
+    let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+        .Some(r) => r,
+        .None => return Option<Vec<bloodmt.tl.FileHash>>.None,
+    }
+    match result {
+        Result.Ok(payload) => decode_file_hashes(payload.view_of()),
+        Result.Err(_) => Option.None,
+    }
+}

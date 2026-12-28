@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers and a deterministic fake-DC harness with **166 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers and a deterministic fake-DC harness with **169 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -18,7 +18,7 @@ The crypto and network layers are implemented from published specifications and 
 - Generated codecs for the core MTProto layer and API closure: 1,075 structs and 131 unions/enums under `src/generated/`.
 
 ### Cryptography
-- AES-256 ECB block ops, IGE encrypt/decrypt and CTR mode with one-shot helpers and a continuous `CtrStream`.
+- AES-256 ECB block ops, IGE encrypt/decrypt and CTR mode with one-shot helpers, offset-addressed `ctr_crypt_at` and a continuous `CtrStream`.
 - MTProto 2.0: message key, AES key/IV derivation from auth key, payload encrypt/decrypt and auth-key id.
 - RSA PKCS#1 v1.5 encryption, Telegram padded variant and key fingerprint.
 - BigInt helpers: modular exponentiation, GCD, Miller-Rabin, Pollard rho factoring, modular inverse, big-endian conversions.
@@ -36,7 +36,7 @@ The crypto and network layers are implemented from published specifications and 
 - Framing for abridged, intermediate and full (CRC32) MTProto transports with incremental `FrameStream`.
 - Blocking `TcpTransport` over `std.sys.Net`.
 - Obfuscated2 header bootstrap with continuous AES-CTR streams and `ObfuscatedTransport`.
-- Upload/download helpers: part splitting/joining, sequential `UploadPlan`, aligned `download_ranges`, `DownloadAssembler` (out-of-order chunk assembly, bounds/overlap validation, CDN redirect metadata), `upload.saveFilePart`/`saveBigFilePart`/`getFile` builders, `upload.File` decoding and CDN `getCdnFile`/`reuploadCdnFile` builders with `upload.CdnFile`/`Vector<FileHash>` decoders.
+- Upload/download helpers: part splitting/joining, sequential `UploadPlan`, aligned `download_ranges`, `DownloadAssembler` (out-of-order chunk assembly, bounds/overlap validation, CDN redirect metadata and AES-CTR CDN chunk decryption), `upload.saveFilePart`/`saveBigFilePart`/`getFile` builders, `upload.File` decoding, CDN `getCdnFile`/`reuploadCdnFile` builders/decoders and blocking client helpers `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once`.
 
 ### Session and MTProto messages
 - Encrypted RPC requests/decoding, RPC results and errors, containers (`encode_container`, `next_container`), acknowledgements (`msgs_ack`), bad server salt, bad message notifications, future salts, time-offset adjustment.

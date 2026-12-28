@@ -256,7 +256,7 @@ pub fn ctr_crypt(key: [u8], iv: [u8; 16], data: [u8]) -> Option<Vec<u8>> {
         loop {
             if pos == 0u64 { break }
             pos -= 1u64
-            let next = counter[pos] + 1u8
+            let next = if counter[pos] == 0xFFu8 { 0u8 } else { counter[pos] + 1u8 }
             counter[pos] = next
             if next != 0u8 { break }
         }
@@ -291,7 +291,7 @@ pub fn CtrStream.apply(mut s: CtrStream, data: [u8]) -> Option<Vec<u8>> {
             loop {
                 if mut_pos == 0u64 { break }
                 mut_pos -= 1u64
-                let next = s.counter[mut_pos] + 1u8
+                let next = if s.counter[mut_pos] == 0xFFu8 { 0u8 } else { s.counter[mut_pos] + 1u8 }
                 s.counter[mut_pos] = next
                 if next != 0u8 { break }
             }
@@ -302,4 +302,48 @@ pub fn CtrStream.apply(mut s: CtrStream, data: [u8]) -> Option<Vec<u8>> {
         i += 1u64
     }
     .Some(out)
+}
+
+/// XOR data with the AES-256-CTR keystream starting at byte offset (big-endian counter).
+/// Used for Telegram CDN chunks fetched at arbitrary file offsets.
+pub fn ctr_crypt_at(key: [u8], iv: [u8], offset: u64, data: [u8]) -> Option<Vec<u8>> {
+    if iv.len != 16u64 { return Option<Vec<u8>>.None }
+    let cipher = Aes256.new(key) ?? return Option<Vec<u8>>.None
+    let counter: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { counter[i] = iv[i] }
+    let blocks = offset / 16u64
+    let skip = offset % 16u64
+    let carry: u16 = 0u16
+    let pos: u64 = 16u64
+    while pos > 0u64 {
+        pos -= 1u64
+        let add_byte = if pos >= 8u64 { ((blocks >> ((15u64 - pos) * 8u64)) & 0xFFu64).to_u16() } else { 0u16 }
+        let sum = counter[pos].to_u16() + add_byte + carry
+        counter[pos] = (sum & 0xFFu16).to_u8()
+        carry = sum >> 8u16
+    }
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    let first: bool = true
+    while i < data.len {
+        let ks = cipher.encrypt_block(counter)
+        let start = if first { skip } else { 0u64 }
+        let avail = 16u64 - start
+        let remaining = data.len - i
+        let take = if remaining < avail { remaining } else { avail }
+        for j in 0..take {
+            out.push(data[i + j] ^ ks[start + j])
+        }
+        i += take
+        first = false
+        let p: u64 = 16u64
+        loop {
+            if p == 0u64 { break }
+            p -= 1u64
+            let next = if counter[p] == 0xFFu8 { 0u8 } else { counter[p] + 1u8 }
+            counter[p] = next
+            if next != 0u8 { break }
+        }
+    }
+    Option.Some(out)
 }

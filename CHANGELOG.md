@@ -25,10 +25,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Tests for download assembly, CDN builders/decoders and FakeDc download flow.
 - Auth extras: login-token builders `export_login_token`, `import_login_token`, `accept_login_token` and `decode_login_token` for `auth.LoginToken` token/migrate/success variants; password-recovery builders `request_password_recovery`, `recover_password`, `check_recovery_password` and `decode_password_recovery` for `auth.PasswordRecovery`.
 - Generated API closure extended with `auth.exportLoginToken`, `auth.importLoginToken`, `auth.acceptLoginToken`, `auth.requestPasswordRecovery`, `auth.recoverPassword` and `auth.checkRecoveryPassword` (1,075 structs, 131 unions/enums total).
-- Tests for login-token/password-recovery builders, response decoders and keyword sanitization (166 total).
+- Tests for login-token/password-recovery builders, response decoders and keyword sanitization.
+- CDN stream helpers: `ctr_crypt_at(key, iv, offset, data)` in `bloodmt.crypto`; `decrypt_cdn_chunk(info, offset, data)` and `DownloadAssembler.apply_cdn_chunk(offset, encrypted)` in `bloodmt.upload` decrypt CDN chunks with stored redirect metadata and assemble them.
+- Blocking CDN client helpers: `fetch_file_once`, `fetch_cdn_file_once` and `reupload_cdn_file_once` over `bloodmt.Client`.
+- Tests for offset AES-CTR, CDN chunk decryption/assembly, counter carry and FakeDc fetch/reupload flow (169 total).
 
 ### Fixed
 - TL code generator sanitizes the `region` Blood keyword in generated field names (`region_`), fixing codegen for `authorization` schema fields.
+- AES-CTR counter increment wraps `0xFF` bytes without trapping in `ctr_crypt`, `CtrStream.apply` and `ctr_crypt_at`.
 
 ## [1.1.0] - 2026-12-28
 

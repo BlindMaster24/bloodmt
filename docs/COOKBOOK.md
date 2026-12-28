@@ -179,7 +179,32 @@ for i in 0..ranges.len() {
 let file_bytes = assembler.assemble() ?? return
 ```
 
-`add_chunk` rejects empty, out-of-range, overlapping and post-completion chunks; `assemble` returns bytes only when the complete `[0, total_size)` range is covered. For CDN redirects, `assembler.redirect` holds `CdnRedirectInfo { dc_id, file_token, encryption_key, encryption_iv, file_hashes }`; build `upload.getCdnFile` requests with `bloodmt.upload.get_cdn_file(token, offset, limit)`, decode responses with `decode_cdn_file`, and call `bloodmt.upload.reupload_cdn_file(token, request_token)` followed by `decode_file_hashes` when `CdnFileResponse.ReuploadNeeded` arrives.
+`add_chunk` rejects empty, out-of-range, overlapping and post-completion chunks; `assemble` returns bytes only when the complete `[0, total_size)` range is covered. For CDN redirects, `assembler.redirect` holds `CdnRedirectInfo { dc_id, file_token, encryption_key, encryption_iv, file_hashes }`.
+
+Blocking helpers wrap the whole CDN flow:
+
+```blood
+let fetched = bloodmt.upload.fetch_file_once(mut client, ts, location, 0i64, 4096i32, false, true)? ?? return
+match fetched {
+    .CdnRedirect { file_token, .. } => {
+        let chunk = bloodmt.upload.fetch_cdn_file_once(mut client, ts2, file_token.view_of(), 0i64, 4096i32)? ?? return
+        match chunk {
+            .ReuploadNeeded { request_token } => {
+                let hashes = bloodmt.upload.reupload_cdn_file_once(mut client, ts3, file_token.view_of(), request_token.view_of())? ?? return
+                // retry fetch after re-upload; hashes carry verification ranges
+            }
+            .Data { bytes } => {
+                // decrypt and insert using the stored redirect metadata:
+                let applied = assembler.apply_cdn_chunk(0u64, bytes.view_of())
+            }
+            .Invalid => {}
+        }
+    }
+    _ => {}
+}
+```
+
+Alternatively `decrypt_cdn_chunk(info, offset, encrypted)` decrypts a CDN chunk without an assembler; `get_cdn_file` and `reupload_cdn_file` remain available as raw builders with `decode_cdn_file`/`decode_file_hashes`.
 
 ## Channel differences
 
