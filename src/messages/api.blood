@@ -159,3 +159,156 @@ pub fn read_history(peer: bloodmt.tl.InputPeerUnion, max_id: i32) -> Vec<u8> {
     bloodmt.tl.encode_MessagesReadHistory(req, mut w)
     w.buf
 }
+
+/// Optional flags and fields for messages.sendMedia.
+@derive(std.Show)
+pub struct SendMediaOptions {
+    pub silent: bool = false
+    pub background: bool = false
+    pub clear_draft: bool = false
+    pub noforwards: bool = false
+    pub update_stickersets_order: bool = false
+    pub invert_media: bool = false
+    pub allow_paid_floodskip: bool = false
+    pub reply_to: Option<bloodmt.tl.InputReplyToUnion> = Option.None
+    pub reply_markup: Option<bloodmt.tl.ReplyMarkupUnion> = Option.None
+    pub entities: Option<Vec<bloodmt.tl.MessageEntityUnion>> = Option.None
+    pub schedule_date: Option<i32> = Option.None
+    pub schedule_repeat_period: Option<i32> = Option.None
+    pub send_as: Option<bloodmt.tl.InputPeerUnion> = Option.None
+    pub quick_reply_shortcut: Option<bloodmt.tl.InputQuickReplyShortcutUnion> = Option.None
+    pub effect: Option<i64> = Option.None
+    pub allow_paid_stars: Option<i64> = Option.None
+    pub suggested_post: Option<bloodmt.tl.SuggestedPost> = Option.None
+}
+
+/// Build messages.sendMedia request bytes.
+pub fn send_media(peer: bloodmt.tl.InputPeerUnion, media: bloodmt.tl.InputMediaUnion, message: str, random_id: i64, options: SendMediaOptions = SendMediaOptions {}) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesSendMedia {
+        silent: options.silent,
+        background: options.background,
+        clear_draft: options.clear_draft,
+        noforwards: options.noforwards,
+        update_stickersets_order: options.update_stickersets_order,
+        invert_media: options.invert_media,
+        allow_paid_floodskip: options.allow_paid_floodskip,
+        peer: peer.clone(),
+        reply_to: options.reply_to.clone(),
+        media: media.clone(),
+        message: msg_bytes(message),
+        random_id,
+        reply_markup: options.reply_markup.clone(),
+        entities: options.entities.clone(),
+        schedule_date: options.schedule_date,
+        schedule_repeat_period: options.schedule_repeat_period,
+        send_as: options.send_as.clone(),
+        quick_reply_shortcut: options.quick_reply_shortcut.clone(),
+        effect: options.effect,
+        allow_paid_stars: options.allow_paid_stars,
+        suggested_post: options.suggested_post.clone(),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSendMedia(req, mut w)
+    w.buf
+}
+
+/// Optional flags and fields for messages.forwardMessages.
+@derive(std.Show)
+pub struct ForwardMessagesOptions {
+    pub silent: bool = false
+    pub background: bool = false
+    pub with_my_score: bool = false
+    pub drop_author: bool = false
+    pub drop_media_captions: bool = false
+    pub noforwards: bool = false
+    pub allow_paid_floodskip: bool = false
+    pub from_ephemeral: bool = false
+    pub top_msg_id: Option<i32> = Option.None
+    pub reply_to: Option<bloodmt.tl.InputReplyToUnion> = Option.None
+    pub schedule_date: Option<i32> = Option.None
+    pub schedule_repeat_period: Option<i32> = Option.None
+    pub send_as: Option<bloodmt.tl.InputPeerUnion> = Option.None
+    pub quick_reply_shortcut: Option<bloodmt.tl.InputQuickReplyShortcutUnion> = Option.None
+    pub effect: Option<i64> = Option.None
+    pub video_timestamp: Option<i32> = Option.None
+    pub allow_paid_stars: Option<i64> = Option.None
+    pub suggested_post: Option<bloodmt.tl.SuggestedPost> = Option.None
+}
+
+/// Build messages.forwardMessages request bytes; None if ids/random_ids are empty or lengths differ.
+pub fn forward_messages(from_peer: bloodmt.tl.InputPeerUnion, ids: [i32], random_ids: [i64], to_peer: bloodmt.tl.InputPeerUnion, options: ForwardMessagesOptions = ForwardMessagesOptions {}) -> Option<Vec<u8>> {
+    if ids.len == 0u64 || ids.len != random_ids.len { return Option<Vec<u8>>.None }
+    let ids_vec: Vec<i32> = Vec.new()
+    let rnd_vec: Vec<i64> = Vec.new()
+    for i in 0..ids.len {
+        ids_vec.push(ids[i])
+        rnd_vec.push(random_ids[i])
+    }
+    let req = bloodmt.tl.MessagesForwardMessages {
+        silent: options.silent,
+        background: options.background,
+        with_my_score: options.with_my_score,
+        drop_author: options.drop_author,
+        drop_media_captions: options.drop_media_captions,
+        noforwards: options.noforwards,
+        allow_paid_floodskip: options.allow_paid_floodskip,
+        from_ephemeral: options.from_ephemeral,
+        from_peer: from_peer.clone(),
+        id: ids_vec,
+        random_id: rnd_vec,
+        to_peer: to_peer.clone(),
+        top_msg_id: options.top_msg_id,
+        reply_to: options.reply_to.clone(),
+        schedule_date: options.schedule_date,
+        schedule_repeat_period: options.schedule_repeat_period,
+        send_as: options.send_as.clone(),
+        quick_reply_shortcut: options.quick_reply_shortcut.clone(),
+        effect: options.effect,
+        video_timestamp: options.video_timestamp,
+        allow_paid_stars: options.allow_paid_stars,
+        suggested_post: options.suggested_post.clone(),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesForwardMessages(req, mut w)
+    Option.Some(w.buf)
+}
+
+/// Build messages.search request bytes.
+pub fn search(peer: bloodmt.tl.InputPeerUnion, query: str, filter: bloodmt.tl.MessagesFilterUnion, min_date: i32, max_date: i32, offset_id: i32, add_offset: i32, limit: i32, max_id: i32, min_id: i32, hash: i64 = 0i64, from_id: Option<bloodmt.tl.InputPeerUnion> = Option.None, saved_peer_id: Option<bloodmt.tl.InputPeerUnion> = Option.None, saved_reaction: Option<Vec<bloodmt.tl.ReactionUnion>> = Option.None, top_msg_id: Option<i32> = Option.None) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesSearch {
+        peer: peer.clone(),
+        q: msg_bytes(query),
+        from_id: from_id.clone(),
+        saved_peer_id: saved_peer_id.clone(),
+        saved_reaction: saved_reaction.clone(),
+        top_msg_id,
+        filter: filter.clone(),
+        min_date,
+        max_date,
+        offset_id,
+        add_offset,
+        limit,
+        max_id,
+        min_id,
+        hash,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSearch(req, mut w)
+    w.buf
+}
+
+/// Build messages.getPeerDialogs request bytes.
+pub fn get_peer_dialogs(peers: Vec<bloodmt.tl.InputDialogPeerUnion>) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesGetPeerDialogs { peers: peers.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetPeerDialogs(req, mut w)
+    w.buf
+}
+
+/// Build messages.setTyping request bytes.
+pub fn set_typing(peer: bloodmt.tl.InputPeerUnion, action: bloodmt.tl.SendMessageActionUnion, top_msg_id: Option<i32> = Option.None) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesSetTyping { peer: peer.clone(), top_msg_id, action: action.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSetTyping(req, mut w)
+    w.buf
+}

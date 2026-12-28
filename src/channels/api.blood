@@ -24,3 +24,65 @@ pub fn leave_channel(channel: bloodmt.tl.InputChannelUnion) -> Vec<u8> {
     bloodmt.tl.encode_ChannelsLeaveChannel(req, mut w)
     w.buf
 }
+
+priv fn channel_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+/// Optional flags and fields for channels.createChannel.
+@derive(std.Show)
+pub struct CreateChannelOptions {
+    pub broadcast: bool = false
+    pub megagroup: bool = false
+    pub for_import: bool = false
+    pub forum: bool = false
+    pub geo_point: Option<bloodmt.tl.InputGeoPointUnion> = Option.None
+    pub address: Option<str> = Option.None
+    pub ttl_period: Option<i32> = Option.None
+}
+
+/// Build channels.createChannel request bytes.
+pub fn create_channel(title: str, about: str, options: CreateChannelOptions = CreateChannelOptions {}) -> Vec<u8> {
+    let addr: Option<Vec<u8>> = match options.address {
+        .Some(s) => Option.Some(channel_bytes(s)),
+        .None => Option.None,
+    }
+    let req = bloodmt.tl.ChannelsCreateChannel {
+        broadcast: options.broadcast,
+        megagroup: options.megagroup,
+        for_import: options.for_import,
+        forum: options.forum,
+        title: channel_bytes(title),
+        about: channel_bytes(about),
+        geo_point: options.geo_point.clone(),
+        address: addr,
+        ttl_period: options.ttl_period,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsCreateChannel(req, mut w)
+    w.buf
+}
+
+/// Build channels.inviteToChannel request bytes.
+pub fn invite_to_channel(channel: bloodmt.tl.InputChannelUnion, users: Vec<bloodmt.tl.InputUserUnion>) -> Vec<u8> {
+    let req = bloodmt.tl.ChannelsInviteToChannel { channel: channel.clone(), users: users.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsInviteToChannel(req, mut w)
+    w.buf
+}
+
+/// Build channels.getParticipants request bytes.
+pub fn get_participants(channel: bloodmt.tl.InputChannelUnion, filter: bloodmt.tl.ChannelParticipantsFilterUnion, offset: i32, limit: i32, hash: i64 = 0i64) -> Vec<u8> {
+    let req = bloodmt.tl.ChannelsGetParticipants {
+        channel: channel.clone(),
+        filter: filter.clone(),
+        offset,
+        limit,
+        hash,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsGetParticipants(req, mut w)
+    w.buf
+}

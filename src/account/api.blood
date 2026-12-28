@@ -1,0 +1,35 @@
+/// TL request builders for account profile and presence operations.
+namespace bloodmt.account
+
+priv fn account_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+/// Build account.updateProfile request bytes with optional profile fields.
+pub fn update_profile(first_name: Option<str> = Option.None, last_name: Option<str> = Option.None, about: Option<str> = Option.None) -> Vec<u8> {
+    let first: Option<Vec<u8>> = match first_name {
+        .Some(s) => Option.Some(account_bytes(s)),
+        .None => Option.None,
+    }
+    let last: Option<Vec<u8>> = match last_name {
+        .Some(s) => Option.Some(account_bytes(s)),
+        .None => Option.None,
+    }
+    let bio: Option<Vec<u8>> = match about {
+        .Some(s) => Option.Some(account_bytes(s)),
+        .None => Option.None,
+    }
+    let req = bloodmt.tl.AccountUpdateProfile { first_name: first, last_name: last, about: bio }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountUpdateProfile(req, mut w)
+    w.buf
+}
+
+/// Build account.updateStatus request bytes (offline true/false Bool).
+pub fn update_status(offline: bool) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountUpdateStatus(bloodmt.tl.AccountUpdateStatus { offline }, mut w)
+    w.buf
+}

@@ -4,7 +4,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 
 ## Done
 
-- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,107 structs, 137 unions/enums).
+- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,151 structs, 141 unions/enums).
 - [x] Crypto: AES-256 ECB/IGE/CTR + continuous `CtrStream`, MTProto 2.0 KDF/encrypt/decrypt, RSA/PKCS#1 v1.5/fingerprint, BigInt mod_pow/GCD/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
 - [x] Auth: `req_pq_multi`/DH handshake state machine + simulated server vectors, exchange helpers, auth request builders (sendCode/signIn/signUp/resendCode/cancelCode/importBotAuthorization/importAuthorization/exportAuthorization/logOut/resetAuthorizations).
 - [x] Transport: abridged/intermediate/full framing with CRC and incremental stream, `TcpTransport`, obfuscated2 header/streams/`ObfuscatedTransport`, loopback and fault tests.
@@ -25,6 +25,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Test coverage for login-token/recovery builders, decoders and sanitizer; 166 tests passing.
 - [x] Audit hardening and CDN hash verification; 182 tests passing.
 - [x] Blocking reconnect/multi-DC runtime helpers: `ReconnectPolicy`, `DcEndpoint`, `DcPool` (connect main/download/upload, endpoint table, pooled reconnect) and `Client.reconnect`/`reconnect_with_policy` preserving session state.
+- [x] TL API closure expansion #3: added messages.sendMedia/forwardMessages/search/getPeerDialogs/setTyping, channels.createChannel/inviteToChannel/getParticipants, account.updateProfile/updateStatus roots with deterministic regeneration and typed builders (`SendMediaOptions`, `ForwardMessagesOptions`, `CreateChannelOptions`, account builders); 220 tests passing.
 - [x] High-level blocking updates runtime: `run_updates` (getState + sequential getDifference slices with events/state), `run_channel_difference`, `UpdatesRuntime` save/load hooks, `ProcessedUpdate` common update decoding and `apply_update` pts gap/duplicate detection; FakeDc tests for sequential batches, empty differences, pts gaps, channel differences, persistence and malformed responses; 217 tests passing.
 - [x] End-to-end login/auth flow orchestration: `request_code`, `sign_in_with_code`, `check_password_login`, `login_with_code` with typed `AuthOutcome`/`AuthError`/`AuthStage`, SentCode channel/payment/success classification, SRP 2FA via deterministic server verifier/proof validation (`srp_compute_b`/`srp_server_expected_m1`/`srp_server_verify`) and FakeDc happy/2FA/signup/error/malformed tests; 213 tests passing.
 - [x] Deterministic audit/fuzz hardening for new orchestration/reconnect code: UploadPolicy boundaries/plan validation, download_ranges coverage, ReconnectPolicy delay invariants, TL f64 bit patterns/vector guards, random malformed decoders and SHA-256 file hash range mutation checks; 209 tests passing.

@@ -385,3 +385,18 @@ match outcome.status {
 // Channel updates:
 let channel_outcome = bloodmt.updates.run_channel_difference(mut client, timestamp_ns, channel, filter, channel_pts, 100i32, 8u64)?
 ```
+
+## Media, forwarding, search and channel management
+
+```blood
+let media_body = bloodmt.messages.send_media(peer, media, "caption", random_id, bloodmt.messages.SendMediaOptions { silent: true })
+let fwd_body = bloodmt.messages.forward_messages(from_peer, [10i32], [random_id], to_peer) ?? return
+let search_body = bloodmt.messages.search(peer, "needle", filter, 0i32, 0i32, 0i32, 0i32, 20i32, 0i32, 0i32)
+let typing_body = bloodmt.messages.set_typing(peer, bloodmt.tl.SendMessageActionUnion.SendMessageTypingAction(bloodmt.tl.SendMessageTypingAction {}))
+let dialogs_body = bloodmt.messages.get_peer_dialogs(peers)
+let create_body = bloodmt.channels.create_channel("Title", "About", bloodmt.channels.CreateChannelOptions { megagroup: true })
+let invite_body = bloodmt.channels.invite_to_channel(channel, users)
+let participants_body = bloodmt.channels.get_participants(channel, filter, 0i32, 100i32)
+let profile_body = bloodmt.account.update_profile(Option.Some("Ann"), Option.Some("Lee"))
+let status_body = bloodmt.account.update_status(true)
+```

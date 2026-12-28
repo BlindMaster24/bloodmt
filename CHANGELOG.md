@@ -42,7 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - TL API closure expanded with `messages.getHistory`, `messages.getDialogs`, `messages.getMessages`, `messages.readHistory`, `contacts.getContacts` and `channels.getChannels`; typed builders in `bloodmt.messages`, `bloodmt.contacts` and `bloodmt.channels`; generated API closure now totals 1,099 structs and 136 unions/enums.
 - Blocking reconnect and multi-DC helpers: `ReconnectPolicy` (validated deterministic capped backoff), `DcEndpoint`/`DcPool` (endpoint table, pooled main/download/upload connects, pooled reconnect), `Client.reconnect` (connect-then-swap preserving session state) and `Client.reconnect_with_policy`.
 - CDN hash verification helpers in `bloodmt.upload`: `verify_file_hash`, `verify_file_hashes` (constant-time SHA-256 range checks, fail-closed on empty lists), `CdnHashCheck` and `DownloadAssembler.check_cdn_hashes`; tests cover valid/invalid/incomplete/missing metadata and FakeDc CDN plaintext verification.
-- WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (217 total).
+- WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (220 total).
 
 ### Fixed
 - TL code generator sanitizes the `region` Blood keyword in generated field names (`region_`), fixing codegen for `authorization` schema fields.

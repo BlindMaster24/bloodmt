@@ -1,0 +1,154 @@
+namespace bloodmt.tests
+
+priv fn axp_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 44i64 })
+}
+
+priv fn axp_channel(channel_id: i64) -> bloodmt.tl.InputChannelUnion {
+    bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id, access_hash: 55i64 })
+}
+
+priv fn axp_bytes_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn axp_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+test "sendMedia forwardMessages and search builders encode common messaging options" {
+    let media = bloodmt.tl.InputMediaUnion.InputMediaEmpty(bloodmt.tl.InputMediaEmpty {})
+    let send_opts = bloodmt.messages.SendMediaOptions {
+        silent: true,
+        noforwards: true,
+        schedule_date: Option.Some(1700000000i32),
+    }
+    let raw = bloodmt.messages.send_media(axp_peer(10i64), media, "caption", 999i64, send_opts)
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_MessagesSendMedia(mut r)?
+    assert r.remaining() == 0u64
+    assert req.silent && req.noforwards && !req.background && !req.invert_media
+    assert req.random_id == 999i64 && req.schedule_date == Option.Some(1700000000i32)
+    assert axp_bytes_eq(req.message.view_of(), axp_str("caption").view_of())
+    match req.media {
+        .InputMediaEmpty(_) => assert true,
+        _ => assert false,
+    }
+    let fwd_opts = bloodmt.messages.ForwardMessagesOptions {
+        drop_author: true,
+        with_my_score: true,
+        top_msg_id: Option.Some(5i32),
+    }
+    let fwd_opt = bloodmt.messages.forward_messages(axp_peer(1i64), [10i32, 11i32], [100i64, 101i64], axp_peer(2i64), fwd_opts)
+    let fwd = match fwd_opt {
+        .Some(v) => v,
+        .None => return,
+    }
+    let rf = bloodmt.tl.Reader.new(fwd)
+    let freqs = bloodmt.tl.decode_MessagesForwardMessages(mut rf)?
+    assert freqs.drop_author && freqs.with_my_score && freqs.top_msg_id == Option.Some(5i32)
+    assert freqs.id.len() == 2u64 && freqs.id[1u64] == 11i32 && freqs.random_id[1u64] == 101i64
+    assert bloodmt.messages.forward_messages(axp_peer(1i64), [], [], axp_peer(2i64)) is .None
+    assert bloodmt.messages.forward_messages(axp_peer(1i64), [1i32], [1i64, 2i64], axp_peer(2i64)) is .None
+    let filter = bloodmt.tl.MessagesFilterUnion.InputMessagesFilterEmpty(bloodmt.tl.InputMessagesFilterEmpty {})
+    let search_raw = bloodmt.messages.search(axp_peer(3i64), "needle", filter, 10i32, 20i32, 30i32, 0i32, 50i32, 60i32, 70i32, 7i64, Option.Some(axp_peer(4i64)), Option.None, Option.None, Option.Some(8i32))
+    let rs = bloodmt.tl.Reader.new(search_raw)
+    let sreq = bloodmt.tl.decode_MessagesSearch(mut rs)?
+    assert rs.remaining() == 0u64 && sreq.limit == 50i32 && sreq.hash == 7i64 && sreq.top_msg_id == Option.Some(8i32)
+    assert axp_bytes_eq(sreq.q.view_of(), axp_str("needle").view_of())
+    assert sreq.from_id is .Some { .. } && sreq.saved_peer_id is .None
+    match sreq.filter {
+        .InputMessagesFilterEmpty(_) => assert true,
+        _ => assert false,
+    }
+}
+
+test "setTyping peerDialogs and channel management builders encode fields" {
+    let typing_action = bloodmt.tl.SendMessageActionUnion.SendMessageTypingAction(bloodmt.tl.SendMessageTypingAction {})
+    let typing_raw = bloodmt.messages.set_typing(axp_peer(9i64), typing_action, Option.Some(7i32))
+    let rt = bloodmt.tl.Reader.new(typing_raw)
+    let treq = bloodmt.tl.decode_MessagesSetTyping(mut rt)?
+    assert rt.remaining() == 0u64 && treq.top_msg_id == Option.Some(7i32)
+    match treq.action {
+        .SendMessageTypingAction(_) => assert true,
+        _ => assert false,
+    }
+    let peers: Vec<bloodmt.tl.InputDialogPeerUnion> = Vec.new()
+    peers.push(bloodmt.tl.InputDialogPeerUnion.InputDialogPeer(bloodmt.tl.InputDialogPeer { peer: axp_peer(12i64) }))
+    let dialogs_raw = bloodmt.messages.get_peer_dialogs(peers)
+    let rd = bloodmt.tl.Reader.new(dialogs_raw)
+    let dreq = bloodmt.tl.decode_MessagesGetPeerDialogs(mut rd)?
+    assert rd.remaining() == 0u64 && dreq.peers.len() == 1u64
+    let create_opts = bloodmt.channels.CreateChannelOptions {
+        megagroup: true,
+        geo_point: Option.Some(bloodmt.tl.InputGeoPointUnion.InputGeoPointEmpty(bloodmt.tl.InputGeoPointEmpty {})),
+        address: Option.Some("NYC"),
+        ttl_period: Option.Some(3600i32),
+    }
+    let create_raw = bloodmt.channels.create_channel("Title", "About", create_opts)
+    let rc = bloodmt.tl.Reader.new(create_raw)
+    let creq = bloodmt.tl.decode_ChannelsCreateChannel(mut rc)?
+    assert rc.remaining() == 0u64 && !creq.broadcast && creq.megagroup && !creq.for_import && !creq.forum
+    assert creq.ttl_period == Option.Some(3600i32) && creq.geo_point is .Some { .. }
+    assert axp_bytes_eq(creq.title.view_of(), axp_str("Title").view_of())
+    assert axp_bytes_eq(creq.about.view_of(), axp_str("About").view_of())
+    match creq.address {
+        .Some(a) => assert axp_bytes_eq(a.view_of(), axp_str("NYC").view_of()),
+        .None => assert false,
+    }
+    let users: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+    users.push(bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id: 21i64, access_hash: 22i64 }))
+    let inv_raw = bloodmt.channels.invite_to_channel(axp_channel(111i64), users)
+    let ri = bloodmt.tl.Reader.new(inv_raw)
+    let ireq = bloodmt.tl.decode_ChannelsInviteToChannel(mut ri)?
+    assert ri.remaining() == 0u64 && ireq.users.len() == 1u64
+    let pfilter = bloodmt.tl.ChannelParticipantsFilterUnion.ChannelParticipantsRecent(bloodmt.tl.ChannelParticipantsRecent {})
+    let part_raw = bloodmt.channels.get_participants(axp_channel(111i64), pfilter, 5i32, 50i32, 9i64)
+    let rp = bloodmt.tl.Reader.new(part_raw)
+    let preq = bloodmt.tl.decode_ChannelsGetParticipants(mut rp)?
+    assert rp.remaining() == 0u64 && preq.offset == 5i32 && preq.limit == 50i32 && preq.hash == 9i64
+    match preq.filter {
+        .ChannelParticipantsRecent(_) => assert true,
+        _ => assert false,
+    }
+}
+
+test "account profile and status builders encode optional fields and Bool" {
+    let raw = bloodmt.account.update_profile(Option.Some("Ann"), Option.Some("Lee"), Option.Some("bio"))
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_AccountUpdateProfile(mut r)?
+    assert r.remaining() == 0u64
+    match req.first_name {
+        .Some(v) => assert axp_bytes_eq(v.view_of(), axp_str("Ann").view_of()),
+        .None => assert false,
+    }
+    match req.last_name {
+        .Some(v) => assert axp_bytes_eq(v.view_of(), axp_str("Lee").view_of()),
+        .None => assert false,
+    }
+    match req.about {
+        .Some(v) => assert axp_bytes_eq(v.view_of(), axp_str("bio").view_of()),
+        .None => assert false,
+    }
+    let empty_raw = bloodmt.account.update_profile()
+    let re = bloodmt.tl.Reader.new(empty_raw)
+    let ereq = bloodmt.tl.decode_AccountUpdateProfile(mut re)?
+    assert ereq.first_name is .None && ereq.last_name is .None && ereq.about is .None
+    let off_raw = bloodmt.account.update_status(true)
+    let ro = bloodmt.tl.Reader.new(off_raw)
+    let oreq = bloodmt.tl.decode_AccountUpdateStatus(mut ro)?
+    assert oreq.offline && ro.remaining() == 0u64
+    let on_raw = bloodmt.account.update_status(false)
+    assert on_raw.len() == 8u64
+    let rn = bloodmt.tl.Reader.new(on_raw)
+    let nreq = bloodmt.tl.decode_AccountUpdateStatus(mut rn)?
+    assert !nreq.offline
+}

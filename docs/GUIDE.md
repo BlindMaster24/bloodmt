@@ -152,10 +152,11 @@ Blocking client loops such as `run_difference_loop` are tested by forking the cl
 
 ## 11. Additional API request builders
 
-- `bloodmt.messages`: `send_message(peer, message, random_id, SendMessageOptions)`, `edit_message(peer, id, text, EditMessageOptions)` (layer 237 unified `messages.editMessage`), `delete_messages(ids, revoke)`, `get_history(...)`, `get_dialogs(...)`, `get_messages(ids)` and `read_history(peer, max_id)` return TL payloads ready for `Client.rpc` / `WssClient.rpc`.
+- `bloodmt.messages`: `send_message(peer, message, random_id, SendMessageOptions)`, `send_media(peer, media, message, random_id, SendMediaOptions)`, `forward_messages(from_peer, ids, random_ids, to_peer, ForwardMessagesOptions)` (returns None on empty/mismatched id vectors), `search(peer, query, filter, min_date, max_date, offset_id, add_offset, limit, max_id, min_id, hash, from_id, saved_peer_id, saved_reaction, top_msg_id)`, `get_peer_dialogs(peers)`, `set_typing(peer, action, top_msg_id)`, `edit_message(peer, id, text, EditMessageOptions)` (layer 237 unified `messages.editMessage`), `delete_messages(ids, revoke)`, `get_history(...)`, `get_dialogs(...)`, `get_messages(ids)` and `read_history(peer, max_id)` return TL payloads ready for `Client.rpc` / `WssClient.rpc`.
 - `bloodmt.contacts.get_contacts(hash)` builds `contacts.getContacts` (hash 0 for a full snapshot); `resolve_username(username, referer)` builds `contacts.resolveUsername`.
-- `bloodmt.channels.get_channels(channels)`, `join_channel(channel, for_news)` and `leave_channel(channel)` build `channels.getChannels`/`joinChannel`/`leaveChannel`.
+- `bloodmt.channels.get_channels(channels)`, `join_channel(channel, for_news)`, `leave_channel(channel)`, `create_channel(title, about, CreateChannelOptions)` (note `geo_point` and `address` share schema flag bit 2 and should be supplied together), `invite_to_channel(channel, users)` and `get_participants(channel, filter, offset, limit, hash)` build the corresponding channel requests.
 - `bloodmt.users.get_full_user(id)`, `get_full_user_by_id(user_id, access_hash)` and `get_users(ids)` build `users.getFullUser`/`users.getUsers`.
+- `bloodmt.account.update_profile(first_name, last_name, about)` and `update_status(offline)` build `account.updateProfile`/`account.updateStatus`.
 - Generated response codecs for these calls (`messages.MessagesUnion`, `messages.DialogsUnion`, `messages.Chats`, `contacts.Contacts`, etc.) live in `src/generated/api.blood`.
 
 ## 12. End-to-end login flow over a blocking Client
