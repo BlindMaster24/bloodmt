@@ -40,7 +40,7 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 - [x] WSS transport done on main (unreleased): `WssTransport`/`WssClient` over pinned `pkg/http` `WsConn` (raw binary WebSocket MTProto packets, TLS 1.3 `wss://`, fail-closed defaults, loopback tests).
 - [ ] Full TL API closure beyond the current root subset.
 - [x] `getDifference` decoding/loop and `getChannelDifference` builder/classifier done on main (unreleased).
-- [~] Media upload/download helpers done on main (unreleased): chunking, `UploadPlan`, `download_ranges`, save/getFile builders, `upload.File` decoding, `DownloadAssembler` assembly/CDN metadata, `getCdnFile`/`reuploadCdnFile` builders/decoders, CDN chunk decryption via offset AES-CTR and blocking `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once` helpers; optional hash-verification orchestration over `file_hashes` remains.
+- [~] Media upload/download helpers done on main (unreleased): chunking, `UploadPlan`, `download_ranges`, save/getFile builders, `upload.File` decoding, `DownloadAssembler` assembly/CDN metadata, `getCdnFile`/`reuploadCdnFile` builders/decoders, CDN chunk decryption via offset AES-CTR and blocking `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once` helpers; SHA-256 `file_hashes` verification (`verify_file_hash`/`verify_file_hashes`/`DownloadAssembler.check_cdn_hashes`) done on main (unreleased).
 - [x] Reusable fake-DC harness (`bloodmt.test.FakeDc`) and loopback integration flows (RPC results/errors, updates difference loop, channel difference fetch, media upload) done on main (unreleased).
 - [ ] Opt-in live test-DC suite.
 - [x] Auth extras done on main (unreleased): login-token QR builders/decoders and password-recovery request builders/decoders.

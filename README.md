@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **180 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **182 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -37,7 +37,7 @@ The crypto and network layers are implemented from published specifications and 
 - Blocking `TcpTransport` over `std.sys.Net`.
 - Obfuscated2 header bootstrap with continuous AES-CTR streams and `ObfuscatedTransport`.
 - WSS transport (`WssTransport`, `WssClient`) over `pkg/http` `WsConn` with raw binary WebSocket messages, TLS 1.3 via `wss://`, fail-closed insecure/private-address defaults and configurable frame/timeouts.
-- Upload/download helpers: part splitting/joining, sequential `UploadPlan`, aligned `download_ranges`, `DownloadAssembler` (out-of-order chunk assembly, bounds/overlap validation, CDN redirect metadata and AES-CTR CDN chunk decryption), `upload.saveFilePart`/`saveBigFilePart`/`getFile` builders, `upload.File` decoding, CDN `getCdnFile`/`reuploadCdnFile` builders/decoders and blocking client helpers `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once`.
+- Upload/download helpers: part splitting/joining, sequential `UploadPlan`, aligned `download_ranges`, `DownloadAssembler` (out-of-order chunk assembly, bounds/overlap validation, CDN redirect metadata and AES-CTR CDN chunk decryption), `upload.saveFilePart`/`saveBigFilePart`/`getFile` builders, `upload.File` decoding, CDN `getCdnFile`/`reuploadCdnFile` builders/decoders, SHA-256 `file_hashes` verification (`verify_file_hash`/`verify_file_hashes`/`DownloadAssembler.check_cdn_hashes`) and blocking client helpers `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once`.
 
 ### Session and MTProto messages
 - Encrypted RPC requests/decoding, RPC results and errors, containers (`encode_container`, `next_container`), acknowledgements (`msgs_ack`), bad server salt, bad message notifications, future salts, time-offset adjustment.

@@ -204,7 +204,17 @@ match fetched {
 }
 ```
 
-Alternatively `decrypt_cdn_chunk(info, offset, encrypted)` decrypts a CDN chunk without an assembler; `get_cdn_file` and `reupload_cdn_file` remain available as raw builders with `decode_cdn_file`/`decode_file_hashes`.
+After all chunks are applied, verify the redirect hashes against the assembled plaintext:
+
+```blood
+match assembler.check_cdn_hashes() {
+    .Valid => {}, // integrity verified against file_hashes
+    .Invalid => { /* reject downloaded content */ }
+    .Incomplete | .NoRedirect | .NoHashes => {}
+}
+```
+
+`verify_file_hash(data, file_hash)` / `verify_file_hashes(data, hashes)` can also verify individual ranges or other byte buffers directly. Alternatively `decrypt_cdn_chunk(info, offset, encrypted)` decrypts a CDN chunk without an assembler; `get_cdn_file` and `reupload_cdn_file` remain available as raw builders with `decode_cdn_file`/`decode_file_hashes`.
 
 ## Channel differences
 

@@ -1,0 +1,124 @@
+namespace bloodmt.tests
+
+priv fn cht_data(n: u64, seed: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push(((i + seed * 19u64) % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn cht_slice(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+priv fn cht_hash(data: [u8], offset: i64, limit: i32) -> bloodmt.tl.FileHash {
+    let start = offset.to_u64()
+    let end = start + limit.to_u64()
+    let digest = std.crypto.sha256(data[start..end])
+    let hash: Vec<u8> = Vec.new()
+    for i in 0..32u64 { hash.push(digest[i]) }
+    bloodmt.tl.FileHash { offset, limit, hash }
+}
+
+priv fn cht_bytes_equal(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+test "verify_file_hash and verify_file_hashes check SHA-256 ranges" {
+    let data = cht_data(5000u64, 3u64)
+    let h0 = cht_hash(data.view_of(), 0i64, 2048i32)
+    let h1 = cht_hash(data.view_of(), 2048i64, 2048i32)
+    let h2 = cht_hash(data.view_of(), 4096i64, 904i32)
+    assert bloodmt.upload.verify_file_hash(data.view_of(), h0.clone())
+    assert bloodmt.upload.verify_file_hash(data.view_of(), h2.clone())
+    let mut_hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+    mut_hashes.push(h0.clone())
+    mut_hashes.push(h1.clone())
+    mut_hashes.push(h2.clone())
+    assert bloodmt.upload.verify_file_hashes(data.view_of(), mut_hashes.clone())
+    let corrupted = data.clone()
+    corrupted[0u64] ^= 1u8
+    assert !bloodmt.upload.verify_file_hash(corrupted.view_of(), h0.clone())
+    assert !bloodmt.upload.verify_file_hashes(corrupted.view_of(), mut_hashes.clone())
+    let bad_hash = h0.clone()
+    bad_hash.hash[0u64] ^= 1u8
+    assert !bloodmt.upload.verify_file_hash(data.view_of(), bad_hash)
+    assert !bloodmt.upload.verify_file_hashes(data.view_of(), [])
+    let short_hash = bloodmt.tl.FileHash { offset: 0i64, limit: 10i32, hash: cht_data(31u64, 1u64) }
+    assert !bloodmt.upload.verify_file_hash(data.view_of(), short_hash)
+    let bad_offset = bloodmt.tl.FileHash { offset: -1i64, limit: 10i32, hash: cht_data(32u64, 1u64) }
+    assert !bloodmt.upload.verify_file_hash(data.view_of(), bad_offset)
+    let bad_limit = bloodmt.tl.FileHash { offset: 0i64, limit: 0i32, hash: cht_data(32u64, 1u64) }
+    assert !bloodmt.upload.verify_file_hash(data.view_of(), bad_limit)
+    let oob = bloodmt.tl.FileHash { offset: 4991i64, limit: 10i32, hash: h0.hash.clone() }
+    assert !bloodmt.upload.verify_file_hash(data.view_of(), oob)
+}
+
+test "DownloadAssembler.check_cdn_hashes reports valid invalid incomplete and missing metadata" {
+    let plain = cht_data(5000u64, 7u64)
+    let key = cht_data(32u64, 9u64)
+    let iv = cht_data(16u64, 11u64)
+    let part0 = cht_slice(plain.view_of(), 0u64, 4096u64)
+    let part1 = cht_slice(plain.view_of(), 4096u64, 5000u64)
+    let enc0 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return
+    let enc1 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return
+    let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+    hashes.push(cht_hash(plain.view_of(), 0i64, 2500i32))
+    hashes.push(cht_hash(plain.view_of(), 2500i64, 2500i32))
+    let redirect = bloodmt.upload.FetchedFile.CdnRedirect {
+        dc_id: 4i32,
+        file_token: cht_data(8u64, 13u64),
+        encryption_key: key.clone(),
+        encryption_iv: iv.clone(),
+        file_hashes: hashes.clone(),
+    }
+    let no_redirect = bloodmt.upload.new_download_assembler(5000u64)
+    assert no_redirect.check_cdn_hashes() is .NoRedirect
+    let assembler = bloodmt.upload.new_download_assembler(5000u64)
+    assert assembler.apply_fetched(0u64, redirect.clone()) is .Redirect { dc_id: 4i32 }
+    assert assembler.check_cdn_hashes() is .Incomplete
+    assert assembler.apply_cdn_chunk(4096u64, enc1.view_of()) is .Chunk(.Accepted { received: 904u64, complete: false })
+    assert assembler.apply_cdn_chunk(0u64, enc0.view_of()) is .Chunk(.Accepted { received: 5000u64, complete: true })
+    assert assembler.check_cdn_hashes() is .Valid
+    let no_hashes_redirect = bloodmt.upload.FetchedFile.CdnRedirect {
+        dc_id: 4i32,
+        file_token: cht_data(8u64, 13u64),
+        encryption_key: key.clone(),
+        encryption_iv: iv.clone(),
+        file_hashes: Vec.new(),
+    }
+    let no_hashes = bloodmt.upload.new_download_assembler(5000u64)
+    assert no_hashes.apply_fetched(0u64, no_hashes_redirect) is .Redirect { dc_id: 4i32 }
+    assert no_hashes.check_cdn_hashes() is .NoHashes
+    let wrong_hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+    wrong_hashes.push(cht_hash(cht_data(5000u64, 99u64).view_of(), 0i64, 5000i32))
+    let bad_redirect = bloodmt.upload.FetchedFile.CdnRedirect {
+        dc_id: 4i32,
+        file_token: cht_data(8u64, 13u64),
+        encryption_key: key,
+        encryption_iv: iv,
+        file_hashes: wrong_hashes,
+    }
+    let bad_assembler = bloodmt.upload.new_download_assembler(5000u64)
+    assert bad_assembler.apply_fetched(0u64, bad_redirect) is .Redirect { dc_id: 4i32 }
+    assert bad_assembler.apply_cdn_chunk(0u64, enc0.view_of()) is .Chunk(.Accepted { received: 4096u64, complete: false })
+    assert bad_assembler.apply_cdn_chunk(4096u64, enc1.view_of()) is .Chunk(.Accepted { received: 5000u64, complete: true })
+    assert bad_assembler.check_cdn_hashes() is .Invalid
+    let assembled = bad_assembler.assemble() ?? return
+    assert cht_bytes_equal(assembled.view_of(), plain.view_of())
+}

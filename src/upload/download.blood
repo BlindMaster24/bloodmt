@@ -173,3 +173,50 @@ pub fn DownloadAssembler.apply_cdn_chunk(mut a: DownloadAssembler, offset: u64, 
     let plain = bloodmt.crypto.ctr_crypt_at(info.encryption_key.view_of(), info.encryption_iv.view_of(), offset, encrypted) ?? return DownloadCdnResult.DecryptFailed
     DownloadCdnResult.Chunk(a.add_chunk(offset, plain.view_of()))
 }
+
+/// Verify one fileHash entry against a byte buffer using constant-time SHA-256 comparison.
+pub fn verify_file_hash(data: [u8], file_hash: bloodmt.tl.FileHash) -> bool {
+    if file_hash.hash.len() != 32u64 { return false }
+    if file_hash.offset < 0i64 || file_hash.limit <= 0i32 { return false }
+    let off = file_hash.offset.to_u64()
+    let lim = file_hash.limit.to_u64()
+    if off > data.len || lim > data.len - off { return false }
+    let digest = std.crypto.sha256(data[off..off + lim])
+    let digest_vec: Vec<u8> = Vec.new()
+    for i in 0..32u64 { digest_vec.push(digest[i]) }
+    bloodmt.crypto.constant_time_eq(file_hash.hash.view_of(), digest_vec.view_of())
+}
+
+/// Verify a non-empty list of fileHash entries against a byte buffer (fail-closed on empty).
+pub fn verify_file_hashes(data: [u8], hashes: Vec<bloodmt.tl.FileHash>) -> bool {
+    if hashes.len() == 0u64 { return false }
+    for i in 0..hashes.len() {
+        if !verify_file_hash(data, hashes[i].clone()) { return false }
+    }
+    true
+}
+
+/// Outcome of checking a completed DownloadAssembler against its CDN redirect file hashes.
+@derive(std.Show, std.Eq)
+pub enum CdnHashCheck {
+    Valid
+    Invalid
+    Incomplete
+    NoRedirect
+    NoHashes
+}
+
+/// Verify the assembler's assembled plaintext against redirect file_hashes when complete.
+pub fn DownloadAssembler.check_cdn_hashes(a: DownloadAssembler) -> CdnHashCheck {
+    let info = match a.redirect {
+        .Some(r) => r.clone(),
+        .None => return CdnHashCheck.NoRedirect,
+    }
+    if info.file_hashes.len() == 0u64 { return CdnHashCheck.NoHashes }
+    if !a.complete() { return CdnHashCheck.Incomplete }
+    let bytes = match a.assemble() {
+        .Some(v) => v,
+        .None => return CdnHashCheck.Invalid,
+    }
+    if verify_file_hashes(bytes.view_of(), info.file_hashes.clone()) { CdnHashCheck.Valid } else { CdnHashCheck.Invalid }
+}
