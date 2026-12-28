@@ -1,0 +1,122 @@
+namespace bloodmt.tests
+
+priv fn art_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+test "login token builders encode export import and accept requests" {
+    let raw = bloodmt.auth.export_login_token(1234i32, "api-hash", [10i64, 20i64])
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_AuthExportLoginToken(mut r)?
+    assert req.api_id == 1234i32
+    assert req.api_hash.len() == 8u64 && req.api_hash[0u64] == 'a'
+    assert req.except_ids.len() == 2u64 && req.except_ids[0u64] == 10i64 && req.except_ids[1u64] == 20i64
+    assert r.remaining() == 0u64
+    let raw_default = bloodmt.auth.export_login_token(99i32, "h")
+    let rd = bloodmt.tl.Reader.new(raw_default)
+    let reqd = bloodmt.tl.decode_AuthExportLoginToken(mut rd)?
+    assert reqd.api_id == 99i32 && reqd.except_ids.len() == 0u64 && rd.remaining() == 0u64
+    let token = art_bytes("qr-token")
+    let imp = bloodmt.auth.import_login_token(token.view_of())
+    let ri = bloodmt.tl.Reader.new(imp)
+    let reqi = bloodmt.tl.decode_AuthImportLoginToken(mut ri)?
+    assert reqi.token.len() == 8u64 && reqi.token[0u64] == 'q' && ri.remaining() == 0u64
+    let acc = bloodmt.auth.accept_login_token(token.view_of())
+    let ra = bloodmt.tl.Reader.new(acc)
+    let reqa = bloodmt.tl.decode_AuthAcceptLoginToken(mut ra)?
+    assert reqa.token.len() == 8u64 && reqa.token[7u64] == 'n' && ra.remaining() == 0u64
+}
+
+test "password recovery builders encode request recover and check requests" {
+    let req_raw = bloodmt.auth.request_password_recovery()
+    let rr = bloodmt.tl.Reader.new(req_raw)
+    let _ = bloodmt.tl.decode_AuthRequestPasswordRecovery(mut rr)?
+    assert rr.remaining() == 0u64
+    let rec = bloodmt.auth.recover_password("12345")
+    let r1 = bloodmt.tl.Reader.new(rec)
+    let req1 = bloodmt.tl.decode_AuthRecoverPassword(mut r1)?
+    assert req1.code.len() == 5u64 && req1.code[0u64] == '1' && req1.new_settings is .None && r1.remaining() == 0u64
+    let settings = bloodmt.tl.AccountPasswordInputSettings {
+        new_algo: Option.Some(bloodmt.tl.PasswordKdfAlgoUnion.PasswordKdfAlgoUnknown(bloodmt.tl.PasswordKdfAlgoUnknown {})),
+        new_password_hash: Option.Some(art_bytes("hash")),
+        hint: Option.Some(art_bytes("hint")),
+        email: Option.Some(art_bytes("user@example.com")),
+        new_secure_settings: Option.None,
+    }
+    let rec2 = bloodmt.auth.recover_password("67890", Option.Some(settings))
+    let r2 = bloodmt.tl.Reader.new(rec2)
+    let req2 = bloodmt.tl.decode_AuthRecoverPassword(mut r2)?
+    assert req2.code.len() == 5u64 && req2.code[0u64] == '6'
+    let settings_ok = match req2.new_settings {
+        .Some(s) => match s.hint {
+            .Some(h) => h.len() == 4u64 && h[0u64] == 'h',
+            .None => false,
+        },
+        .None => false,
+    }
+    assert settings_ok
+    assert r2.remaining() == 0u64
+    let chk = bloodmt.auth.check_recovery_password("abc")
+    let rc = bloodmt.tl.Reader.new(chk)
+    let reqc = bloodmt.tl.decode_AuthCheckRecoveryPassword(mut rc)?
+    assert reqc.code.len() == 3u64 && reqc.code[0u64] == 'a' && rc.remaining() == 0u64
+}
+
+test "decode_login_token handles token migrate success and malformed payloads" {
+    let w1 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthLoginToken(bloodmt.tl.AuthLoginToken { expires: 1700000100i32, token: art_bytes("tok") }, mut w1)
+    let ok1 = match bloodmt.auth.decode_login_token(w1.buf.view_of()) {
+        .Some(value) => match value {
+            .AuthLoginToken(v) => v.expires == 1700000100i32 && v.token.len() == 3u64,
+            _ => false,
+        },
+        .None => false,
+    }
+    assert ok1
+    let w2 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthLoginTokenMigrateTo(bloodmt.tl.AuthLoginTokenMigrateTo { dc_id: 2i32, token: art_bytes("mig") }, mut w2)
+    let ok2 = match bloodmt.auth.decode_login_token(w2.buf.view_of()) {
+        .Some(value) => match value {
+            .AuthLoginTokenMigrateTo(v) => v.dc_id == 2i32 && v.token.len() == 3u64,
+            _ => false,
+        },
+        .None => false,
+    }
+    assert ok2
+    let w3 = bloodmt.tl.Writer.new()
+    let authz = bloodmt.tl.AuthAuthorizationUnion.AuthAuthorizationSignUpRequired(bloodmt.tl.AuthAuthorizationSignUpRequired { terms_of_service: Option.None })
+    bloodmt.tl.encode_AuthLoginTokenSuccess(bloodmt.tl.AuthLoginTokenSuccess { authorization: authz }, mut w3)
+    let ok3 = match bloodmt.auth.decode_login_token(w3.buf.view_of()) {
+        .Some(value) => match value {
+            .AuthLoginTokenSuccess(v) => match v.authorization {
+                .AuthAuthorizationSignUpRequired(_) => true,
+                _ => false,
+            },
+            _ => false,
+        },
+        .None => false,
+    }
+    assert ok3
+    let trailing: Vec<u8> = Vec.new()
+    for i in 0..w1.buf.len() { trailing.push(w1.buf[i]) }
+    trailing.push(0u8)
+    assert bloodmt.auth.decode_login_token(trailing.view_of()) is .None
+    let wrong = bloodmt.tl.Writer.new()
+    wrong.write_u32(0x12345678u32)
+    assert bloodmt.auth.decode_login_token(wrong.buf.view_of()) is .None
+    assert bloodmt.auth.decode_login_token([]) is .None
+}
+
+test "decode_password_recovery decodes pattern and rejects malformed payloads" {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthPasswordRecovery(bloodmt.tl.AuthPasswordRecovery { email_pattern: art_bytes("a***@example.com") }, mut w)
+    let parsed = bloodmt.auth.decode_password_recovery(w.buf.view_of()) ?? return
+    assert parsed.email_pattern.len() == 16u64 && parsed.email_pattern[0u64] == 'a' && parsed.email_pattern[1u64] == '*'
+    let trailing: Vec<u8> = Vec.new()
+    for i in 0..w.buf.len() { trailing.push(w.buf[i]) }
+    trailing.push(0u8)
+    assert bloodmt.auth.decode_password_recovery(trailing.view_of()) is .None
+    assert bloodmt.auth.decode_password_recovery([]) is .None
+}

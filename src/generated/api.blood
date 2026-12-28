@@ -24222,6 +24222,108 @@ pub fn decode_WebPageNotModified(mut r: Reader) -> WebPageNotModified fails { Tl
     decode_WebPageNotModified_after_id(mut r)?
 }
 
+/// TL constructor `authorization` (id 0xad01d61d).
+@derive(std.Show)
+pub struct Authorization {
+    pub current: bool,
+    pub official_app: bool,
+    pub password_pending: bool,
+    pub encrypted_requests_disabled: bool,
+    pub call_requests_disabled: bool,
+    pub unconfirmed: bool,
+    pub sim_bind_primary: bool,
+    pub hash: i64,
+    pub device_model: Vec<u8>,
+    pub platform: Vec<u8>,
+    pub system_version: Vec<u8>,
+    pub api_id: i32,
+    pub app_name: Vec<u8>,
+    pub app_version: Vec<u8>,
+    pub date_created: i32,
+    pub date_active: i32,
+    pub ip: Vec<u8>,
+    pub country: Vec<u8>,
+    pub region_: Vec<u8>,
+}
+
+/// Serialize Authorization.
+pub fn encode_Authorization(x: Authorization, mut w: Writer) {
+    w.write_u32(0xad01d61du32)
+    let flags: u32 = 0u32
+    if x.current { flags = flags | (1u32 << 0u32) }
+    if x.official_app { flags = flags | (1u32 << 1u32) }
+    if x.password_pending { flags = flags | (1u32 << 2u32) }
+    if x.encrypted_requests_disabled { flags = flags | (1u32 << 3u32) }
+    if x.call_requests_disabled { flags = flags | (1u32 << 4u32) }
+    if x.unconfirmed { flags = flags | (1u32 << 5u32) }
+    if x.sim_bind_primary { flags = flags | (1u32 << 6u32) }
+    w.write_u32(flags)
+    w.write_i64(x.hash)
+    w.write_tl_bytes(x.device_model)
+    w.write_tl_bytes(x.platform)
+    w.write_tl_bytes(x.system_version)
+    w.write_i32(x.api_id)
+    w.write_tl_bytes(x.app_name)
+    w.write_tl_bytes(x.app_version)
+    w.write_i32(x.date_created)
+    w.write_i32(x.date_active)
+    w.write_tl_bytes(x.ip)
+    w.write_tl_bytes(x.country)
+    w.write_tl_bytes(x.region_)
+}
+
+/// Deserialize Authorization fields after the constructor id.
+pub fn decode_Authorization_after_id(mut r: Reader) -> Authorization fails { TlError } {
+    let flags = r.read_u32()?
+    let current = (flags & (1u32 << 0u32)) != 0u32
+    let official_app = (flags & (1u32 << 1u32)) != 0u32
+    let password_pending = (flags & (1u32 << 2u32)) != 0u32
+    let encrypted_requests_disabled = (flags & (1u32 << 3u32)) != 0u32
+    let call_requests_disabled = (flags & (1u32 << 4u32)) != 0u32
+    let unconfirmed = (flags & (1u32 << 5u32)) != 0u32
+    let sim_bind_primary = (flags & (1u32 << 6u32)) != 0u32
+    let hash = r.read_i64()?
+    let device_model = r.read_tl_bytes()?
+    let platform = r.read_tl_bytes()?
+    let system_version = r.read_tl_bytes()?
+    let api_id = r.read_i32()?
+    let app_name = r.read_tl_bytes()?
+    let app_version = r.read_tl_bytes()?
+    let date_created = r.read_i32()?
+    let date_active = r.read_i32()?
+    let ip = r.read_tl_bytes()?
+    let country = r.read_tl_bytes()?
+    let region_ = r.read_tl_bytes()?
+    Authorization {
+        current,
+        official_app,
+        password_pending,
+        encrypted_requests_disabled,
+        call_requests_disabled,
+        unconfirmed,
+        sim_bind_primary,
+        hash,
+        device_model,
+        platform,
+        system_version,
+        api_id,
+        app_name,
+        app_version,
+        date_created,
+        date_active,
+        ip,
+        country,
+        region_,
+    }
+}
+
+/// Deserialize Authorization including the constructor id.
+pub fn decode_Authorization(mut r: Reader) -> Authorization fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xad01d61du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_Authorization_after_id(mut r)?
+}
+
 /// TL constructor `account.password` (id 0x957b50fb).
 @derive(std.Show)
 pub struct AccountPassword {
@@ -24368,6 +24470,129 @@ pub fn decode_AccountPassword(mut r: Reader) -> AccountPassword fails { TlError 
     let id = r.read_u32()?
     if id != 0x957b50fbu32 { fail TlError { at: r.pos - 4u64 } }
     decode_AccountPassword_after_id(mut r)?
+}
+
+/// TL constructor `account.passwordInputSettings` (id 0xc23727c9).
+@derive(std.Show)
+pub struct AccountPasswordInputSettings {
+    pub new_algo: Option<PasswordKdfAlgoUnion>,
+    pub new_password_hash: Option<Vec<u8>>,
+    pub hint: Option<Vec<u8>>,
+    pub email: Option<Vec<u8>>,
+    pub new_secure_settings: Option<SecureSecretSettings>,
+}
+
+/// Serialize AccountPasswordInputSettings.
+pub fn encode_AccountPasswordInputSettings(x: AccountPasswordInputSettings, mut w: Writer) {
+    w.write_u32(0xc23727c9u32)
+    let flags: u32 = 0u32
+    if x.new_algo is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.new_password_hash is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.hint is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.email is .Some(_) { flags = flags | (1u32 << 1u32) }
+    if x.new_secure_settings is .Some(_) { flags = flags | (1u32 << 2u32) }
+    w.write_u32(flags)
+    match x.new_algo {
+        .Some(v) => {
+            encode_PasswordKdfAlgoUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.new_password_hash {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.hint {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.email {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.new_secure_settings {
+        .Some(v) => {
+            encode_SecureSecretSettings(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize AccountPasswordInputSettings fields after the constructor id.
+pub fn decode_AccountPasswordInputSettings_after_id(mut r: Reader) -> AccountPasswordInputSettings fails { TlError } {
+    let flags = r.read_u32()?
+    let new_algo: Option<PasswordKdfAlgoUnion> = Option<PasswordKdfAlgoUnion>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = decode_PasswordKdfAlgoUnion(mut r)?
+        new_algo = .Some(fv)
+    }
+    let new_password_hash: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        new_password_hash = .Some(fv)
+    }
+    let hint: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        hint = .Some(fv)
+    }
+    let email: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        email = .Some(fv)
+    }
+    let new_secure_settings: Option<SecureSecretSettings> = Option<SecureSecretSettings>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = decode_SecureSecretSettings(mut r)?
+        new_secure_settings = .Some(fv)
+    }
+    AccountPasswordInputSettings {
+        new_algo,
+        new_password_hash,
+        hint,
+        email,
+        new_secure_settings,
+    }
+}
+
+/// Deserialize AccountPasswordInputSettings including the constructor id.
+pub fn decode_AccountPasswordInputSettings(mut r: Reader) -> AccountPasswordInputSettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xc23727c9u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountPasswordInputSettings_after_id(mut r)?
+}
+
+/// TL constructor `auth.passwordRecovery` (id 0x137948a5).
+@derive(std.Show)
+pub struct AuthPasswordRecovery {
+    pub email_pattern: Vec<u8>,
+}
+
+/// Serialize AuthPasswordRecovery.
+pub fn encode_AuthPasswordRecovery(x: AuthPasswordRecovery, mut w: Writer) {
+    w.write_u32(0x137948a5u32)
+    w.write_tl_bytes(x.email_pattern)
+}
+
+/// Deserialize AuthPasswordRecovery fields after the constructor id.
+pub fn decode_AuthPasswordRecovery_after_id(mut r: Reader) -> AuthPasswordRecovery fails { TlError } {
+    let email_pattern = r.read_tl_bytes()?
+    AuthPasswordRecovery {
+        email_pattern,
+    }
+}
+
+/// Deserialize AuthPasswordRecovery including the constructor id.
+pub fn decode_AuthPasswordRecovery(mut r: Reader) -> AuthPasswordRecovery fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x137948a5u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthPasswordRecovery_after_id(mut r)?
 }
 
 /// TL constructor `chatInviteExported` (id 0xa22cbd96).
@@ -33532,6 +33757,41 @@ pub fn decode_SecurePasswordKdfAlgoSHA512(mut r: Reader) -> SecurePasswordKdfAlg
     decode_SecurePasswordKdfAlgoSHA512_after_id(mut r)?
 }
 
+/// TL constructor `secureSecretSettings` (id 0x1527bcac).
+@derive(std.Show)
+pub struct SecureSecretSettings {
+    pub secure_algo: SecurePasswordKdfAlgoUnion,
+    pub secure_secret: Vec<u8>,
+    pub secure_secret_id: i64,
+}
+
+/// Serialize SecureSecretSettings.
+pub fn encode_SecureSecretSettings(x: SecureSecretSettings, mut w: Writer) {
+    w.write_u32(0x1527bcacu32)
+    encode_SecurePasswordKdfAlgoUnion(x.secure_algo, mut w)
+    w.write_tl_bytes(x.secure_secret)
+    w.write_i64(x.secure_secret_id)
+}
+
+/// Deserialize SecureSecretSettings fields after the constructor id.
+pub fn decode_SecureSecretSettings_after_id(mut r: Reader) -> SecureSecretSettings fails { TlError } {
+    let secure_algo = decode_SecurePasswordKdfAlgoUnion(mut r)?
+    let secure_secret = r.read_tl_bytes()?
+    let secure_secret_id = r.read_i64()?
+    SecureSecretSettings {
+        secure_algo,
+        secure_secret,
+        secure_secret_id,
+    }
+}
+
+/// Deserialize SecureSecretSettings including the constructor id.
+pub fn decode_SecureSecretSettings(mut r: Reader) -> SecureSecretSettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x1527bcacu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_SecureSecretSettings_after_id(mut r)?
+}
+
 /// TL constructor `inputCheckPasswordEmpty` (id 0x9880f658).
 @derive(std.Show)
 pub struct InputCheckPasswordEmpty {
@@ -35516,6 +35776,95 @@ pub fn decode_Theme(mut r: Reader) -> Theme fails { TlError } {
     let id = r.read_u32()?
     if id != 0xa00e67d6u32 { fail TlError { at: r.pos - 4u64 } }
     decode_Theme_after_id(mut r)?
+}
+
+/// TL constructor `auth.loginToken` (id 0x629f1980).
+@derive(std.Show)
+pub struct AuthLoginToken {
+    pub expires: i32,
+    pub token: Vec<u8>,
+}
+
+/// Serialize AuthLoginToken.
+pub fn encode_AuthLoginToken(x: AuthLoginToken, mut w: Writer) {
+    w.write_u32(0x629f1980u32)
+    w.write_i32(x.expires)
+    w.write_tl_bytes(x.token)
+}
+
+/// Deserialize AuthLoginToken fields after the constructor id.
+pub fn decode_AuthLoginToken_after_id(mut r: Reader) -> AuthLoginToken fails { TlError } {
+    let expires = r.read_i32()?
+    let token = r.read_tl_bytes()?
+    AuthLoginToken {
+        expires,
+        token,
+    }
+}
+
+/// Deserialize AuthLoginToken including the constructor id.
+pub fn decode_AuthLoginToken(mut r: Reader) -> AuthLoginToken fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x629f1980u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthLoginToken_after_id(mut r)?
+}
+
+/// TL constructor `auth.loginTokenMigrateTo` (id 0x068e9916).
+@derive(std.Show)
+pub struct AuthLoginTokenMigrateTo {
+    pub dc_id: i32,
+    pub token: Vec<u8>,
+}
+
+/// Serialize AuthLoginTokenMigrateTo.
+pub fn encode_AuthLoginTokenMigrateTo(x: AuthLoginTokenMigrateTo, mut w: Writer) {
+    w.write_u32(0x068e9916u32)
+    w.write_i32(x.dc_id)
+    w.write_tl_bytes(x.token)
+}
+
+/// Deserialize AuthLoginTokenMigrateTo fields after the constructor id.
+pub fn decode_AuthLoginTokenMigrateTo_after_id(mut r: Reader) -> AuthLoginTokenMigrateTo fails { TlError } {
+    let dc_id = r.read_i32()?
+    let token = r.read_tl_bytes()?
+    AuthLoginTokenMigrateTo {
+        dc_id,
+        token,
+    }
+}
+
+/// Deserialize AuthLoginTokenMigrateTo including the constructor id.
+pub fn decode_AuthLoginTokenMigrateTo(mut r: Reader) -> AuthLoginTokenMigrateTo fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x068e9916u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthLoginTokenMigrateTo_after_id(mut r)?
+}
+
+/// TL constructor `auth.loginTokenSuccess` (id 0x390d5c5e).
+@derive(std.Show)
+pub struct AuthLoginTokenSuccess {
+    pub authorization: AuthAuthorizationUnion,
+}
+
+/// Serialize AuthLoginTokenSuccess.
+pub fn encode_AuthLoginTokenSuccess(x: AuthLoginTokenSuccess, mut w: Writer) {
+    w.write_u32(0x390d5c5eu32)
+    encode_AuthAuthorizationUnion(x.authorization, mut w)
+}
+
+/// Deserialize AuthLoginTokenSuccess fields after the constructor id.
+pub fn decode_AuthLoginTokenSuccess_after_id(mut r: Reader) -> AuthLoginTokenSuccess fails { TlError } {
+    let authorization = decode_AuthAuthorizationUnion(mut r)?
+    AuthLoginTokenSuccess {
+        authorization,
+    }
+}
+
+/// Deserialize AuthLoginTokenSuccess including the constructor id.
+pub fn decode_AuthLoginTokenSuccess(mut r: Reader) -> AuthLoginTokenSuccess fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x390d5c5eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthLoginTokenSuccess_after_id(mut r)?
 }
 
 /// TL constructor `baseThemeClassic` (id 0xc3a12462).
@@ -48731,6 +49080,203 @@ pub fn decode_AuthCheckPassword(mut r: Reader) -> AuthCheckPassword fails { TlEr
     decode_AuthCheckPassword_after_id(mut r)?
 }
 
+/// TL constructor `auth.requestPasswordRecovery` (id 0xd897bc66).
+@derive(std.Show)
+pub struct AuthRequestPasswordRecovery {
+}
+
+/// Serialize AuthRequestPasswordRecovery.
+pub fn encode_AuthRequestPasswordRecovery(x: AuthRequestPasswordRecovery, mut w: Writer) {
+    w.write_u32(0xd897bc66u32)
+}
+
+/// Deserialize AuthRequestPasswordRecovery fields after the constructor id.
+pub fn decode_AuthRequestPasswordRecovery_after_id(mut r: Reader) -> AuthRequestPasswordRecovery fails { TlError } {
+    AuthRequestPasswordRecovery {
+    }
+}
+
+/// Deserialize AuthRequestPasswordRecovery including the constructor id.
+pub fn decode_AuthRequestPasswordRecovery(mut r: Reader) -> AuthRequestPasswordRecovery fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd897bc66u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthRequestPasswordRecovery_after_id(mut r)?
+}
+
+/// TL constructor `auth.recoverPassword` (id 0x37096c70).
+@derive(std.Show)
+pub struct AuthRecoverPassword {
+    pub code: Vec<u8>,
+    pub new_settings: Option<AccountPasswordInputSettings>,
+}
+
+/// Serialize AuthRecoverPassword.
+pub fn encode_AuthRecoverPassword(x: AuthRecoverPassword, mut w: Writer) {
+    w.write_u32(0x37096c70u32)
+    let flags: u32 = 0u32
+    if x.new_settings is .Some(_) { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    w.write_tl_bytes(x.code)
+    match x.new_settings {
+        .Some(v) => {
+            encode_AccountPasswordInputSettings(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize AuthRecoverPassword fields after the constructor id.
+pub fn decode_AuthRecoverPassword_after_id(mut r: Reader) -> AuthRecoverPassword fails { TlError } {
+    let flags = r.read_u32()?
+    let code = r.read_tl_bytes()?
+    let new_settings: Option<AccountPasswordInputSettings> = Option<AccountPasswordInputSettings>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = decode_AccountPasswordInputSettings(mut r)?
+        new_settings = .Some(fv)
+    }
+    AuthRecoverPassword {
+        code,
+        new_settings,
+    }
+}
+
+/// Deserialize AuthRecoverPassword including the constructor id.
+pub fn decode_AuthRecoverPassword(mut r: Reader) -> AuthRecoverPassword fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x37096c70u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthRecoverPassword_after_id(mut r)?
+}
+
+/// TL constructor `auth.exportLoginToken` (id 0xb7e085fe).
+@derive(std.Show)
+pub struct AuthExportLoginToken {
+    pub api_id: i32,
+    pub api_hash: Vec<u8>,
+    pub except_ids: Vec<i64>,
+}
+
+/// Serialize AuthExportLoginToken.
+pub fn encode_AuthExportLoginToken(x: AuthExportLoginToken, mut w: Writer) {
+    w.write_u32(0xb7e085feu32)
+    w.write_i32(x.api_id)
+    w.write_tl_bytes(x.api_hash)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.except_ids.len().to_u32())
+    for i0 in 0..x.except_ids.len() {
+        w.write_i64(x.except_ids[i0])
+    }
+}
+
+/// Deserialize AuthExportLoginToken fields after the constructor id.
+pub fn decode_AuthExportLoginToken_after_id(mut r: Reader) -> AuthExportLoginToken fails { TlError } {
+    let api_id = r.read_i32()?
+    let api_hash = r.read_tl_bytes()?
+    let except_ids = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i64>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i64()?)
+        }
+        list0
+    }
+    AuthExportLoginToken {
+        api_id,
+        api_hash,
+        except_ids,
+    }
+}
+
+/// Deserialize AuthExportLoginToken including the constructor id.
+pub fn decode_AuthExportLoginToken(mut r: Reader) -> AuthExportLoginToken fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb7e085feu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthExportLoginToken_after_id(mut r)?
+}
+
+/// TL constructor `auth.importLoginToken` (id 0x95ac5ce4).
+@derive(std.Show)
+pub struct AuthImportLoginToken {
+    pub token: Vec<u8>,
+}
+
+/// Serialize AuthImportLoginToken.
+pub fn encode_AuthImportLoginToken(x: AuthImportLoginToken, mut w: Writer) {
+    w.write_u32(0x95ac5ce4u32)
+    w.write_tl_bytes(x.token)
+}
+
+/// Deserialize AuthImportLoginToken fields after the constructor id.
+pub fn decode_AuthImportLoginToken_after_id(mut r: Reader) -> AuthImportLoginToken fails { TlError } {
+    let token = r.read_tl_bytes()?
+    AuthImportLoginToken {
+        token,
+    }
+}
+
+/// Deserialize AuthImportLoginToken including the constructor id.
+pub fn decode_AuthImportLoginToken(mut r: Reader) -> AuthImportLoginToken fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x95ac5ce4u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthImportLoginToken_after_id(mut r)?
+}
+
+/// TL constructor `auth.acceptLoginToken` (id 0xe894ad4d).
+@derive(std.Show)
+pub struct AuthAcceptLoginToken {
+    pub token: Vec<u8>,
+}
+
+/// Serialize AuthAcceptLoginToken.
+pub fn encode_AuthAcceptLoginToken(x: AuthAcceptLoginToken, mut w: Writer) {
+    w.write_u32(0xe894ad4du32)
+    w.write_tl_bytes(x.token)
+}
+
+/// Deserialize AuthAcceptLoginToken fields after the constructor id.
+pub fn decode_AuthAcceptLoginToken_after_id(mut r: Reader) -> AuthAcceptLoginToken fails { TlError } {
+    let token = r.read_tl_bytes()?
+    AuthAcceptLoginToken {
+        token,
+    }
+}
+
+/// Deserialize AuthAcceptLoginToken including the constructor id.
+pub fn decode_AuthAcceptLoginToken(mut r: Reader) -> AuthAcceptLoginToken fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe894ad4du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthAcceptLoginToken_after_id(mut r)?
+}
+
+/// TL constructor `auth.checkRecoveryPassword` (id 0x0d36bf79).
+@derive(std.Show)
+pub struct AuthCheckRecoveryPassword {
+    pub code: Vec<u8>,
+}
+
+/// Serialize AuthCheckRecoveryPassword.
+pub fn encode_AuthCheckRecoveryPassword(x: AuthCheckRecoveryPassword, mut w: Writer) {
+    w.write_u32(0x0d36bf79u32)
+    w.write_tl_bytes(x.code)
+}
+
+/// Deserialize AuthCheckRecoveryPassword fields after the constructor id.
+pub fn decode_AuthCheckRecoveryPassword_after_id(mut r: Reader) -> AuthCheckRecoveryPassword fails { TlError } {
+    let code = r.read_tl_bytes()?
+    AuthCheckRecoveryPassword {
+        code,
+    }
+}
+
+/// Deserialize AuthCheckRecoveryPassword including the constructor id.
+pub fn decode_AuthCheckRecoveryPassword(mut r: Reader) -> AuthCheckRecoveryPassword fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x0d36bf79u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AuthCheckRecoveryPassword_after_id(mut r)?
+}
+
 /// TL constructor `account.getPassword` (id 0x548a30f5).
 @derive(std.Show)
 pub struct AccountGetPassword {
@@ -52612,6 +53158,30 @@ pub fn decode_PeerLocatedUnion(mut r: Reader) -> PeerLocatedUnion fails { TlErro
     let id = r.read_u32()?
     if id == 0xca461b5du32 { return .PeerLocated(decode_PeerLocated_after_id(mut r)?) }
     if id == 0xf8ec284bu32 { return .PeerSelfLocated(decode_PeerSelfLocated_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type auth.LoginToken.
+@derive(std.Show)
+pub enum AuthLoginTokenUnion {
+    AuthLoginToken(AuthLoginToken),
+    AuthLoginTokenMigrateTo(AuthLoginTokenMigrateTo),
+    AuthLoginTokenSuccess(AuthLoginTokenSuccess),
+}
+
+pub fn encode_AuthLoginTokenUnion(x: AuthLoginTokenUnion, mut w: Writer) {
+    match x {
+        .AuthLoginToken(v) => encode_AuthLoginToken(v, mut w),
+        .AuthLoginTokenMigrateTo(v) => encode_AuthLoginTokenMigrateTo(v, mut w),
+        .AuthLoginTokenSuccess(v) => encode_AuthLoginTokenSuccess(v, mut w),
+    }
+}
+
+pub fn decode_AuthLoginTokenUnion(mut r: Reader) -> AuthLoginTokenUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x629f1980u32 { return .AuthLoginToken(decode_AuthLoginToken_after_id(mut r)?) }
+    if id == 0x068e9916u32 { return .AuthLoginTokenMigrateTo(decode_AuthLoginTokenMigrateTo_after_id(mut r)?) }
+    if id == 0x390d5c5eu32 { return .AuthLoginTokenSuccess(decode_AuthLoginTokenSuccess_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 

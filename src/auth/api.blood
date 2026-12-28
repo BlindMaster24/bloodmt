@@ -123,3 +123,87 @@ pub fn check_password(srp_id: i64, A: [u8], M1: [u8]) -> Vec<u8> {
     bloodmt.tl.encode_AuthCheckPassword(req, mut w)
     w.buf
 }
+
+priv fn copy_auth_bytes(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+/// Build auth.exportLoginToken request bytes for QR/login-token polling.
+pub fn export_login_token(api_id: i32, api_hash: str, except_ids: [i64] = []) -> Vec<u8> {
+    let ids: Vec<i64> = Vec.new()
+    for i in 0..except_ids.len { ids.push(except_ids[i]) }
+    let req = bloodmt.tl.AuthExportLoginToken {
+        api_id,
+        api_hash: phone_bytes(api_hash),
+        except_ids: ids,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthExportLoginToken(req, mut w)
+    w.buf
+}
+
+/// Build auth.importLoginToken request bytes.
+pub fn import_login_token(token: [u8]) -> Vec<u8> {
+    let req = bloodmt.tl.AuthImportLoginToken { token: copy_auth_bytes(token) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthImportLoginToken(req, mut w)
+    w.buf
+}
+
+/// Build auth.acceptLoginToken request bytes.
+pub fn accept_login_token(token: [u8]) -> Vec<u8> {
+    let req = bloodmt.tl.AuthAcceptLoginToken { token: copy_auth_bytes(token) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthAcceptLoginToken(req, mut w)
+    w.buf
+}
+
+/// Build auth.requestPasswordRecovery request bytes.
+pub fn request_password_recovery() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthRequestPasswordRecovery(bloodmt.tl.AuthRequestPasswordRecovery {}, mut w)
+    w.buf
+}
+
+/// Build auth.recoverPassword request bytes with optional new password settings.
+pub fn recover_password(code: str, new_settings: Option<bloodmt.tl.AccountPasswordInputSettings> = Option.None) -> Vec<u8> {
+    let req = bloodmt.tl.AuthRecoverPassword {
+        code: phone_bytes(code),
+        new_settings: new_settings.clone(),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthRecoverPassword(req, mut w)
+    w.buf
+}
+
+/// Build auth.checkRecoveryPassword request bytes.
+pub fn check_recovery_password(code: str) -> Vec<u8> {
+    let req = bloodmt.tl.AuthCheckRecoveryPassword { code: phone_bytes(code) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthCheckRecoveryPassword(req, mut w)
+    w.buf
+}
+
+/// Decode an auth.LoginToken response (token/migrate_to/success), rejecting trailing bytes.
+pub fn decode_login_token(data: [u8]) -> Option<bloodmt.tl.AuthLoginTokenUnion> {
+    let r = bloodmt.tl.Reader.new(copy_auth_bytes(data))
+    let parsed: Option<bloodmt.tl.AuthLoginTokenUnion> = try {
+        let value = bloodmt.tl.decode_AuthLoginTokenUnion(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch { bloodmt.tl.TlError { .. } => Option<bloodmt.tl.AuthLoginTokenUnion>.None }
+    parsed
+}
+
+/// Decode an auth.PasswordRecovery response, rejecting trailing bytes.
+pub fn decode_password_recovery(data: [u8]) -> Option<bloodmt.tl.AuthPasswordRecovery> {
+    let r = bloodmt.tl.Reader.new(copy_auth_bytes(data))
+    let parsed: Option<bloodmt.tl.AuthPasswordRecovery> = try {
+        let value = bloodmt.tl.decode_AuthPasswordRecovery(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch { bloodmt.tl.TlError { .. } => Option<bloodmt.tl.AuthPasswordRecovery>.None }
+    parsed
+}

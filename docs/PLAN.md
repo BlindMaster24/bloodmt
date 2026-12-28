@@ -4,7 +4,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 
 ## Done
 
-- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,022 structs, 123 unions/enums).
+- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,075 structs, 131 unions/enums).
 - [x] Crypto: AES-256 ECB/IGE/CTR + continuous `CtrStream`, MTProto 2.0 KDF/encrypt/decrypt, RSA/PKCS#1 v1.5/fingerprint, BigInt mod_pow/GCD/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
 - [x] Auth: `req_pq_multi`/DH handshake state machine + simulated server vectors, exchange helpers, auth request builders (sendCode/signIn/signUp/resendCode/cancelCode/importBotAuthorization/importAuthorization/exportAuthorization/logOut/resetAuthorizations).
 - [x] Transport: abridged/intermediate/full framing with CRC and incremental stream, `TcpTransport`, obfuscated2 header/streams/`ObfuscatedTransport`, loopback and fault tests.
@@ -21,15 +21,17 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Channel difference request builder, response classifier and client fetch helper (`get_channel_difference`, `apply_channel_difference`, `fetch_channel_difference_once`) and updates.getChannelDifference closure.
 - [x] Deterministic fake-DC harness (`bloodmt.test.FakeDc`) and loopback integration flows for updates difference loop, channel difference fetch, RPC results/errors, `new_session_created`, pong and media upload/download.
 - [x] Download assembly and CDN helpers: `DownloadAssembler`, `DownloadChunk`/results, `CdnRedirectInfo`, `apply_fetched`, `get_cdn_file`/`reupload_cdn_file` builders, `decode_cdn_file`/`decode_file_hashes` decoders and generated API roots for `upload.getCdnFile`/`upload.reuploadCdnFile`.
+- [x] Auth extras: `auth.exportLoginToken`/`importLoginToken`/`acceptLoginToken` builders and `decode_login_token`; `auth.requestPasswordRecovery`/`recoverPassword`/`checkRecoveryPassword` builders and `decode_password_recovery`; generator field sanitization for the `region` keyword; generated API roots for all six auth methods.
+- [x] Test coverage for login-token/recovery builders, decoders and sanitizer; 166 tests passing.
 
 ## In progress
 
-- [~] Auth extras (QR login tokens, password recovery) and optional CDN fetch/reupload loop.
+- [~] Optional CDN fetch/reupload loop, WSS transport and non-blocking client runtime.
 
 ## Pending (post-1.1 backlog)
 
 - [ ] WSS transport.
-- [ ] Full TL API closure beyond current roots (auth login-token/recovery roots next).
+- [ ] Full TL API closure beyond current roots.
 - [x] Reusable in-process fake-DC harness with loopback flows.
 - [ ] Opt-in live test-DC suite using the fake-DC-compatible interfaces.
 - [ ] Non-blocking client runtime and reconnect policy.

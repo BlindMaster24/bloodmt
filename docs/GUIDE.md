@@ -66,6 +66,8 @@ All return encoded TL payloads ready for wrapping in a session request:
 - `import_bot_authorization(api_id, api_hash, bot_token)`
 - `import_authorization(id, bytes)`, `export_authorization(dc_id)`
 - `log_out()`, `reset_authorizations()`
+- QR/login tokens: `export_login_token(api_id, api_hash, except_ids)`, `import_login_token(token)`, `accept_login_token(token)`; `decode_login_token(data)` returns the typed `AuthLoginTokenUnion` (`AuthLoginToken`, `AuthLoginTokenMigrateTo`, `AuthLoginTokenSuccess`).
+- Password recovery: `request_password_recovery()`, `recover_password(code, new_settings)`, `check_recovery_password(code)`; `decode_password_recovery(data)` returns `AuthPasswordRecovery { email_pattern }`.
 
 ## 4. Transports
 

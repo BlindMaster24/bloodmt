@@ -193,3 +193,34 @@ let step2 = bloodmt.updates.apply_channel_difference(payload)
 ```
 
 `ChannelDifferenceStep.Difference { final, pts, timeout, new_messages, other_updates, chats, users }` carries counts and state; `TooLong` asks you to refresh dialogs/messages; `Empty` only updates pts/timeout.
+
+## QR login token flow
+
+```blood
+let body = bloodmt.auth.export_login_token(api_id, api_hash, [])
+// send through Client.rpc and decode the auth.LoginToken result:
+let token = bloodmt.auth.decode_login_token(payload.view_of()) ?? return
+match token {
+    .AuthLoginToken(wait) => {
+        // render wait.token as QR code, poll export_login_token again before wait.expires
+    }
+    .AuthLoginTokenMigrateTo(migrate) => {
+        // reconnect to migrate.dc_id and import with bloodmt.auth.import_login_token(migrate.token)
+    }
+    .AuthLoginTokenSuccess(_) => {
+        // login complete; use accept_login_token(token) when approving a QR on another device
+    }
+}
+```
+
+## Password recovery
+
+```blood
+let req = bloodmt.auth.request_password_recovery()
+// send through Client.rpc, then decode the recovery email pattern:
+let recovery = bloodmt.auth.decode_password_recovery(payload.view_of()) ?? return
+// after receiving the email code:
+let check_body = bloodmt.auth.check_recovery_password(code)
+let recover_body = bloodmt.auth.recover_password(code)
+// or recover with new account.PasswordInputSettings via recover_password(code, Option.Some(settings))
+```

@@ -18,7 +18,7 @@ blood lint
 - **Crypto vectors**: AES-256 ECB/IGE/CTR vectors, MTProto 2.0 KDF/encrypt/decrypt roundtrips, RSA PKCS#1 v1.5/fingerprint, BigInt math/factorization, constant-time equality.
 - **TL codecs**: generated encode/decode roundtrips for constructors and vectors, auth request builders, malformed/truncated input failures.
 - **Transports**: abridged/intermediate/full framing, CRC corruption, partial byte-wise streams, oversized frames, `TcpTransport` loopback, obfuscated2 header and stream roundtrips.
-- **Auth**: handshake state machine with simulated server responses, DH validation/derivation helpers, nonce hashes.
+- **Auth**: handshake state machine with simulated server responses, DH validation/derivation helpers, nonce hashes, auth request builders, SRP-6a password proof, login-token and password-recovery builders/decoders.
 - **Session**: message ids/seq numbers, padding, request encryption, server packet decoding, RPC result/error, containers, acks, bad salt/message notifications, future salts, ping/pong, `new_session_created`, persistence.
 - **Updates/pool**: state transitions/checks, binary and file persistence, DC option tables.
 - **High-level clients**: `Client.rpc` and `ObfuscatedClient` over loopback listeners.

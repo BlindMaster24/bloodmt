@@ -301,3 +301,10 @@ test "parser covers the pinned TL schemas" {
         assert stats.failed == 0
     }
 }
+
+test "field identifier sanitization escapes Blood keywords" {
+    assert sid("region") == "region_"
+    assert sid("default") == "default_"
+    assert sid("test") == "test_"
+    assert sid("channel_id") == "channel_id"
+}

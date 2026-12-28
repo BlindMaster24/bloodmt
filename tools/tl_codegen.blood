@@ -10,6 +10,7 @@ pub fn sid(name: str) -> str {
     if name == "version" { return "version_" }
     if name == "test" { return "test_" }
     if name == "default" { return "default_" }
+    if name == "region" { return "region_" }
     name.clone()
 }
 
@@ -653,6 +654,12 @@ pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.Io
     roots.push("auth.sendCode")
     roots.push("auth.signIn")
     roots.push("auth.checkPassword")
+    roots.push("auth.exportLoginToken")
+    roots.push("auth.importLoginToken")
+    roots.push("auth.acceptLoginToken")
+    roots.push("auth.requestPasswordRecovery")
+    roots.push("auth.recoverPassword")
+    roots.push("auth.checkRecoveryPassword")
     roots.push("upload.saveFilePart")
     roots.push("upload.saveBigFilePart")
     roots.push("upload.getFile")
