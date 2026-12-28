@@ -298,3 +298,15 @@ if !pool.reconnect_client(mut client, 2i32, policy) {
 ```
 
 `Client.reconnect(addr, port)` performs one connect-then-swap attempt (preserving session ids/salt/msg state and keeping the old transport alive on failure). `Client.reconnect_with_policy` retries with deterministic delays from `ReconnectPolicy`.
+
+## Fetch dialog and history pages
+
+```blood
+let dialogs_body = bloodmt.messages.get_dialogs(0i32, 0i32, peer, 20i32, false, Option.None)
+// send via Client.rpc / WssClient.rpc, then decode with bloodmt.tl.decode_MessagesDialogsUnion
+let history_body = bloodmt.messages.get_history(peer, 0i32, 0i32, 0i32, 20i32, 0i32, 0i32)
+// mark read after processing:
+let read_body = bloodmt.messages.read_history(peer, 123i32)
+```
+
+`bloodmt.contacts.get_contacts(0i64)` and `bloodmt.channels.get_channels(channels)` follow the same pattern.

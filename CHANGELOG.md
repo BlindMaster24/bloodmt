@@ -24,7 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Generated API closure extended with `upload.getCdnFile` and `upload.reuploadCdnFile` codecs and `UploadCdnFileUnion`.
 - Tests for download assembly, CDN builders/decoders and FakeDc download flow.
 - Auth extras: login-token builders `export_login_token`, `import_login_token`, `accept_login_token` and `decode_login_token` for `auth.LoginToken` token/migrate/success variants; password-recovery builders `request_password_recovery`, `recover_password`, `check_recovery_password` and `decode_password_recovery` for `auth.PasswordRecovery`.
-- Generated API closure extended with `auth.exportLoginToken`, `auth.importLoginToken`, `auth.acceptLoginToken`, `auth.requestPasswordRecovery`, `auth.recoverPassword` and `auth.checkRecoveryPassword` (1,075 structs, 131 unions/enums total).
+- Generated API closure extended with `auth.exportLoginToken`, `auth.importLoginToken`, `auth.acceptLoginToken`, `auth.requestPasswordRecovery`, `auth.recoverPassword` and `auth.checkRecoveryPassword` (1,075 structs, 131 unions/enums at that batch).
 - Tests for login-token/password-recovery builders, response decoders and keyword sanitization.
 - CDN stream helpers: `ctr_crypt_at(key, iv, offset, data)` in `bloodmt.crypto`; `decrypt_cdn_chunk(info, offset, data)` and `DownloadAssembler.apply_cdn_chunk(offset, encrypted)` in `bloodmt.upload` decrypt CDN chunks with stored redirect metadata and assemble them.
 - Blocking CDN client helpers: `fetch_file_once`, `fetch_cdn_file_once` and `reupload_cdn_file_once` over `bloodmt.Client`.
@@ -33,9 +33,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - TL codec now includes IEEE-754 `write_f64`/`read_f64`; generated codecs encode/decode `double` fields faithfully and reject unknown `Bool` constructors.
 - WSS transport: `bloodmt.transport.WssTransport`/`WssConfig` and `bloodmt.WssClient` over `pkg/http` `WsConn`, carrying one raw MTProto packet per binary WebSocket message with TLS 1.3 for `wss://`, configurable frame/timeouts, auto-pong handling and fail-closed insecure/private-IP defaults.
 - Added pinned `http` dependency in `package.blood`/`package.lock` with `schedule`/`tls`/`tls.io` capability grants in `workspace.blood` and explicit capability grants on the `bloodmt` dependency in `examples/package.blood`.
+- TL API closure expanded with `messages.getHistory`, `messages.getDialogs`, `messages.getMessages`, `messages.readHistory`, `contacts.getContacts` and `channels.getChannels`; typed builders in `bloodmt.messages`, `bloodmt.contacts` and `bloodmt.channels`; generated API closure now totals 1,099 structs and 136 unions/enums.
 - Blocking reconnect and multi-DC helpers: `ReconnectPolicy` (validated deterministic capped backoff), `DcEndpoint`/`DcPool` (endpoint table, pooled main/download/upload connects, pooled reconnect), `Client.reconnect` (connect-then-swap preserving session state) and `Client.reconnect_with_policy`.
 - CDN hash verification helpers in `bloodmt.upload`: `verify_file_hash`, `verify_file_hashes` (constant-time SHA-256 range checks, fail-closed on empty lists), `CdnHashCheck` and `DownloadAssembler.check_cdn_hashes`; tests cover valid/invalid/incomplete/missing metadata and FakeDc CDN plaintext verification.
-- WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (186 total).
+- WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (189 total).
 
 ### Fixed
 - TL code generator sanitizes the `region` Blood keyword in generated field names (`region_`), fixing codegen for `authorization` schema fields.

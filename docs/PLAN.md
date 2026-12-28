@@ -4,7 +4,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 
 ## Done
 
-- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,075 structs, 131 unions/enums).
+- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,099 structs, 136 unions/enums).
 - [x] Crypto: AES-256 ECB/IGE/CTR + continuous `CtrStream`, MTProto 2.0 KDF/encrypt/decrypt, RSA/PKCS#1 v1.5/fingerprint, BigInt mod_pow/GCD/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
 - [x] Auth: `req_pq_multi`/DH handshake state machine + simulated server vectors, exchange helpers, auth request builders (sendCode/signIn/signUp/resendCode/cancelCode/importBotAuthorization/importAuthorization/exportAuthorization/logOut/resetAuthorizations).
 - [x] Transport: abridged/intermediate/full framing with CRC and incremental stream, `TcpTransport`, obfuscated2 header/streams/`ObfuscatedTransport`, loopback and fault tests.
@@ -24,7 +24,8 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Auth extras: `auth.exportLoginToken`/`importLoginToken`/`acceptLoginToken` builders and `decode_login_token`; `auth.requestPasswordRecovery`/`recoverPassword`/`checkRecoveryPassword` builders and `decode_password_recovery`; generator field sanitization for the `region` keyword; generated API roots for all six auth methods.
 - [x] Test coverage for login-token/recovery builders, decoders and sanitizer; 166 tests passing.
 - [x] Audit hardening and CDN hash verification; 182 tests passing.
-- [x] Blocking reconnect/multi-DC runtime helpers: `ReconnectPolicy`, `DcEndpoint`, `DcPool` (connect main/download/upload, endpoint table, pooled reconnect) and `Client.reconnect`/`reconnect_with_policy` preserving session state; 186 tests passing.
+- [x] Blocking reconnect/multi-DC runtime helpers: `ReconnectPolicy`, `DcEndpoint`, `DcPool` (connect main/download/upload, endpoint table, pooled reconnect) and `Client.reconnect`/`reconnect_with_policy` preserving session state.
+- [x] TL API closure expansion: added `messages.getHistory`/`getDialogs`/`getMessages`/`readHistory`, `contacts.getContacts` and `channels.getChannels` roots, deterministic regeneration and typed builders in `bloodmt.messages`/`contacts`/`channels`; 189 tests passing.
 - [x] CDN hash verification: `verify_file_hash`/`verify_file_hashes` (SHA-256 constant-time compare, fail-closed empty list), `CdnHashCheck` and `DownloadAssembler.check_cdn_hashes`; FakeDc CDN flow verifies redirect hashes over assembled plaintext.
 - [x] WSS transport (`WssTransport`, `WssClient`, `WssConfig`) over `pkg/http` `WsConn` with raw binary WebSocket packets, TLS 1.3 `wss://` support, loopback RFC 6455 tests and fail-closed defaults; `package.blood`/`package.lock`/`workspace.blood` declare pinned `http` deps and capability grants.
 - [x] Deterministic audit/fuzz hardening (`tests/audit_fuzz_tests.blood`): TL Writer/Reader truncation and malformed-length checks, generated double/Bool regressions, framing byte-by-byte/oversized/reserved-header checks, AES-CTR offset/carry invariants, session/pool/updates persistence fuzzing and DownloadAssembler interval-model properties; fixed TL `double` codec placeholder, non-strict generated Bool decoding and zero/reserved framing headers.

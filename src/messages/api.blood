@@ -1,0 +1,51 @@
+/// TL request builders for messages history, dialogs, messages and read acknowledgements.
+namespace bloodmt.messages
+
+/// Build messages.getHistory request bytes.
+pub fn get_history(peer: bloodmt.tl.InputPeerUnion, offset_id: i32, offset_date: i32, add_offset: i32, limit: i32, max_id: i32, min_id: i32, hash: i64 = 0i64) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesGetHistory {
+        peer: peer.clone(),
+        offset_id,
+        offset_date,
+        add_offset,
+        limit,
+        max_id,
+        min_id,
+        hash,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetHistory(req, mut w)
+    w.buf
+}
+
+/// Build messages.getDialogs request bytes with optional pinned exclusion and folder filter.
+pub fn get_dialogs(offset_date: i32, offset_id: i32, offset_peer: bloodmt.tl.InputPeerUnion, limit: i32, exclude_pinned: bool = false, folder_id: Option<i32> = Option.None, hash: i64 = 0i64) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesGetDialogs {
+        exclude_pinned,
+        folder_id: folder_id,
+        offset_date,
+        offset_id,
+        offset_peer: offset_peer.clone(),
+        limit,
+        hash,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetDialogs(req, mut w)
+    w.buf
+}
+
+/// Build messages.getMessages request bytes for a list of input message selectors.
+pub fn get_messages(ids: Vec<bloodmt.tl.InputMessageUnion>) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesGetMessages { id: ids.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetMessages(req, mut w)
+    w.buf
+}
+
+/// Build messages.readHistory request bytes up to max_id.
+pub fn read_history(peer: bloodmt.tl.InputPeerUnion, max_id: i32) -> Vec<u8> {
+    let req = bloodmt.tl.MessagesReadHistory { peer: peer.clone(), max_id }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesReadHistory(req, mut w)
+    w.buf
+}

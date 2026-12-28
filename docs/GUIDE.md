@@ -148,3 +148,10 @@ client.close()
 - `close` closes the accepted connection or listener.
 
 Blocking client loops such as `run_difference_loop` are tested by forking the client flow inside `scope` with `std.tasks.PoolTasks` while the main test thread drives the fake DC.
+
+## 11. Additional API request builders
+
+- `bloodmt.messages`: `get_history(peer, offset_id, offset_date, add_offset, limit, max_id, min_id, hash)`, `get_dialogs(offset_date, offset_id, offset_peer, limit, exclude_pinned, folder_id, hash)`, `get_messages(ids)` and `read_history(peer, max_id)` return TL payloads ready for `Client.rpc` / `WssClient.rpc`.
+- `bloodmt.contacts.get_contacts(hash)` builds `contacts.getContacts` (hash 0 for a full snapshot).
+- `bloodmt.channels.get_channels(channels)` builds `channels.getChannels`.
+- Generated response codecs for these calls (`messages.MessagesUnion`, `messages.DialogsUnion`, `messages.Chats`, `contacts.Contacts`, etc.) live in `src/generated/api.blood`.

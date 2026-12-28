@@ -1,0 +1,10 @@
+/// TL request builders for channel queries.
+namespace bloodmt.channels
+
+/// Build channels.getChannels request bytes for a list of input channels.
+pub fn get_channels(channels: Vec<bloodmt.tl.InputChannelUnion>) -> Vec<u8> {
+    let req = bloodmt.tl.ChannelsGetChannels { id: channels.clone() }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsGetChannels(req, mut w)
+    w.buf
+}

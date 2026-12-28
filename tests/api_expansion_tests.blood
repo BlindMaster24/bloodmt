@@ -1,0 +1,87 @@
+namespace bloodmt.tests
+
+priv fn ax_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 77i64 })
+}
+
+test "messages getHistory and getDialogs builders encode fields and flags" {
+    let hist = bloodmt.messages.get_history(ax_peer(42i64), 10i32, 1700000000i32, -5i32, 50i32, 99i32, 5i32)
+    let r = bloodmt.tl.Reader.new(hist)
+    let h = bloodmt.tl.decode_MessagesGetHistory(mut r)?
+    assert r.remaining() == 0u64
+    let peer_ok = match h.peer {
+        .InputPeerUser(p) => p.user_id == 42i64 && p.access_hash == 77i64,
+        _ => false,
+    }
+    assert peer_ok
+    assert h.offset_id == 10i32 && h.offset_date == 1700000000i32 && h.add_offset == -5i32
+    assert h.limit == 50i32 && h.max_id == 99i32 && h.min_id == 5i32 && h.hash == 0i64
+    let hist2 = bloodmt.messages.get_history(ax_peer(1i64), 0i32, 0i32, 0i32, 20i32, 0i32, 0i32, 1234i64)
+    let r2 = bloodmt.tl.Reader.new(hist2)
+    let h2 = bloodmt.tl.decode_MessagesGetHistory(mut r2)?
+    assert h2.hash == 1234i64 && h2.limit == 20i32
+    let dialogs = bloodmt.messages.get_dialogs(0i32, 50i32, ax_peer(7i64), 100i32, true, Option.Some(2i32), 55i64)
+    let rd = bloodmt.tl.Reader.new(dialogs)
+    let d = bloodmt.tl.decode_MessagesGetDialogs(mut rd)?
+    assert rd.remaining() == 0u64
+    assert d.exclude_pinned && d.folder_id == Option.Some(2i32)
+    assert d.offset_date == 0i32 && d.offset_id == 50i32 && d.limit == 100i32 && d.hash == 55i64
+    let dialogs_default = bloodmt.messages.get_dialogs(1i32, 2i32, ax_peer(8i64), 10i32)
+    let rdd = bloodmt.tl.Reader.new(dialogs_default)
+    let dd = bloodmt.tl.decode_MessagesGetDialogs(mut rdd)?
+    assert !dd.exclude_pinned && dd.folder_id is .None && dd.hash == 0i64
+}
+
+test "messages getMessages and readHistory builders encode vectors and peers" {
+    let ids: Vec<bloodmt.tl.InputMessageUnion> = Vec.new()
+    ids.push(bloodmt.tl.InputMessageUnion.InputMessageID(bloodmt.tl.InputMessageID { id: 11i32 }))
+    ids.push(bloodmt.tl.InputMessageUnion.InputMessagePinned(bloodmt.tl.InputMessagePinned {}))
+    let raw = bloodmt.messages.get_messages(ids)
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_MessagesGetMessages(mut r)?
+    assert r.remaining() == 0u64
+    assert req.id.len() == 2u64
+    let first_ok = match req.id[0u64].clone() {
+        .InputMessageID(m) => m.id == 11i32,
+        _ => false,
+    }
+    assert first_ok
+    let second_ok = match req.id[1u64].clone() {
+        .InputMessagePinned(_) => true,
+        _ => false,
+    }
+    assert second_ok
+    let read_raw = bloodmt.messages.read_history(ax_peer(9i64), 123i32)
+    let rr = bloodmt.tl.Reader.new(read_raw)
+    let read_req = bloodmt.tl.decode_MessagesReadHistory(mut rr)?
+    assert rr.remaining() == 0u64
+    assert read_req.max_id == 123i32
+    let read_peer_ok = match read_req.peer {
+        .InputPeerUser(p) => p.user_id == 9i64 && p.access_hash == 77i64,
+        _ => false,
+    }
+    assert read_peer_ok
+}
+
+test "contacts getContacts and channels getChannels builders encode snapshots" {
+    let raw = bloodmt.contacts.get_contacts()
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_ContactsGetContacts(mut r)?
+    assert req.hash == 0i64 && r.remaining() == 0u64
+    let raw2 = bloodmt.contacts.get_contacts(9876543210i64)
+    let r2 = bloodmt.tl.Reader.new(raw2)
+    let req2 = bloodmt.tl.decode_ContactsGetContacts(mut r2)?
+    assert req2.hash == 9876543210i64
+    let chans: Vec<bloodmt.tl.InputChannelUnion> = Vec.new()
+    chans.push(bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 }))
+    let rawc = bloodmt.channels.get_channels(chans)
+    let rc = bloodmt.tl.Reader.new(rawc)
+    let reqc = bloodmt.tl.decode_ChannelsGetChannels(mut rc)?
+    assert rc.remaining() == 0u64
+    assert reqc.id.len() == 1u64
+    let chan_ok = match reqc.id[0u64].clone() {
+        .InputChannel(c) => c.channel_id == 111i64 && c.access_hash == 222i64,
+        _ => false,
+    }
+    assert chan_ok
+}

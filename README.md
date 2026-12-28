@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **186 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **189 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -15,7 +15,7 @@ The crypto and network layers are implemented from published specifications and 
 ### TL layer and generator
 - Pinned `schema/api.tl` and `schema/mtproto.tl` with provenance.
 - Deterministic Blood TL parser/generator (`tools/tl_codegen.blood`) supporting flags, flags2, vectors and bare/boxed constructors.
-- Generated codecs for the core MTProto layer and API closure: 1,075 structs and 131 unions/enums under `src/generated/`.
+- Generated codecs for the core MTProto layer and API closure: 1,099 structs and 136 unions/enums under `src/generated/`.
 
 ### Cryptography
 - AES-256 ECB block ops, IGE encrypt/decrypt and CTR mode with one-shot helpers, offset-addressed `ctr_crypt_at` and a continuous `CtrStream`.
@@ -31,6 +31,7 @@ The crypto and network layers are implemented from published specifications and 
 - Auth request builders: `send_code`, `sign_in`, `sign_up`, `resend_code`, `cancel_code`, `import_bot_authorization`, `import_authorization`, `export_authorization`, `log_out`, `reset_authorizations`, `check_password`, `export_login_token`, `import_login_token`, `accept_login_token`, `request_password_recovery`, `recover_password`, `check_recovery_password`.
 - Auth response decoders: `decode_login_token` (`auth.LoginToken` token/migrate/success) and `decode_password_recovery` (`auth.PasswordRecovery`), strict trailing-byte rejection.
 - 2FA password helpers: `parse_account_password`, `password_verifier`, `check_password_request`.
+- Additional typed request builders in `bloodmt.messages` (`get_history`, `get_dialogs`, `get_messages`, `read_history`), `bloodmt.contacts` (`get_contacts`) and `bloodmt.channels` (`get_channels`), with generated codecs for their responses.
 
 ### Transports
 - Framing for abridged, intermediate and full (CRC32) MTProto transports with incremental `FrameStream`.

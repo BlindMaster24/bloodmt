@@ -1,0 +1,9 @@
+/// TL request builders for contact queries.
+namespace bloodmt.contacts
+
+/// Build contacts.getContacts request bytes for a state hash (0 for full snapshot).
+pub fn get_contacts(hash: i64 = 0i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsGetContacts(bloodmt.tl.ContactsGetContacts { hash }, mut w)
+    w.buf
+}
