@@ -51,6 +51,7 @@ src/client*.blood                      transport + session convenience clients
 - The DH handshake is an explicit state machine (`HandshakeClient` + `handshake_step`) driven by decoded server responses, enabling deterministic tests without sockets.
 - `perform_handshake` wires the state machine to `TcpTransport`.
 - Auth request builders return TL-encoded payloads; callers wrap them in a session request or send them during login flows.
+- Blocking login orchestration in `src/auth/flow.blood` drives auth.sendCode -> auth.signIn -> account.getPassword/auth.checkPassword: SentCode channels/payment/success are classified into typed `AuthOutcome` values, `SESSION_PASSWORD_NEEDED` triggers SRP-6a proof generation, and failures map to `AuthError` tagged by `AuthStage`. `srp_compute_b`/`srp_server_expected_m1`/`srp_server_verify` provide matching server-side verifier/proof validation for deterministic tests.
 
 ## Transports
 
@@ -72,12 +73,14 @@ src/client*.blood                      transport + session convenience clients
 - `UpdatesState` tracks pts/qts/seq/date with ordering checks and advancement functions.
 - State persistence uses a fixed little-endian binary layout matching session persistence style.
 - `bloodmt.updates` builders create TL-encoded `updates.getState` and `updates.getDifference` requests.
+- The blocking updates runtime (`src/updates/runtime.blood`) calls getState then loops getDifference slices/channel differences, applies UpdatesState, decodes common update payloads into `ProcessedUpdate` events, exposes `apply_update` pts gap/duplicate checks and `UpdatesRuntime` file save/load hooks.
 
 ## Clients
 
 - `bloodmt.Client` pairs a `Session` with a `TcpTransport` (abridged). `send_body` calls `next_request` and sends the packet; `receive_events` reads one transport frame and decodes it; `rpc` loops up to 32 packets waiting for the matching result/error.
 - `bloodmt.ObfuscatedClient` does the same over `ObfuscatedTransport`.
 - `bloodmt.WssClient` does the same over `WssTransport` (WebSocket binary messages; TLS for `wss://`).
+- Blocking media helpers (`bloodmt.upload.upload_file`/`download_file`), reconnect-aware RPC (`Client.rpc_reconnecting`), auth login orchestration and the updates runtime compose these clients without hiding transport ownership; typed outcome enums report protocol vs transport vs malformed-response states.
 - Clients are blocking and single-threaded by design; callers own connection lifecycle and reconnection policy.
 
 ## Design decisions
