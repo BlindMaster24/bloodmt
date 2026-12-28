@@ -280,3 +280,21 @@ provide {
 ```
 
 `WssTransport.connect` uses the same config. For local loopback tests (or trusted LAN endpoints), set `WssConfig { allow_insecure: true, allow_private_ips: true }`; never enable those defaults for production. `bloodmt.WssClient.close` performs a graceful closing handshake while `WssTransport.abort` closes immediately.
+
+## Reconnect and connect through a DC pool
+
+```blood
+let policy = bloodmt.mtproto.ReconnectPolicy.new(3u32, 250u64, 5_000u64, 2u32) ?? return
+let pool = bloodmt.mtproto.DcPool.new(2i32, 4i32)
+pool.sessions.set_key(2i32, main_key)
+pool.sessions.set_key(4i32, media_key)
+pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: 9002u16 })
+pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 4i32, addr: 0x7f000001u32, port: 9004u16 })
+let client = pool.connect_main(session_id, salt, 0i64) ?? return
+// ... use client ...
+if !pool.reconnect_client(mut client, 2i32, policy) {
+    // all attempts failed; the previous transport stays intact on failed reconnects
+}
+```
+
+`Client.reconnect(addr, port)` performs one connect-then-swap attempt (preserving session ids/salt/msg state and keeping the old transport alive on failure). `Client.reconnect_with_policy` retries with deterministic delays from `ReconnectPolicy`.

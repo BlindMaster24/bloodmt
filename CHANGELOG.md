@@ -33,8 +33,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - TL codec now includes IEEE-754 `write_f64`/`read_f64`; generated codecs encode/decode `double` fields faithfully and reject unknown `Bool` constructors.
 - WSS transport: `bloodmt.transport.WssTransport`/`WssConfig` and `bloodmt.WssClient` over `pkg/http` `WsConn`, carrying one raw MTProto packet per binary WebSocket message with TLS 1.3 for `wss://`, configurable frame/timeouts, auto-pong handling and fail-closed insecure/private-IP defaults.
 - Added pinned `http` dependency in `package.blood`/`package.lock` with `schedule`/`tls`/`tls.io` capability grants in `workspace.blood` and explicit capability grants on the `bloodmt` dependency in `examples/package.blood`.
+- Blocking reconnect and multi-DC helpers: `ReconnectPolicy` (validated deterministic capped backoff), `DcEndpoint`/`DcPool` (endpoint table, pooled main/download/upload connects, pooled reconnect), `Client.reconnect` (connect-then-swap preserving session state) and `Client.reconnect_with_policy`.
 - CDN hash verification helpers in `bloodmt.upload`: `verify_file_hash`, `verify_file_hashes` (constant-time SHA-256 range checks, fail-closed on empty lists), `CdnHashCheck` and `DownloadAssembler.check_cdn_hashes`; tests cover valid/invalid/incomplete/missing metadata and FakeDc CDN plaintext verification.
-- WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (182 total).
+- WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (186 total).
 
 ### Fixed
 - TL code generator sanitizes the `region` Blood keyword in generated field names (`region_`), fixing codegen for `authorization` schema fields.

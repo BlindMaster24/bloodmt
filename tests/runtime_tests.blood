@@ -1,0 +1,209 @@
+namespace bloodmt.tests
+
+priv fn rt_closed_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 4 })?
+    let p = try { std.sys.Net.local_port(l)? } catch { err => { std.sys.Net.close_quiet(move l); fail err } }
+    std.sys.Net.close_quiet(move l)
+    p
+}
+
+test "ReconnectPolicy validates and computes capped exponential delays" {
+    let p = bloodmt.mtproto.ReconnectPolicy.new(5u32, 100u64, 250u64, 2u32) ?? return
+    assert p.delay_for_attempt(0u32) is .None
+    assert p.delay_for_attempt(1u32) == Option.Some(0u64)
+    assert p.delay_for_attempt(2u32) == Option.Some(100u64)
+    assert p.delay_for_attempt(3u32) == Option.Some(200u64)
+    assert p.delay_for_attempt(4u32) == Option.Some(250u64)
+    assert p.delay_for_attempt(5u32) == Option.Some(250u64)
+    assert p.delay_for_attempt(6u32) is .None
+    let defaults = bloodmt.mtproto.ReconnectPolicy {}
+    assert defaults.delay_for_attempt(2u32) == Option.Some(250u64)
+    assert defaults.delay_for_attempt(3u32) == Option.Some(500u64)
+    assert defaults.delay_for_attempt(4u32) is .None
+    assert bloodmt.mtproto.ReconnectPolicy.new(0u32, 10u64, 100u64, 2u32) is .None
+    assert bloodmt.mtproto.ReconnectPolicy.new(2u32, 10u64, 100u64, 0u32) is .None
+    assert bloodmt.mtproto.ReconnectPolicy.new(2u32, 200u64, 100u64, 2u32) is .None
+    assert bloodmt.mtproto.ReconnectPolicy.new(2u32, 10u64, 86_400_001u64, 2u32) is .None
+}
+
+test "Client.reconnect switches transports and preserves session state" {
+    provide { std.sys.Net.Live } {
+        let auth = bloodmt.test.test_auth_key(21u8)
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc1.close()
+        let dc2 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc2.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc1.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let conn1 = dc1.accept(0x31u8)?
+        defer conn1.close()
+        let p1 = bloodmt.mtproto.encode_ping(1i64)
+        let sent1 = match client.send_body(1_700_000_000_000_000_000u64, p1.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req1 = match conn1.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req1.message_id == sent1.msg_id
+        client.reconnect(0x7f000001u32, dc2.port)?
+        let conn2 = dc2.accept(0x32u8)?
+        defer conn2.close()
+        let p2 = bloodmt.mtproto.encode_ping(2i64)
+        let sent2 = match client.send_body(1_700_000_001_000_000_000u64, p2.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req2 = match conn2.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req2.message_id == sent2.msg_id
+        assert req2.message_id > req1.message_id
+        assert client.session.session_id == 900i64
+        let old_closed = match conn1.recv_request()? {
+            .None => true,
+            .Some(_) => false,
+        }
+        assert old_closed
+        let dead_port = rt_closed_port()?
+        let rejected = try { client.reconnect(0x7f000001u32, dead_port)?; false } catch { std.sys.IoError { .. } => true }
+        assert rejected
+        let p3 = bloodmt.mtproto.encode_ping(3i64)
+        let sent3 = match client.send_body(1_700_000_002_000_000_000u64, p3.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req3 = match conn2.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req3.message_id == sent3.msg_id
+    }
+}
+
+test "Client.reconnect_with_policy retries failures without dropping the live transport" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live } {
+        let auth = bloodmt.test.test_auth_key(22u8)
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 901i64, 18i64)?
+        defer dc1.close()
+        let dc2 = bloodmt.test.FakeDc.bind(auth.view_of(), 901i64, 18i64)?
+        defer dc2.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc1.port, auth.clone(), 901i64, 18i64, 0i64)?
+        defer client.close()
+        let conn1 = dc1.accept(0x33u8)?
+        defer conn1.close()
+        let policy = bloodmt.mtproto.ReconnectPolicy.new(3u32, 0u64, 0u64, 2u32) ?? return
+        let dead_port = rt_closed_port()?
+        assert !client.reconnect_with_policy(0x7f000001u32, dead_port, policy)
+        let p1 = bloodmt.mtproto.encode_ping(7i64)
+        let sent1 = match client.send_body(1_700_000_000_000_000_000u64, p1.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req1 = match conn1.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req1.message_id == sent1.msg_id
+        assert client.reconnect_with_policy(0x7f000001u32, dc2.port, policy)
+        let conn2 = dc2.accept(0x34u8)?
+        defer conn2.close()
+        let p2 = bloodmt.mtproto.encode_ping(8i64)
+        let sent2 = match client.send_body(1_700_000_001_000_000_000u64, p2.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req2 = match conn2.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req2.message_id == sent2.msg_id
+    }
+}
+
+test "DcPool connects pooled DCs and reconnects clients across endpoints" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live } {
+        let auth2 = bloodmt.test.test_auth_key(31u8)
+        let auth4 = bloodmt.test.test_auth_key(32u8)
+        let dc2 = bloodmt.test.FakeDc.bind(auth2.view_of(), 900i64, 17i64)?
+        defer dc2.close()
+        let dc4 = bloodmt.test.FakeDc.bind(auth4.view_of(), 901i64, 18i64)?
+        defer dc4.close()
+        let pool = bloodmt.mtproto.DcPool.new(2i32, 4i32)
+        pool.sessions.set_key(2i32, auth2.clone())
+        pool.sessions.set_key(4i32, auth4.clone())
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: dc2.port })
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 4i32, addr: 0x7f000001u32, port: dc4.port })
+        assert !pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 0i32, addr: 0x7f000001u32, port: 443u16 })
+        assert !pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: 0u16 })
+        let ep2 = pool.endpoint(2i32) ?? return
+        assert ep2.dc_id == 2i32 && ep2.addr == 0x7f000001u32 && ep2.port == dc2.port
+        assert pool.endpoint(9i32) is .None
+        let from_opt = bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "127.0.0.1", port: 443u16 }) ?? return
+        assert from_opt.dc_id == 2i32 && from_opt.addr == 0x7f000001u32 && from_opt.port == 443u16
+        assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "not-an-ip", port: 443u16 }) is .None
+        assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "127.0.0.1", port: 0u16 }) is .None
+        assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 0i32, host: "127.0.0.1", port: 443u16 }) is .None
+        assert pool.set_option(bloodmt.mtproto.DcOption { id: 5i32, host: "127.0.0.1", port: 443u16 })
+        assert pool.endpoint(5i32) is .Some { .. }
+        assert !pool.set_option(bloodmt.mtproto.DcOption { id: 6i32, host: "bad", port: 443u16 })
+        let missing_opt = pool.connect(3i32, 1i64, 2i64, 0i64)?
+        match missing_opt {
+            .None => assert true,
+            .Some(c) => { c.close(); assert false },
+        }
+        let main_opt = pool.connect_main(900i64, 17i64, 0i64)?
+        let main_client = match main_opt {
+            .Some(c) => c,
+            .None => return,
+        }
+        defer main_client.close()
+        let conn2 = dc2.accept(0x41u8)?
+        defer conn2.close()
+        let ping1 = bloodmt.mtproto.encode_ping(11i64)
+        let sent1 = match main_client.send_body(1_700_000_000_000_000_000u64, ping1.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req1 = match conn2.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req1.message_id == sent1.msg_id
+        let media_opt = pool.connect_download(901i64, 18i64, 0i64)?
+        let media_client = match media_opt {
+            .Some(c) => c,
+            .None => return,
+        }
+        defer media_client.close()
+        let conn4 = dc4.accept(0x42u8)?
+        defer conn4.close()
+        let ping2 = bloodmt.mtproto.encode_ping(12i64)
+        let sent2 = match media_client.send_body(1_700_000_001_000_000_000u64, ping2.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req2 = match conn4.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req2.message_id == sent2.msg_id
+        let policy = bloodmt.mtproto.ReconnectPolicy.new(2u32, 0u64, 0u64, 2u32) ?? return
+        assert pool.reconnect_client(mut main_client, 2i32, policy)
+        let conn2b = dc2.accept(0x43u8)?
+        defer conn2b.close()
+        let ping3 = bloodmt.mtproto.encode_ping(13i64)
+        let sent3 = match main_client.send_body(1_700_000_002_000_000_000u64, ping3.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req3 = match conn2b.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req3.message_id == sent3.msg_id
+        assert !pool.reconnect_client(mut main_client, 9i32, policy)
+    }
+}

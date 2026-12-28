@@ -55,3 +55,31 @@ pub fn Client.rpc(mut c: Client, timestamp_ns: u64, body: [u8]) -> Option<Result
 pub fn Client.close(move c: Client) needs { std.sys.Net } {
     c.transport.close()
 }
+
+/// Reconnect the underlying TCP transport to addr/port while preserving Session state.
+/// A failed connect leaves the previous transport untouched.
+pub fn Client.reconnect(mut c: Client, addr: u32, port: u16) -> () needs { std.sys.Net } fails { std.sys.IoError } {
+    let new_t = bloodmt.transport.TcpTransport.connect(addr, port, bloodmt.transport.TransportKind.Abridged)?
+    c.transport.close()
+    c.transport = new_t
+}
+
+/// Retry Client.reconnect according to a deterministic backoff policy; true when reconnected.
+pub fn Client.reconnect_with_policy(mut c: Client, addr: u32, port: u16, policy: bloodmt.mtproto.ReconnectPolicy) -> bool needs { std.sys.Net, std.sys.Clock } {
+    let attempt = 1u32
+    while attempt <= policy.max_attempts {
+        let delay = policy.delay_for_attempt(attempt) ?? 0u64
+        if delay > 0u64 {
+            std.time.sleep(std.time.Duration { ns: (delay * 1_000_000u64).to_i64() })
+        }
+        let ok = try {
+            bloodmt.Client.reconnect(mut c, addr, port)?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+        }
+        if ok { return true }
+        attempt += 1u32
+    }
+    false
+}

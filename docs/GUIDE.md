@@ -97,6 +97,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 - `encode_session`/`decode_session`, `save_session_file`/`load_session_file`.
 - `SessionPool.new(main_dc, media_dc)`, `set_key`, `auth_key`, `has_key`, `download_dc`, `upload_dc`; binary `encode_pool`/`decode_pool` and file helpers `save_pool_file`/`load_pool_file`.
 - DC tables: `production_dc(dc_id)`, `test_dc(dc_id)`, `default_dc(dc_id, test_mode)`, `all_production()` returning `DcOption`.
+- Runtime helpers: `DcEndpoint { dc_id, addr, port }` (`from_option(option)` parses dotted IPv4 hosts); `DcPool { sessions, endpoints }` with `set_endpoint`/`set_option`/`endpoint`, `connect(dc_id, ...)`, `connect_main`/`connect_download`/`connect_upload` returning `Option<Client>`, and `reconnect_client(client, dc_id, policy)`; `ReconnectPolicy { max_attempts, base_delay_ms, max_delay_ms, multiplier }`, `new(...)` validation, and `delay_for_attempt(attempt)` returning `Option<u64>` (attempt 1 immediate, exponential capped, max 24h).
 
 ## 7. Updates
 
