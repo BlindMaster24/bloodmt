@@ -28,11 +28,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Tests for login-token/password-recovery builders, response decoders and keyword sanitization.
 - CDN stream helpers: `ctr_crypt_at(key, iv, offset, data)` in `bloodmt.crypto`; `decrypt_cdn_chunk(info, offset, data)` and `DownloadAssembler.apply_cdn_chunk(offset, encrypted)` in `bloodmt.upload` decrypt CDN chunks with stored redirect metadata and assemble them.
 - Blocking CDN client helpers: `fetch_file_once`, `fetch_cdn_file_once` and `reupload_cdn_file_once` over `bloodmt.Client`.
-- Tests for offset AES-CTR, CDN chunk decryption/assembly, counter carry and FakeDc fetch/reupload flow (169 total).
+- Tests for offset AES-CTR, CDN chunk decryption/assembly, counter carry and FakeDc fetch/reupload flow.
+- Deterministic audit/fuzz hardening tests (`tests/audit_fuzz_tests.blood`): fixed-seed TL scalar/bytes roundtrips, malformed length and truncation rejection, framing byte-stream and random-input checks, AES-CTR multi-offset/carry checks, session/pool/updates persistence roundtrips/corruption, and DownloadAssembler random interval invariants (176 total).
+- TL codec now includes IEEE-754 `write_f64`/`read_f64`; generated codecs encode/decode `double` fields faithfully and reject unknown `Bool` constructors.
 
 ### Fixed
 - TL code generator sanitizes the `region` Blood keyword in generated field names (`region_`), fixing codegen for `authorization` schema fields.
 - AES-CTR counter increment wraps `0xFF` bytes without trapping in `ctr_crypt`, `CtrStream.apply` and `ctr_crypt_at`.
+- Framing rejects zero-length payloads in encode/decode and reserved abridged header bytes (`0x80..0xEE`); generated TL `double` fields no longer encode as zero placeholders.
 
 ## [1.1.0] - 2026-12-28
 

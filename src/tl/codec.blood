@@ -34,6 +34,9 @@ pub fn Writer.write_u64(mut w: Writer, v: u64) {
 
 pub fn Writer.write_i64(mut w: Writer, v: i64) { w.write_u64(std.i64.cast_unsigned(v)) }
 
+/// Write an IEEE 754 double as a little-endian 64-bit word.
+pub fn Writer.write_f64(mut w: Writer, v: f64) { w.write_u64(std.f64.to_bits(v)) }
+
 pub fn Writer.write_fixed(mut w: Writer, bytes: [u8]) {
     for i in 0..bytes.len() { w.buf.push(bytes[i]) }
 }
@@ -111,6 +114,11 @@ pub fn Reader.read_u64(mut r: Reader) -> u64 fails { TlError } {
 
 pub fn Reader.read_i64(mut r: Reader) -> i64 fails { TlError } {
     std.u64.cast_signed(r.read_u64()?)
+}
+
+/// Read an IEEE 754 double from a little-endian 64-bit word.
+pub fn Reader.read_f64(mut r: Reader) -> f64 fails { TlError } {
+    std.f64.from_bits(r.read_u64()?)
 }
 
 pub fn Reader.read_bytes16(mut r: Reader) -> [u8; 16] fails { TlError } {

@@ -23,6 +23,8 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Download assembly and CDN helpers: `DownloadAssembler`, `DownloadChunk`/results, `CdnRedirectInfo`, `apply_fetched`, `get_cdn_file`/`reupload_cdn_file` builders, `decode_cdn_file`/`decode_file_hashes` decoders and generated API roots for `upload.getCdnFile`/`upload.reuploadCdnFile`.
 - [x] Auth extras: `auth.exportLoginToken`/`importLoginToken`/`acceptLoginToken` builders and `decode_login_token`; `auth.requestPasswordRecovery`/`recoverPassword`/`checkRecoveryPassword` builders and `decode_password_recovery`; generator field sanitization for the `region` keyword; generated API roots for all six auth methods.
 - [x] Test coverage for login-token/recovery builders, decoders and sanitizer; 166 tests passing.
+- [x] Audit hardening with 176 tests passing.
+- [x] Deterministic audit/fuzz hardening (`tests/audit_fuzz_tests.blood`): TL Writer/Reader truncation and malformed-length checks, generated double/Bool regressions, framing byte-by-byte/oversized/reserved-header checks, AES-CTR offset/carry invariants, session/pool/updates persistence fuzzing and DownloadAssembler interval-model properties; fixed TL `double` codec placeholder, non-strict generated Bool decoding and zero/reserved framing headers.
 - [x] CDN fetch/reupload client helpers (`fetch_file_once`, `fetch_cdn_file_once`, `reupload_cdn_file_once`), offset-addressed `ctr_crypt_at`, CDN chunk decryption (`decrypt_cdn_chunk`, `DownloadAssembler.apply_cdn_chunk`) and counter-carry fix in AES-CTR; 169 tests passing.
 
 ## In progress

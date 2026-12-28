@@ -1,0 +1,485 @@
+namespace bloodmt.tests
+
+priv struct AuditRng {
+    state: u64
+}
+
+priv fn audit_rng(seed: u64) -> AuditRng {
+    AuditRng { state: std.u64.wrapping_add(seed, 0x9E3779B97F4A7C15u64) }
+}
+
+priv fn AuditRng.next(mut r: AuditRng) -> u64 {
+    let x = r.state
+    let a = x ^ (x >> 12u64)
+    let b = a ^ (a << 25u64)
+    let c = b ^ (b >> 27u64)
+    r.state = c
+    std.u64.wrapping_mul(c, 2685821657736338717u64)
+}
+
+priv fn audit_below(mut r: AuditRng, n: u64) -> u64 {
+    if n == 0u64 { return 0u64 }
+    r.next() % n
+}
+
+priv fn audit_pattern(n: u64, seed: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push(((i + seed * 31u64) % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn audit_bytes_equal(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn audit_slice(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+test "TL Writer and Reader roundtrip deterministic random scalar and bytes values" {
+    let rng = audit_rng(0xA11CEu64)
+    for iter in 0..24u64 {
+        let u8v = rng.next().to_u8()
+        let u32v = rng.next().to_u32()
+        let i32v = std.u32.cast_signed(rng.next().to_u32())
+        let u64v = rng.next()
+        let i64v = std.u64.cast_signed(rng.next())
+        let len = rng.next() % 320u64
+        let data: Vec<u8> = Vec.new()
+        for i in 0..len { data.push(rng.next().to_u8()) }
+        let w = bloodmt.tl.Writer.new()
+        w.write_u8(u8v)
+        w.write_u32(u32v)
+        w.write_i32(i32v)
+        w.write_u64(u64v)
+        w.write_i64(i64v)
+        w.write_tl_bytes(data.view_of())
+        let r = bloodmt.tl.Reader.new(w.buf.clone())
+        assert r.read_u8()? == u8v
+        assert r.read_u32()? == u32v
+        assert r.read_i32()? == i32v
+        assert r.read_u64()? == u64v
+        assert r.read_i64()? == i64v
+        let back = r.read_tl_bytes()?
+        assert audit_bytes_equal(back.view_of(), data.view_of())
+        assert r.remaining() == 0u64
+        let _ = iter
+    }
+}
+
+test "TL reader rejects every truncated prefix and malformed length bytes" {
+    for n in [0u64, 1u64, 2u64, 3u64, 4u64, 5u64, 253u64, 254u64, 255u64] {
+        let data = audit_pattern(n, n + 1u64)
+        let w = bloodmt.tl.Writer.new()
+        w.write_tl_bytes(data.view_of())
+        let encoded = w.buf.clone()
+        if n == 253u64 {
+            assert encoded[0u64] == 253u8
+        }
+        if n == 254u64 {
+            assert encoded[0u64] == 0xFEu8 && encoded[1u64] == 0xFEu8
+        }
+        for cut in 0..encoded.len() - 1u64 {
+            let partial = audit_slice(encoded.view_of(), 0u64, cut)
+            let r = bloodmt.tl.Reader.new(partial)
+            let failed = try { let _ = r.read_tl_bytes()?; false } catch { bloodmt.tl.TlError { .. } => true }
+            assert failed
+        }
+        let full_r = bloodmt.tl.Reader.new(encoded.clone())
+        let back = full_r.read_tl_bytes()?
+        assert audit_bytes_equal(back.view_of(), data.view_of())
+        assert full_r.remaining() == 0u64
+    }
+    let bad_prefix = bloodmt.tl.Writer.new()
+    bad_prefix.write_u8(0xFFu8)
+    let r1 = bloodmt.tl.Reader.new(bad_prefix.buf)
+    assert (try { let _ = r1.read_tl_bytes()?; false } catch { bloodmt.tl.TlError { .. } => true })
+    let huge = bloodmt.tl.Writer.new()
+    huge.write_u8(0xFEu8)
+    huge.write_u8(0xFFu8)
+    huge.write_u8(0xFFu8)
+    huge.write_u8(0xFFu8)
+    let r2 = bloodmt.tl.Reader.new(huge.buf)
+    assert (try { let _ = r2.read_tl_bytes()?; false } catch { bloodmt.tl.TlError { .. } => true })
+    let bad_utf8 = bloodmt.tl.Writer.new()
+    bad_utf8.write_u8(1u8)
+    bad_utf8.write_u8(0xFFu8)
+    bad_utf8.write_u8(0u8)
+    bad_utf8.write_u8(0u8)
+    let r3 = bloodmt.tl.Reader.new(bad_utf8.buf)
+    assert (try { let _ = r3.read_tl_string()?; false } catch { bloodmt.tl.TlError { .. } => true })
+    let f64w = bloodmt.tl.Writer.new()
+    f64w.write_f64(1.5f64)
+    assert rsa_to_hex(f64w.buf.view_of()) == "000000000000f83f"
+    let f64r = bloodmt.tl.Reader.new(f64w.buf)
+    assert std.f64.to_bits(f64r.read_f64()?) == std.f64.to_bits(1.5f64)
+}
+
+test "generated double and Bool codecs preserve bits and reject malformed bools" {
+    let geo = bloodmt.tl.InputGeoPoint { lat: 1.5f64, long: -2.25f64, accuracy_radius: Option.Some(7i32) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_InputGeoPoint(geo, mut w)
+    assert w.buf.len() == 28u64
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_InputGeoPoint(mut r)?
+    assert std.f64.to_bits(back.lat) == std.f64.to_bits(1.5f64)
+    assert std.f64.to_bits(back.long) == std.f64.to_bits(-2.25f64)
+    assert back.accuracy_radius == Option.Some(7i32)
+    assert r.remaining() == 0u64
+    let edit = bloodmt.tl.MessageActionTopicEdit {
+        title: Option.None,
+        icon_emoji_id: Option.None,
+        closed: Option.Some(true),
+        hidden: Option.Some(false),
+    }
+    let ew = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessageActionTopicEdit(edit, mut ew)
+    let er = bloodmt.tl.Reader.new(ew.buf.clone())
+    let eback = bloodmt.tl.decode_MessageActionTopicEdit(mut er)?
+    assert eback.closed == Option.Some(true) && eback.hidden == Option.Some(false)
+    let bad_bool = ew.buf.clone()
+    bad_bool[8u64] = 0x78u8
+    bad_bool[9u64] = 0x56u8
+    bad_bool[10u64] = 0x34u8
+    bad_bool[11u64] = 0x12u8
+    let br = bloodmt.tl.Reader.new(bad_bool)
+    let rejected = try { let _ = bloodmt.tl.decode_MessageActionTopicEdit(mut br)?; false } catch { bloodmt.tl.TlError { .. } => true }
+    assert rejected
+    let rng = audit_rng(0xBADC0DEu64)
+    let complete = 0u64
+    for iter in 0..120u64 {
+        let n = audit_below(mut rng, 80u64)
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..n { bytes.push(rng.next().to_u8()) }
+        let rr = bloodmt.tl.Reader.new(bytes)
+        let parsed = try {
+            let value = bloodmt.tl.decode_UpdatesDifferenceUnion(mut rr)?
+            let _ = value
+            true
+        } catch { bloodmt.tl.TlError { .. } => false }
+        let _ = parsed
+        complete += 1u64
+        let _ = iter
+    }
+    assert complete == 120u64
+}
+
+test "framing audit covers partial byte streams corrupt headers and random input" {
+    let payloads = [4u64, 8u64, 252u64, 508u64, 516u64]
+    for pi in 0..payloads.len() {
+        let data = audit_pattern(payloads[pi], payloads[pi] + 3u64)
+        let ab = bloodmt.transport.encode_abridged(data.view_of()) ?? return
+        let ab_stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Abridged)
+        for i in 0..ab.len() - 1u64 {
+            let one: Vec<u8> = Vec.new()
+            one.push(ab[i])
+            bloodmt.transport.push_bytes(mut ab_stream, one)
+            assert bloodmt.transport.take_frame(mut ab_stream) is .NeedMore
+        }
+        let last: Vec<u8> = Vec.new()
+        last.push(ab[ab.len() - 1u64])
+        bloodmt.transport.push_bytes(mut ab_stream, last)
+        let got_ab = match bloodmt.transport.take_frame(mut ab_stream) {
+            .Frame { payload, .. } => audit_bytes_equal(payload.view_of(), data.view_of()),
+            _ => false,
+        }
+        assert got_ab
+        let im = bloodmt.transport.encode_intermediate(data.view_of()) ?? return
+        let im_stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Intermediate)
+        for i in 0..im.len() - 1u64 {
+            let one: Vec<u8> = Vec.new()
+            one.push(im[i])
+            bloodmt.transport.push_bytes(mut im_stream, one)
+            assert bloodmt.transport.take_frame(mut im_stream) is .NeedMore
+        }
+        let last_im: Vec<u8> = Vec.new()
+        last_im.push(im[im.len() - 1u64])
+        bloodmt.transport.push_bytes(mut im_stream, last_im)
+        let got_im = match bloodmt.transport.take_frame(mut im_stream) {
+            .Frame { payload, .. } => audit_bytes_equal(payload.view_of(), data.view_of()),
+            _ => false,
+        }
+        assert got_im
+        let full = bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 9u32, payload: data.clone() }) ?? return
+        let full_stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Full)
+        for i in 0..full.len() - 1u64 {
+            let one: Vec<u8> = Vec.new()
+            one.push(full[i])
+            bloodmt.transport.push_bytes(mut full_stream, one)
+            assert bloodmt.transport.take_frame(mut full_stream) is .NeedMore
+        }
+        let last_full: Vec<u8> = Vec.new()
+        last_full.push(full[full.len() - 1u64])
+        bloodmt.transport.push_bytes(mut full_stream, last_full)
+        let got_full = match bloodmt.transport.take_frame(mut full_stream) {
+            .Frame { payload, .. } => audit_bytes_equal(payload.view_of(), data.view_of()),
+            _ => false,
+        }
+        assert got_full
+    }
+    assert bloodmt.transport.encode_abridged([]) is .None
+    assert bloodmt.transport.encode_intermediate([]) is .None
+    assert bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 0u32, payload: [] }) is .None
+    assert bloodmt.transport.decode_abridged([0u8]) is .Invalid
+    assert bloodmt.transport.decode_abridged([0x80u8, 0u8, 0u8, 0u8]) is .Invalid
+    assert bloodmt.transport.decode_abridged([0xEEu8, 0u8, 0u8, 0u8]) is .Invalid
+    assert bloodmt.transport.decode_abridged([0x7Fu8, 0u8, 0u8, 0u8]) is .Invalid
+    assert bloodmt.transport.decode_intermediate([0u8, 0u8, 0u8, 0u8]) is .Invalid
+    assert bloodmt.transport.decode_intermediate([5u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]) is .Invalid
+    let huge_intermediate = bloodmt.tl.Writer.new()
+    huge_intermediate.write_u32(20_000_000u32)
+    assert bloodmt.transport.decode_intermediate(huge_intermediate.buf.view_of()) is .Invalid
+    let empty_full = bloodmt.tl.Writer.new()
+    empty_full.write_u32(12u32)
+    empty_full.write_u32(0u32)
+    empty_full.write_u32(bloodmt.transport.crc32([0u8, 0u8, 0u8, 0u8]))
+    assert bloodmt.transport.decode_full(empty_full.buf.view_of()) is .Invalid
+    let rng = audit_rng(0xF00Du64)
+    let completed = 0u64
+    for iter in 0..100u64 {
+        let n = audit_below(mut rng, 40u64)
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..n { bytes.push(rng.next().to_u8()) }
+        let _ = bloodmt.transport.decode_abridged(bytes.view_of())
+        let _ = bloodmt.transport.decode_intermediate(bytes.view_of())
+        let _ = bloodmt.transport.decode_full(bytes.view_of())
+        completed += 1u64
+        let _ = iter
+    }
+    assert completed == 100u64
+}
+
+test "AES-CTR offset helper matches streaming keystream across carries and offsets" {
+    let rng = audit_rng(0xC7A5E5u64)
+    for seed in 0..6u64 {
+        let key: Vec<u8> = Vec.new()
+        for i in 0..32u64 { key.push(rng.next().to_u8()) }
+        let iv: [u8; 16] = [0u8; 16]
+        for i in 0..16u64 { iv[i] = rng.next().to_u8() }
+        let iv_vec: Vec<u8> = Vec.new()
+        for i in 0..16u64 { iv_vec.push(iv[i]) }
+        let plain = audit_pattern(37u64, seed + 5u64)
+        let offsets = [0u64, 1u64, 15u64, 16u64, 17u64, 33u64, 255u64, 4097u64]
+        for oi in 0..offsets.len() {
+            let off = offsets[oi]
+            let stream = bloodmt.crypto.CtrStream.new(key.view_of(), iv) ?? return
+            let zeros: Vec<u8> = Vec.new()
+            for z in 0..off { zeros.push(0u8) }
+            if off > 0u64 { let _ = bloodmt.crypto.CtrStream.apply(mut stream, zeros.view_of()) ?? return }
+            let expected = bloodmt.crypto.CtrStream.apply(mut stream, plain.view_of()) ?? return
+            let got = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv_vec.view_of(), off, plain.view_of()) ?? return
+            assert audit_bytes_equal(got.view_of(), expected.view_of())
+            let dec = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv_vec.view_of(), off, got.view_of()) ?? return
+            assert audit_bytes_equal(dec.view_of(), plain.view_of())
+        }
+    }
+    let key = audit_pattern(32u64, 91u64)
+    let iv: [u8; 16] = [0xFFu8; 16]
+    let iv_vec = audit_pattern(16u64, 1u64)
+    for i in 0..16u64 { iv_vec[i] = 0xFFu8 }
+    let plain = audit_pattern(64u64, 92u64)
+    let stream = bloodmt.crypto.CtrStream.new(key.view_of(), iv) ?? return
+    let zeros: Vec<u8> = Vec.new()
+    for z in 0..65_537u64 { zeros.push(0u8) }
+    let _ = bloodmt.crypto.CtrStream.apply(mut stream, zeros.view_of()) ?? return
+    let expected = bloodmt.crypto.CtrStream.apply(mut stream, plain.view_of()) ?? return
+    let got = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv_vec.view_of(), 65_537u64, plain.view_of()) ?? return
+    assert audit_bytes_equal(got.view_of(), expected.view_of())
+}
+
+test "session pool and updates persistence handle random roundtrips and corruption" {
+    let rng = audit_rng(0x5E55101u64)
+    for seed in 0..12u64 {
+        let key_len = 120u64 + rng.next() % 200u64
+        let key: Vec<u8> = Vec.new()
+        for i in 0..key_len { key.push(rng.next().to_u8()) }
+        let sid = std.u64.cast_signed(rng.next())
+        let salt = std.u64.cast_signed(rng.next())
+        let offset = std.u64.cast_signed(rng.next() % 2_000u64) - 1000i64
+        let s = bloodmt.mtproto.Session.new(key, sid, salt, offset)
+        let _ = bloodmt.mtproto.next_request(mut s, 1_700_000_000_000_000_000u64, audit_pattern(4u64, seed).view_of()) ?? return
+        let encoded = bloodmt.mtproto.encode_session_state(s)
+        let decoded = bloodmt.mtproto.decode_session_state(encoded.clone()) ?? return
+        assert decoded.session_id == sid
+        assert decoded.salt == salt
+        assert decoded.auth_key.len() == key_len
+        assert decoded.msg_state.last_msg_id == s.msg_state.last_msg_id
+        assert decoded.msg_state.sequence == s.msg_state.sequence
+        assert decoded.pending_acks.len() == 0u64
+        let sent_a = bloodmt.mtproto.next_request(mut s, 1_700_000_001_000_000_000u64, audit_pattern(4u64, seed).view_of()) ?? return
+        let sent_b = bloodmt.mtproto.next_request(mut decoded, 1_700_000_001_000_000_000u64, audit_pattern(4u64, seed).view_of()) ?? return
+        assert sent_a.msg_id == sent_b.msg_id
+        assert audit_bytes_equal(sent_a.packet.view_of(), sent_b.packet.view_of())
+        for cut in [0u64, 4u64, 8u64, encoded.len() / 2u64, encoded.len() - 1u64] {
+            let partial = audit_slice(encoded.view_of(), 0u64, cut)
+            assert bloodmt.mtproto.decode_session_state(partial) is .None
+        }
+        for byte in 0..8u64 {
+            let corrupted = encoded.clone()
+            corrupted[byte] ^= 1u8
+            assert bloodmt.mtproto.decode_session_state(corrupted) is .None
+        }
+        let trailing = encoded.clone()
+        trailing.push(0xAAu8)
+        assert bloodmt.mtproto.decode_session_state(trailing) is .None
+    }
+    let pool = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+    for dc in [2i32, 4i32] {
+        let key: Vec<u8> = Vec.new()
+        for i in 0..160u64 { key.push(rng.next().to_u8()) }
+        pool.set_key(dc, key)
+    }
+    let pool_bytes = bloodmt.mtproto.encode_pool(pool)
+    let pool_back = bloodmt.mtproto.decode_pool(pool_bytes.clone()) ?? return
+    assert pool_back.main_dc == 2i32 && pool_back.media_dc == 4i32
+    assert pool_back.keys.len() == 2u64
+    for cut in [0u64, 8u64, pool_bytes.len() / 2u64, pool_bytes.len() - 1u64] {
+        let partial = audit_slice(pool_bytes.view_of(), 0u64, cut)
+        assert bloodmt.mtproto.decode_pool(partial) is .None
+    }
+    let state = bloodmt.updates.UpdatesState {
+        pts: std.u32.cast_signed(rng.next().to_u32()),
+        qts: std.u32.cast_signed(rng.next().to_u32()),
+        seq: std.u32.cast_signed(rng.next().to_u32()),
+        date: std.u32.cast_signed(rng.next().to_u32()),
+    }
+    let state_bytes = bloodmt.updates.encode_state(state)
+    let state_back = bloodmt.updates.decode_state(state_bytes.clone()) ?? return
+    assert state_back.pts == state.pts && state_back.qts == state.qts
+    assert state_back.seq == state.seq && state_back.date == state.date
+    for cut in [0u64, 4u64, 8u64, state_bytes.len() - 1u64] {
+        let partial = audit_slice(state_bytes.view_of(), 0u64, cut)
+        assert bloodmt.updates.decode_state(partial) is .None
+    }
+    let rng2 = audit_rng(0xBAD5E557u64)
+    let done = 0u64
+    for iter in 0..80u64 {
+        let n = audit_below(mut rng2, 48u64)
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..n { bytes.push(rng2.next().to_u8()) }
+        let d = bloodmt.mtproto.decode_session_state(bytes.view_of())
+        match d {
+            .Some(s) => assert s.auth_key.len() >= 120u64 && s.auth_key.len() <= 1024u64,
+            .None => {},
+        }
+        let _ = bloodmt.mtproto.decode_pool(bytes.view_of())
+        let _ = bloodmt.updates.decode_state(bytes.view_of())
+        done += 1u64
+        let _ = iter
+    }
+    assert done == 80u64
+}
+
+priv struct AuditInterval {
+    offset: u64
+    len: u64
+}
+
+test "DownloadAssembler maintains chunk invariants across deterministic random orders and overlaps" {
+    let seeds = [1u64, 2u64, 7u64, 42u64, 0xDEADBEEFu64]
+    let rng = audit_rng(0xD0A710ADu64)
+    for si in 0..seeds.len() {
+        let seed = seeds[si]
+        let total_size = audit_below(mut rng, 2500u64)
+        let full = audit_pattern(total_size, seed)
+        let coverage: Vec<u8> = Vec.new()
+        for i in 0..total_size { coverage.push(0u8) }
+        let intervals: Vec<AuditInterval> = Vec.new()
+        let assembler = bloodmt.upload.new_download_assembler(total_size)
+        let rec = 0u64
+        for op in 0..100u64 {
+            let offset = if op % 7u64 == 0u64 && total_size > 0u64 {
+                audit_below(mut rng, total_size + 20u64)
+            } else {
+                audit_below(mut rng, total_size + 80u64)
+            }
+            let len = if op % 11u64 == 0u64 { 0u64 } else { 1u64 + audit_below(mut rng, 400u64) }
+            let chunk_bytes = if len > 0u64 && offset <= total_size && len <= total_size - offset {
+                audit_slice(full.view_of(), offset, offset + len)
+            } else {
+                audit_pattern(len, seed + op)
+            }
+            let exp_complete = rec == total_size
+            let exp_out_of_range = offset > total_size || len > total_size - if offset > total_size { total_size } else { offset }
+            let end = if offset > total_size { total_size } else { offset + len }
+            let exp_overlap = false
+            if !exp_out_of_range && len > 0u64 {
+                for ii in 0..intervals.len() {
+                    let c_start = intervals[ii].offset
+                    let c_end = c_start + intervals[ii].len
+                    if offset < c_end && c_start < end {
+                        exp_overlap = true
+                    }
+                }
+            }
+            let result = assembler.add_chunk(offset, chunk_bytes.view_of())
+            if exp_complete {
+                assert result is .AlreadyComplete
+            } else if len == 0u64 {
+                assert result is .EmptyChunk
+            } else if exp_out_of_range {
+                assert result is .OutOfRange
+            } else if exp_overlap {
+                assert result is .Overlap
+            } else {
+                let exp_rec = rec + len
+                let accepted_ok = match result {
+                    .Accepted { received, complete } => received == exp_rec && complete == (exp_rec == total_size),
+                    _ => false,
+                }
+                assert accepted_ok
+                rec = exp_rec
+                intervals.push(AuditInterval { offset, len })
+                for ci in 0..len { coverage[offset + ci] = 1u8 }
+            }
+            assert assembler.received == rec
+        }
+        let prev_end = 0u64
+        for ci in 0..assembler.chunks.len() {
+            assert assembler.chunks[ci].offset >= prev_end
+            prev_end = assembler.chunks[ci].offset + assembler.chunks[ci].bytes.len()
+        }
+        if !assembler.complete() {
+            let i = 0u64
+            while i < total_size {
+                if coverage[i] == 0u8 {
+                    let start = i
+                    while i < total_size && coverage[i] == 0u8 { i += 1u64 }
+                    let fill_bytes = audit_slice(full.view_of(), start, i)
+                    let fill_result = assembler.add_chunk(start, fill_bytes.view_of())
+                    let accepted = match fill_result {
+                        .Accepted { .. } => true,
+                        _ => false,
+                    }
+                    assert accepted
+                } else {
+                    i += 1u64
+                }
+            }
+        }
+        assert assembler.complete()
+        assert assembler.received == total_size
+        let assembled = assembler.assemble() ?? return
+        assert audit_bytes_equal(assembled.view_of(), full.view_of())
+    }
+    let zero = bloodmt.upload.new_download_assembler(0u64)
+    assert zero.complete()
+    let z = zero.assemble() ?? return
+    assert z.len() == 0u64
+}

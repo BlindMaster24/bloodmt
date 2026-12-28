@@ -335,7 +335,7 @@ priv fn emit_encode(mut b: std.bytes.Bytes, indent: str, expr: str, ty: TlType, 
     else if ty.name == "int256" { b.push_str("w.write_bytes32(${expr})\n") }
     else if ty.name == "string" { b.push_str("w.write_tl_bytes(${expr})\n") }
     else if ty.name == "bytes" { b.push_str("w.write_tl_bytes(${expr})\n") }
-    else if ty.name == "double" { b.push_str("w.write_u64(0u64)\n") }
+    else if ty.name == "double" { b.push_str("w.write_f64(${expr})\n") }
     else if ty.name == "Bool" || ty.name == "true" || ty.name == "false" {
         b.push_str("w.write_u32(if ${expr} { 0x997275b5u32 } else { 0xbc799737u32 })\n")
     }
@@ -351,7 +351,7 @@ priv fn emit_decode_expr(mut b: std.bytes.Bytes, ty: TlType, ctor_map: Map<str, 
     if ty.name == "int256" { b.push_str("r.read_bytes32()?"); return }
     if ty.name == "string" { b.push_str("r.read_tl_bytes()?"); return }
     if ty.name == "bytes" { b.push_str("r.read_tl_bytes()?"); return }
-    if ty.name == "double" { b.push_str("0.0f64"); return }
+    if ty.name == "double" { b.push_str("r.read_f64()?"); return }
     if is_vector(ty.name) {
         let elem_arg = ty.arg ?? { b.push_str("Vec.new<u8>()"); return }
         let elem_ty = parse_type(elem_arg)
@@ -372,7 +372,7 @@ priv fn emit_decode_expr(mut b: std.bytes.Bytes, ty: TlType, ctor_map: Map<str, 
         return
     }
     if ty.name == "Bool" || ty.name == "true" || ty.name == "false" {
-        b.push_str("(match r.read_u32()? { 0x997275b5u32 => true, _ => false })")
+        b.push_str("(match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })")
         return
     }
     b.push_str("decode_${resolve_type(ty, ctor_map, groups)}(mut r)?")

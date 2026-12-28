@@ -1789,8 +1789,8 @@ pub fn encode_InputGeoPoint(x: InputGeoPoint, mut w: Writer) {
     let flags: u32 = 0u32
     if x.accuracy_radius is .Some(_) { flags = flags | (1u32 << 0u32) }
     w.write_u32(flags)
-    w.write_u64(0u64)
-    w.write_u64(0u64)
+    w.write_f64(x.lat)
+    w.write_f64(x.long)
     match x.accuracy_radius {
         .Some(v) => {
             w.write_i32(v)
@@ -1802,8 +1802,8 @@ pub fn encode_InputGeoPoint(x: InputGeoPoint, mut w: Writer) {
 /// Deserialize InputGeoPoint fields after the constructor id.
 pub fn decode_InputGeoPoint_after_id(mut r: Reader) -> InputGeoPoint fails { TlError } {
     let flags = r.read_u32()?
-    let lat = 0.0f64
-    let long = 0.0f64
+    let lat = r.read_f64()?
+    let long = r.read_f64()?
     let accuracy_radius: Option<i32> = Option<i32>.None
     if (flags & (1u32 << 0u32)) != 0u32 {
         let fv = r.read_i32()?
@@ -7809,12 +7809,12 @@ pub fn decode_MessageActionTopicEdit_after_id(mut r: Reader) -> MessageActionTop
     }
     let closed: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 2u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         closed = .Some(fv)
     }
     let hidden: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 3u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         hidden = .Some(fv)
     }
     MessageActionTopicEdit {
@@ -9459,8 +9459,8 @@ pub fn encode_MessageActionNoForwardsToggle(x: MessageActionNoForwardsToggle, mu
 
 /// Deserialize MessageActionNoForwardsToggle fields after the constructor id.
 pub fn decode_MessageActionNoForwardsToggle_after_id(mut r: Reader) -> MessageActionNoForwardsToggle fails { TlError } {
-    let prev_value = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
-    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+    let prev_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
     MessageActionNoForwardsToggle {
         prev_value,
         new_value,
@@ -9496,8 +9496,8 @@ pub fn encode_MessageActionNoForwardsRequest(x: MessageActionNoForwardsRequest, 
 pub fn decode_MessageActionNoForwardsRequest_after_id(mut r: Reader) -> MessageActionNoForwardsRequest fails { TlError } {
     let flags = r.read_u32()?
     let expired = (flags & (1u32 << 0u32)) != 0u32
-    let prev_value = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
-    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+    let prev_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
     MessageActionNoForwardsRequest {
         expired,
         prev_value,
@@ -10581,8 +10581,8 @@ pub fn encode_GeoPoint(x: GeoPoint, mut w: Writer) {
     let flags: u32 = 0u32
     if x.accuracy_radius is .Some(_) { flags = flags | (1u32 << 0u32) }
     w.write_u32(flags)
-    w.write_u64(0u64)
-    w.write_u64(0u64)
+    w.write_f64(x.long)
+    w.write_f64(x.lat)
     w.write_i64(x.access_hash)
     match x.accuracy_radius {
         .Some(v) => {
@@ -10595,8 +10595,8 @@ pub fn encode_GeoPoint(x: GeoPoint, mut w: Writer) {
 /// Deserialize GeoPoint fields after the constructor id.
 pub fn decode_GeoPoint_after_id(mut r: Reader) -> GeoPoint fails { TlError } {
     let flags = r.read_u32()?
-    let long = 0.0f64
-    let lat = 0.0f64
+    let long = r.read_f64()?
+    let lat = r.read_f64()?
     let access_hash = r.read_i64()?
     let accuracy_radius: Option<i32> = Option<i32>.None
     if (flags & (1u32 << 0u32)) != 0u32 {
@@ -11010,12 +11010,12 @@ pub fn decode_PeerNotifySettings_after_id(mut r: Reader) -> PeerNotifySettings f
     let flags = r.read_u32()?
     let show_previews: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 0u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         show_previews = .Some(fv)
     }
     let silent: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 1u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         silent = .Some(fv)
     }
     let mute_until: Option<i32> = Option<i32>.None
@@ -11040,12 +11040,12 @@ pub fn decode_PeerNotifySettings_after_id(mut r: Reader) -> PeerNotifySettings f
     }
     let stories_muted: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 6u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         stories_muted = .Some(fv)
     }
     let stories_hide_sender: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 7u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         stories_hide_sender = .Some(fv)
     }
     let stories_ios_sound: Option<NotificationSoundUnion> = Option<NotificationSoundUnion>.None
@@ -13421,7 +13421,7 @@ pub fn encode_UpdateChatParticipantAdmin(x: UpdateChatParticipantAdmin, mut w: W
 pub fn decode_UpdateChatParticipantAdmin_after_id(mut r: Reader) -> UpdateChatParticipantAdmin fails { TlError } {
     let chat_id = r.read_i64()?
     let user_id = r.read_i64()?
-    let is_admin = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+    let is_admin = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
     let version_ = r.read_i32()?
     UpdateChatParticipantAdmin {
         chat_id,
@@ -16077,7 +16077,7 @@ pub fn encode_UpdateBotStopped(x: UpdateBotStopped, mut w: Writer) {
 pub fn decode_UpdateBotStopped_after_id(mut r: Reader) -> UpdateBotStopped fails { TlError } {
     let user_id = r.read_i64()?
     let date = r.read_i32()?
-    let stopped = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+    let stopped = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
     let qts = r.read_i32()?
     UpdateBotStopped {
         user_id,
@@ -16950,7 +16950,7 @@ pub fn encode_UpdateChannelViewForumAsMessages(x: UpdateChannelViewForumAsMessag
 /// Deserialize UpdateChannelViewForumAsMessages fields after the constructor id.
 pub fn decode_UpdateChannelViewForumAsMessages_after_id(mut r: Reader) -> UpdateChannelViewForumAsMessages fails { TlError } {
     let channel_id = r.read_i64()?
-    let enabled = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+    let enabled = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
     UpdateChannelViewForumAsMessages {
         channel_id,
         enabled,
@@ -18715,7 +18715,7 @@ pub fn decode_UpdateWebBrowserException_after_id(mut r: Reader) -> UpdateWebBrow
     let delete = (flags & (1u32 << 1u32)) != 0u32
     let open_external_browser: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 0u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         open_external_browser = .Some(fv)
     }
     let exception = decode_WebDomainException(mut r)?
@@ -19210,12 +19210,12 @@ pub fn decode_UpdateEditForumTopic_after_id(mut r: Reader) -> UpdateEditForumTop
     }
     let closed: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 2u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         closed = .Some(fv)
     }
     let hidden: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 3u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         hidden = .Some(fv)
     }
     UpdateEditForumTopic {
@@ -21220,7 +21220,7 @@ pub fn decode_Config_after_id(mut r: Reader) -> Config fails { TlError } {
     let fpnv_allowed = (flags & (1u32 << 17u32)) != 0u32
     let date = r.read_i32()?
     let expires = r.read_i32()?
-    let test_mode = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+    let test_mode = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
     let this_dc = r.read_i32()?
     let dc_options = {
         let vid0 = r.read_u32()?
@@ -23550,7 +23550,7 @@ pub fn encode_DocumentAttributeVideo(x: DocumentAttributeVideo, mut w: Writer) {
     if x.video_start_ts is .Some(_) { flags = flags | (1u32 << 4u32) }
     if x.video_codec is .Some(_) { flags = flags | (1u32 << 5u32) }
     w.write_u32(flags)
-    w.write_u64(0u64)
+    w.write_f64(x.duration)
     w.write_i32(x.w)
     w.write_i32(x.h)
     match x.preload_prefix_size {
@@ -23561,7 +23561,7 @@ pub fn encode_DocumentAttributeVideo(x: DocumentAttributeVideo, mut w: Writer) {
     }
     match x.video_start_ts {
         .Some(v) => {
-            w.write_u64(0u64)
+            w.write_f64(v)
         }
         .None => {}
     }
@@ -23579,7 +23579,7 @@ pub fn decode_DocumentAttributeVideo_after_id(mut r: Reader) -> DocumentAttribut
     let round_message = (flags & (1u32 << 0u32)) != 0u32
     let supports_streaming = (flags & (1u32 << 1u32)) != 0u32
     let nosound = (flags & (1u32 << 3u32)) != 0u32
-    let duration = 0.0f64
+    let duration = r.read_f64()?
     let w = r.read_i32()?
     let h = r.read_i32()?
     let preload_prefix_size: Option<i32> = Option<i32>.None
@@ -23589,7 +23589,7 @@ pub fn decode_DocumentAttributeVideo_after_id(mut r: Reader) -> DocumentAttribut
     }
     let video_start_ts: Option<f64> = Option<f64>.None
     if (flags & (1u32 << 4u32)) != 0u32 {
-        let fv = 0.0f64
+        let fv = r.read_f64()?
         video_start_ts = .Some(fv)
     }
     let video_codec: Option<Vec<u8>> = Option<Vec<u8>>.None
@@ -28681,17 +28681,17 @@ pub struct MaskCoords {
 pub fn encode_MaskCoords(x: MaskCoords, mut w: Writer) {
     w.write_u32(0xaed6dbb2u32)
     w.write_i32(x.n)
-    w.write_u64(0u64)
-    w.write_u64(0u64)
-    w.write_u64(0u64)
+    w.write_f64(x.x)
+    w.write_f64(x.y)
+    w.write_f64(x.zoom)
 }
 
 /// Deserialize MaskCoords fields after the constructor id.
 pub fn decode_MaskCoords_after_id(mut r: Reader) -> MaskCoords fails { TlError } {
     let n = r.read_i32()?
-    let x = 0.0f64
-    let y = 0.0f64
-    let zoom = 0.0f64
+    let x = r.read_f64()?
+    let y = r.read_f64()?
+    let zoom = r.read_f64()?
     MaskCoords {
         n,
         x,
@@ -35311,7 +35311,7 @@ pub fn decode_CodeSettings_after_id(mut r: Reader) -> CodeSettings fails { TlErr
     }
     let app_sandbox: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 8u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         app_sandbox = .Some(fv)
     }
     CodeSettings {
@@ -36673,7 +36673,7 @@ pub fn encode_VideoSize(x: VideoSize, mut w: Writer) {
     w.write_i32(x.size)
     match x.video_start_ts {
         .Some(v) => {
-            w.write_u64(0u64)
+            w.write_f64(v)
         }
         .None => {}
     }
@@ -36688,7 +36688,7 @@ pub fn decode_VideoSize_after_id(mut r: Reader) -> VideoSize fails { TlError } {
     let size = r.read_i32()?
     let video_start_ts: Option<f64> = Option<f64>.None
     if (flags & (1u32 << 0u32)) != 0u32 {
-        let fv = 0.0f64
+        let fv = r.read_f64()?
         video_start_ts = .Some(fv)
     }
     VideoSize {
@@ -39247,12 +39247,12 @@ pub fn decode_RequestPeerTypeUser_after_id(mut r: Reader) -> RequestPeerTypeUser
     let flags = r.read_u32()?
     let bot: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 0u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         bot = .Some(fv)
     }
     let premium: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 1u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         premium = .Some(fv)
     }
     RequestPeerTypeUser {
@@ -39323,12 +39323,12 @@ pub fn decode_RequestPeerTypeChat_after_id(mut r: Reader) -> RequestPeerTypeChat
     let bot_participant = (flags & (1u32 << 5u32)) != 0u32
     let has_username: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 3u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         has_username = .Some(fv)
     }
     let forum: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 4u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         forum = .Some(fv)
     }
     let user_admin_rights: Option<ChatAdminRights> = Option<ChatAdminRights>.None
@@ -39402,7 +39402,7 @@ pub fn decode_RequestPeerTypeBroadcast_after_id(mut r: Reader) -> RequestPeerTyp
     let creator = (flags & (1u32 << 0u32)) != 0u32
     let has_username: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 3u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         has_username = .Some(fv)
     }
     let user_admin_rights: Option<ChatAdminRights> = Option<ChatAdminRights>.None
@@ -40429,14 +40429,14 @@ pub fn encode_MediaAreaCoordinates(x: MediaAreaCoordinates, mut w: Writer) {
     let flags: u32 = 0u32
     if x.radius is .Some(_) { flags = flags | (1u32 << 0u32) }
     w.write_u32(flags)
-    w.write_u64(0u64)
-    w.write_u64(0u64)
-    w.write_u64(0u64)
-    w.write_u64(0u64)
-    w.write_u64(0u64)
+    w.write_f64(x.x)
+    w.write_f64(x.y)
+    w.write_f64(x.w)
+    w.write_f64(x.h)
+    w.write_f64(x.rotation)
     match x.radius {
         .Some(v) => {
-            w.write_u64(0u64)
+            w.write_f64(v)
         }
         .None => {}
     }
@@ -40445,14 +40445,14 @@ pub fn encode_MediaAreaCoordinates(x: MediaAreaCoordinates, mut w: Writer) {
 /// Deserialize MediaAreaCoordinates fields after the constructor id.
 pub fn decode_MediaAreaCoordinates_after_id(mut r: Reader) -> MediaAreaCoordinates fails { TlError } {
     let flags = r.read_u32()?
-    let x = 0.0f64
-    let y = 0.0f64
-    let w = 0.0f64
-    let h = 0.0f64
-    let rotation = 0.0f64
+    let x = r.read_f64()?
+    let y = r.read_f64()?
+    let w = r.read_f64()?
+    let h = r.read_f64()?
+    let rotation = r.read_f64()?
     let radius: Option<f64> = Option<f64>.None
     if (flags & (1u32 << 0u32)) != 0u32 {
-        let fv = 0.0f64
+        let fv = r.read_f64()?
         radius = .Some(fv)
     }
     MediaAreaCoordinates {
@@ -40763,7 +40763,7 @@ pub fn encode_MediaAreaWeather(x: MediaAreaWeather, mut w: Writer) {
     w.write_u32(0x49a6549cu32)
     encode_MediaAreaCoordinates(x.coordinates, mut w)
     w.write_tl_bytes(x.emoji)
-    w.write_u64(0u64)
+    w.write_f64(x.temperature_c)
     w.write_i32(x.color)
 }
 
@@ -40771,7 +40771,7 @@ pub fn encode_MediaAreaWeather(x: MediaAreaWeather, mut w: Writer) {
 pub fn decode_MediaAreaWeather_after_id(mut r: Reader) -> MediaAreaWeather fails { TlError } {
     let coordinates = decode_MediaAreaCoordinates(mut r)?
     let emoji = r.read_tl_bytes()?
-    let temperature_c = 0.0f64
+    let temperature_c = r.read_f64()?
     let color = r.read_i32()?
     MediaAreaWeather {
         coordinates,
@@ -46043,7 +46043,7 @@ pub fn decode_ButtonTypeRequestPoll_after_id(mut r: Reader) -> ButtonTypeRequest
     let flags = r.read_u32()?
     let quiz: Option<bool> = Option<bool>.None
     if (flags & (1u32 << 0u32)) != 0u32 {
-        let fv = (match r.read_u32()? { 0x997275b5u32 => true, _ => false })
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
         quiz = .Some(fv)
     }
     ButtonTypeRequestPoll {

@@ -15,8 +15,8 @@ let ctor = r.read_u32()?
 let value = r.read_i64()?
 ```
 
-- Writers: `write_u8`, `write_u32`, `write_i32`, `write_u64`, `write_i64`, `write_bytes16`, `write_bytes32`, `write_tl_bytes`, `write_tl_string`, `write_fixed`.
-- Readers: `read_u8`, `read_u32`, `read_i32`, `read_u64`, `read_i64`, `read_bytes16`, `read_bytes32`, `read_tl_bytes`, `read_tl_string`, `read_fixed` and `remaining`.
+- Writers: `write_u8`, `write_u32`, `write_i32`, `write_u64`, `write_i64`, `write_f64`, `write_bytes16`, `write_bytes32`, `write_tl_bytes`, `write_tl_string`, `write_fixed`.
+- Readers: `read_u8`, `read_u32`, `read_i32`, `read_u64`, `read_i64`, `read_f64`, `read_bytes16`, `read_bytes32`, `read_tl_bytes`, `read_tl_string`, `read_fixed` and `remaining`.
 - Failures are reported as `bloodmt.tl.TlError { at }`.
 - Generated code per constructor: a struct, `encode_<Name>`, `decode_<Name>_after_id` and `decode_<Name>`.
 - Codec functions take `mut w: Writer` / `mut r: Reader` and fail with `TlError` on truncated or malformed input.
@@ -73,7 +73,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 ## 4. Transports
 
 - `TransportKind`: `Abridged`, `Intermediate`, `Full`.
-- Framing functions: `encode_abridged`/`decode_abridged`, `encode_intermediate`/`decode_intermediate`, `encode_full`/`decode_full`, `crc32`.
+- Framing functions: `encode_abridged`/`decode_abridged`, `encode_intermediate`/`decode_intermediate`, `encode_full`/`decode_full`, `crc32`; all reject empty payloads and reserved/invalid length headers.
 - `new_stream(kind)`, `push_bytes`, `take_frame` provide incremental parsing with `DecodeStatus` (`Frame`, `NeedMore`, `Invalid`, ...).
 - `TcpTransport.connect(addr, port, kind)` opens a blocking TCP connection; `send_packet` frames and sends; `recv_packet` returns `RecvStatus` (`Frame`, `Eof`, `Invalid`); `close` closes the socket.
 - Obfuscated2: `init_obfuscated2(random, tag)` derives the header and CTR streams; `ObfuscatedTransport.connect(addr, port, random)` sends the header and uses abridged framing inside encrypted streams; `send_packet`/`recv_packet`/`close` mirror `TcpTransport`.

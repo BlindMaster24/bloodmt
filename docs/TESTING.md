@@ -30,6 +30,7 @@ blood lint
 - **Loopback networking**: wrap in `provide { std.sys.Net.Live }`. Bind a listener on `std.sys.SocketAddr.localhost(0u16)`, accept a socket, and connect the client to `0x7f000001u32` + port. Close listeners with `defer std.sys.Net.close_quiet(move listener)`.
 - **Filesystem tests**: wrap in `provide { std.sys.SystemFs, std.sys.SystemEnv }`, create `std.r#test.TempDir.with_prefix("bloodmt_")?`, and `defer std.r#test.TempDir.close_quiet(move dir)`.
 - **Deterministic auth keys**: build 256-byte keys by pushing `i.to_u8()` for `i in 0..256u64`; never use real credentials.
+- **Deterministic fuzz helpers**: `tests/audit_fuzz_tests.blood` defines a fixed-seed `AuditRng` (xorshift64* shipping with wrapping u64 ops), TL truncation/malformed-input matrices, byte-by-byte framing sweeps, AES-CTR carry/offset vectors, persistence corruption cases and DownloadAssembler interval-model checks.
 - **Fake server packets**: `encode_server_packet(auth_key, salt, session_id, message_id, seq_no, payload, padding_seed)` creates encrypted server envelopes that `Session.receive_packet` can decode; prefer `bloodmt.test.FakeDc` for multi-step request/response tests.
 - **Concurrent client loops**: wrap blocking client calls in a `fork` inside `scope` with `provide { std.sys.Net.Live, std.tasks.PoolTasks }`, letting the test thread act as the fake DC and joining the task before assertions. Use `errdefer task.cancel()` when the server side can fail with `?`.
 
