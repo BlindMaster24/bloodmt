@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `auth.checkPassword` TL builder and `bloodmt.auth` password helpers: `parse_account_password`, `password_verifier` and `check_password_request`; generated API closure now includes `auth.checkPassword`.
 - Updates difference support: `bloodmt.updates.apply_difference` decodes `updates.differenceEmpty/Difference/DifferenceSlice/DifferenceTooLong`, plus `fetch_difference_once` and `run_difference_loop` over `bloodmt.Client`.
 - Reference-vector tests for SRP-6a and difference decoding/classification.
+- Upload/download helpers in `bloodmt.upload`: `split_parts`, `join_parts`, `join_parts_checked`, `valid_part_size`, `UploadPlan`/`UploadChunk`, `download_ranges`/`DownloadRange`, `save_file_part`, `save_big_file_part`, `get_file` and `decode_upload_file` (`FetchedFile`).
+- Generated API closure extended with `upload.saveFilePart`, `upload.saveBigFilePart` and `upload.getFile` codecs and `UploadFileUnion` types.
+- Tests for chunk splitting/joining, upload planning, builders validation, download ranges and upload.File decoding.
 
 ## [1.1.0] - 2026-12-28
 

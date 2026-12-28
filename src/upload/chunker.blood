@@ -1,0 +1,127 @@
+/// Chunking, upload plans and download ranges for Telegram file transfers.
+namespace bloodmt.upload
+
+/// Default Telegram upload part size (512 KiB).
+pub const DEFAULT_PART_SIZE: u32 = 524_288u32
+/// Minimum part size accepted by Telegram upload methods (1 KiB).
+pub const MIN_PART_SIZE: u32 = 1_024u32
+/// Maximum part size accepted by Telegram upload methods (512 KiB).
+pub const MAX_PART_SIZE: u32 = 524_288u32
+/// Maximum getFile download chunk (1 MiB).
+pub const MAX_DOWNLOAD_LIMIT: u32 = 1_048_576u32
+/// Telegram requires download offsets/limits to align to 4 KiB.
+pub const DOWNLOAD_ALIGN: u32 = 4_096u32
+
+/// Upload part size is within Telegram bounds and divisible by 1 KiB.
+pub fn valid_part_size(part_size: u32) -> bool {
+    part_size >= MIN_PART_SIZE && part_size <= MAX_PART_SIZE && (part_size % MIN_PART_SIZE) == 0u32
+}
+
+/// Split data into consecutive chunks; returns None for empty data or zero part size.
+pub fn split_parts(data: [u8], part_size: u32) -> Option<Vec<Vec<u8>>> {
+    if part_size == 0u32 || data.len() == 0u64 { return Option<Vec<Vec<u8>>>.None }
+    let parts: Vec<Vec<u8>> = Vec.new()
+    let off = 0u64
+    while off < data.len() {
+        let end = if off + part_size.to_u64() < data.len() { off + part_size.to_u64() } else { data.len() }
+        let chunk: Vec<u8> = Vec.new()
+        let i = off
+        while i < end {
+            chunk.push(data[i])
+            i += 1u64
+        }
+        parts.push(chunk)
+        off = end
+    }
+    Option.Some(parts)
+}
+
+/// Concatenate parts into one byte buffer.
+pub fn join_parts(parts: Vec<Vec<u8>>) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for p in 0..parts.len() {
+        let part = parts[p].clone()
+        for i in 0..part.len() { out.push(part[i]) }
+    }
+    out
+}
+
+/// Concatenate parts and require the total byte count to equal total_size.
+pub fn join_parts_checked(parts: Vec<Vec<u8>>, total_size: u64) -> Option<Vec<u8>> {
+    let total = 0u64
+    for p in 0..parts.len() { total += parts[p].len() }
+    if total != total_size { return Option<Vec<u8>>.None }
+    Option.Some(join_parts(parts))
+}
+
+/// One upload chunk with its index and total part count.
+@derive(std.Show)
+pub struct UploadChunk {
+    pub part: i32
+    pub total_parts: i32
+    pub bytes: Vec<u8>
+}
+
+/// Sequentially iterates over pre-split upload parts.
+pub struct UploadPlan {
+    pub parts: Vec<Vec<u8>>
+    pub next_part: u32
+}
+
+/// Build an upload plan for data using a validated part size.
+pub fn new_upload_plan(data: [u8], part_size: u32 = DEFAULT_PART_SIZE) -> Option<UploadPlan> {
+    if !valid_part_size(part_size) { return Option<UploadPlan>.None }
+    let parts = match split_parts(data, part_size) {
+        .Some(p) => p,
+        .None => return Option<UploadPlan>.None,
+    }
+    if parts.len() > 4_000_000u64 { return Option<UploadPlan>.None }
+    Option.Some(UploadPlan { parts, next_part: 0u32 })
+}
+
+/// Total number of parts in the plan.
+pub fn UploadPlan.total_parts(p: UploadPlan) -> i32 {
+    p.parts.len().to_i32()
+}
+
+/// True when all parts have been consumed.
+pub fn UploadPlan.complete(p: UploadPlan) -> bool {
+    p.next_part >= p.parts.len().to_u32()
+}
+
+/// Return the next upload chunk without advancing, or None when complete.
+pub fn UploadPlan.next_chunk(p: UploadPlan) -> Option<UploadChunk> {
+    if p.complete() { return Option<UploadChunk>.None }
+    let idx = p.next_part.to_u64()
+    Option.Some(UploadChunk {
+        part: p.next_part.to_i32(),
+        total_parts: p.total_parts(),
+        bytes: p.parts[idx].clone(),
+    })
+}
+
+/// Advance the plan past the next part.
+pub fn UploadPlan.advance(mut p: UploadPlan) {
+    if !p.complete() { p.next_part += 1u32 }
+}
+
+/// One getFile range.
+@derive(std.Show, std.Eq)
+pub struct DownloadRange {
+    pub offset: i64
+    pub limit: i32
+}
+
+/// Build aligned getFile ranges covering total_size bytes with chunk_size requests.
+pub fn download_ranges(total_size: u64, chunk_size: u32 = MAX_DOWNLOAD_LIMIT) -> Option<Vec<DownloadRange>> {
+    if chunk_size < DOWNLOAD_ALIGN || chunk_size > MAX_DOWNLOAD_LIMIT || (chunk_size % DOWNLOAD_ALIGN) != 0u32 {
+        return Option<Vec<DownloadRange>>.None
+    }
+    let ranges: Vec<DownloadRange> = Vec.new()
+    let off = 0u64
+    while off < total_size {
+        ranges.push(DownloadRange { offset: off.to_i64(), limit: chunk_size.to_i32() })
+        off += chunk_size.to_u64()
+    }
+    Option.Some(ranges)
+}

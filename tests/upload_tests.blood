@@ -1,0 +1,152 @@
+namespace bloodmt.tests
+
+priv fn up_bytes_equal(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    let i = 0u64
+    while i < a.len() {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn up_data(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push((i % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn up_location() -> bloodmt.tl.InputFileLocationUnion {
+    let loc = bloodmt.tl.InputFileLocation { volume_id: 7i64, local_id: 8i32, secret: 9i64, file_reference: up_data(4u64) }
+    bloodmt.tl.InputFileLocationUnion.InputFileLocation(loc)
+}
+
+test "split_parts and join_parts roundtrip binary data" {
+    let data = up_data(2500u64)
+    let parts = bloodmt.upload.split_parts(data.view_of(), 1024u32) ?? return
+    assert parts.len() == 3u64
+    assert parts[0u64].len() == 1024u64 && parts[1u64].len() == 1024u64 && parts[2u64].len() == 452u64
+    let joined = bloodmt.upload.join_parts(parts.clone())
+    assert up_bytes_equal(joined.view_of(), data.view_of())
+    let checked = bloodmt.upload.join_parts_checked(parts, 2500u64) ?? return
+    assert up_bytes_equal(checked.view_of(), data.view_of())
+    assert bloodmt.upload.join_parts_checked([], 1u64) is .None
+}
+
+test "upload part size validation rejects invalid sizes" {
+    assert bloodmt.upload.valid_part_size(1024u32)
+    assert bloodmt.upload.valid_part_size(524_288u32)
+    assert !bloodmt.upload.valid_part_size(0u32)
+    assert !bloodmt.upload.valid_part_size(1000u32)
+    assert !bloodmt.upload.valid_part_size(524_289u32)
+    assert !bloodmt.upload.valid_part_size(1024u32 * 1024u32)
+}
+
+test "UploadPlan iterates splits and completes" {
+    let data = up_data(2050u64)
+    let plan = bloodmt.upload.new_upload_plan(data.view_of(), 1024u32) ?? return
+    assert plan.total_parts() == 3i32
+    let c0 = plan.next_chunk() ?? return
+    assert c0.part == 0i32 && c0.total_parts == 3i32 && c0.bytes.len() == 1024u64
+    plan.advance()
+    let c1 = plan.next_chunk() ?? return
+    assert c1.part == 1i32 && c1.bytes.len() == 1024u64
+    plan.advance()
+    let c2 = plan.next_chunk() ?? return
+    assert c2.part == 2i32 && c2.bytes.len() == 2u64
+    assert !plan.complete()
+    plan.advance()
+    assert plan.complete()
+    assert plan.next_chunk() is .None
+    assert bloodmt.upload.new_upload_plan(data.view_of(), 1000u32) is .None
+    assert bloodmt.upload.new_upload_plan([], 1024u32) is .None
+}
+
+test "saveFilePart builder encodes and validates arguments" {
+    let chunk = up_data(1024u64)
+    let raw = bloodmt.upload.save_file_part(42i64, 0i32, chunk.view_of()) ?? return
+    let r = bloodmt.tl.Reader.new(raw)
+    let back = bloodmt.tl.decode_UploadSaveFilePart(mut r)?
+    assert back.file_id == 42i64 && back.file_part == 0i32 && r.remaining() == 0u64
+    assert up_bytes_equal(back.bytes.view_of(), chunk.view_of())
+    assert bloodmt.upload.save_file_part(42i64, -1i32, chunk.view_of()) is .None
+    assert bloodmt.upload.save_file_part(42i64, 0i32, []) is .None
+    let huge = up_data(524_289u64)
+    assert bloodmt.upload.save_file_part(42i64, 0i32, huge.view_of()) is .None
+}
+
+test "saveBigFilePart builder encodes and validates part bounds" {
+    let chunk = up_data(512u64)
+    let raw = bloodmt.upload.save_big_file_part(99i64, 2i32, 3i32, chunk.view_of()) ?? return
+    let r = bloodmt.tl.Reader.new(raw)
+    let back = bloodmt.tl.decode_UploadSaveBigFilePart(mut r)?
+    assert back.file_id == 99i64 && back.file_part == 2i32 && back.file_total_parts == 3i32 && r.remaining() == 0u64
+    assert bloodmt.upload.save_big_file_part(99i64, 3i32, 3i32, chunk.view_of()) is .None
+    assert bloodmt.upload.save_big_file_part(99i64, 0i32, 0i32, chunk.view_of()) is .None
+    assert bloodmt.upload.save_big_file_part(99i64, 0i32, 1i32, []) is .None
+}
+
+test "getFile builder encodes flags location offset and limit" {
+    let raw = bloodmt.upload.get_file(up_location(), 4096i64, 1_048_576i32, true, false) ?? return
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_UploadGetFile(mut r)?
+    assert req.precise && !req.cdn_supported
+    assert req.offset == 4096i64 && req.limit == 1_048_576i32 && r.remaining() == 0u64
+    match req.location {
+        .InputFileLocation(loc) => assert loc.volume_id == 7i64 && loc.local_id == 8i32 && loc.secret == 9i64,
+        _ => assert false,
+    }
+    assert bloodmt.upload.get_file(up_location(), 100i64, 4096i32) is .None
+    assert bloodmt.upload.get_file(up_location(), 0i64, 0i32) is .None
+    assert bloodmt.upload.get_file(up_location(), 0i64, 2048i32) is .None
+    assert bloodmt.upload.get_file(up_location(), 0i64, 2_097_152i32) is .None
+}
+
+test "download_ranges covers files with aligned getFile limits" {
+    let ranges = bloodmt.upload.download_ranges(2_500_000u64, 1_048_576u32) ?? return
+    assert ranges.len() == 3u64
+    assert ranges[0u64].offset == 0i64 && ranges[0u64].limit == 1_048_576i32
+    assert ranges[1u64].offset == 1_048_576i64 && ranges[1u64].limit == 1_048_576i32
+    assert ranges[2u64].offset == 2_097_152i64 && ranges[2u64].limit == 1_048_576i32
+    let empty = bloodmt.upload.download_ranges(0u64, 1_048_576u32) ?? return
+    assert empty.len() == 0u64
+    assert bloodmt.upload.download_ranges(100u64, 2048u32) is .None
+    assert bloodmt.upload.download_ranges(100u64, 0u32) is .None
+    assert bloodmt.upload.download_ranges(100u64, 2_097_152u32) is .None
+}
+
+test "decode_upload_file handles file data cdn redirect and malformed payloads" {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadFile(bloodmt.tl.UploadFile {
+        type: bloodmt.tl.StorageFileTypeUnion.StorageFilePartial(bloodmt.tl.StorageFilePartial {}),
+        mtime: 123i32,
+        bytes: up_data(32u64),
+    }, mut w)
+    match bloodmt.upload.decode_upload_file(w.buf.view_of()) {
+        .Data { bytes, mtime } => assert mtime == 123i32 && bytes.len() == 32u64,
+        _ => assert false,
+    }
+    let cw = bloodmt.tl.Writer.new()
+    let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+    bloodmt.tl.encode_UploadFileCdnRedirect(bloodmt.tl.UploadFileCdnRedirect {
+        dc_id: 4i32,
+        file_token: up_data(8u64),
+        encryption_key: up_data(32u64),
+        encryption_iv: up_data(16u64),
+        file_hashes: hashes,
+    }, mut cw)
+    match bloodmt.upload.decode_upload_file(cw.buf.view_of()) {
+        .CdnRedirect { dc_id, file_token, encryption_key, encryption_iv } =>
+            assert dc_id == 4i32 && file_token.len() == 8u64 && encryption_key.len() == 32u64 && encryption_iv.len() == 16u64,
+        _ => assert false,
+    }
+    let trailing: Vec<u8> = Vec.new()
+    for i in 0..w.buf.len() { trailing.push(w.buf[i]) }
+    trailing.push(0u8)
+    assert bloodmt.upload.decode_upload_file(trailing.view_of()) is .Invalid
+    assert bloodmt.upload.decode_upload_file([]) is .Invalid
+}

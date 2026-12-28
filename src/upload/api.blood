@@ -1,0 +1,77 @@
+/// TL request builders and response decoders for upload.* methods.
+namespace bloodmt.upload
+
+/// Decoded result of upload.getFile.
+@derive(std.Show)
+pub enum FetchedFile {
+    /// Bytes returned by the server with modification time.
+    Data { bytes: Vec<u8>, mtime: i32 }
+    /// File is redirected to a CDN DC; use the token/keys to fetch content there.
+    CdnRedirect { dc_id: i32, file_token: Vec<u8>, encryption_key: Vec<u8>, encryption_iv: Vec<u8> }
+    /// Payload was malformed or an unknown constructor.
+    Invalid
+}
+
+priv fn copy_bytes(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len() { out.push(data[i]) }
+    out
+}
+
+/// Encode upload.saveFilePart for a small file (part is zero-based).
+pub fn save_file_part(file_id: i64, part: i32, bytes: [u8]) -> Option<Vec<u8>> {
+    if part < 0i32 || bytes.len() == 0u64 || bytes.len() > MAX_PART_SIZE.to_u64() { return Option<Vec<u8>>.None }
+    let req = bloodmt.tl.UploadSaveFilePart { file_id, file_part: part, bytes: copy_bytes(bytes) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadSaveFilePart(req, mut w)
+    Option.Some(w.buf)
+}
+
+/// Encode upload.saveBigFilePart for large files; requires 0 <= part < total_parts.
+pub fn save_big_file_part(file_id: i64, part: i32, total_parts: i32, bytes: [u8]) -> Option<Vec<u8>> {
+    if total_parts <= 0i32 || part < 0i32 || part >= total_parts { return Option<Vec<u8>>.None }
+    if bytes.len() == 0u64 || bytes.len() > MAX_PART_SIZE.to_u64() { return Option<Vec<u8>>.None }
+    let req = bloodmt.tl.UploadSaveBigFilePart { file_id, file_part: part, file_total_parts: total_parts, bytes: copy_bytes(bytes) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadSaveBigFilePart(req, mut w)
+    Option.Some(w.buf)
+}
+
+/// Encode upload.getFile with aligned offset and bounds-checked limit.
+pub fn get_file(location: bloodmt.tl.InputFileLocationUnion, offset: i64, limit: i32, precise: bool = false, cdn_supported: bool = false) -> Option<Vec<u8>> {
+    if offset < 0i64 || (offset % DOWNLOAD_ALIGN.to_i64()) != 0i64 { return Option<Vec<u8>>.None }
+    if limit <= 0i32 || limit > MAX_DOWNLOAD_LIMIT.to_i32() || (limit % DOWNLOAD_ALIGN.to_i32()) != 0i32 { return Option<Vec<u8>>.None }
+    let req = bloodmt.tl.UploadGetFile {
+        precise,
+        cdn_supported,
+        location: location.clone(),
+        offset,
+        limit,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadGetFile(req, mut w)
+    Option.Some(w.buf)
+}
+
+/// Decode one upload.File union payload (strict: trailing bytes are rejected).
+pub fn decode_upload_file(data: [u8]) -> FetchedFile {
+    let r = bloodmt.tl.Reader.new(copy_bytes(data))
+    let decoded: Result<bloodmt.tl.UploadFileUnion, bloodmt.tl.TlError> = try {
+        Result.Ok(bloodmt.tl.decode_UploadFileUnion(mut r)?)
+    } catch { bloodmt.tl.TlError { .. } => Result.Err(bloodmt.tl.TlError { at: 0u64 }) }
+    match decoded {
+        Result.Err(_) => FetchedFile.Invalid,
+        Result.Ok(value) => {
+            if r.remaining() != 0u64 { return FetchedFile.Invalid }
+            match value {
+                .UploadFile(f) => FetchedFile.Data { bytes: f.bytes, mtime: f.mtime },
+                .UploadFileCdnRedirect(c) => FetchedFile.CdnRedirect {
+                    dc_id: c.dc_id,
+                    file_token: c.file_token,
+                    encryption_key: c.encryption_key,
+                    encryption_iv: c.encryption_iv,
+                },
+            }
+        }
+    }
+}

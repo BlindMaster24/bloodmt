@@ -1881,6 +1881,390 @@ pub fn decode_InputPhoto(mut r: Reader) -> InputPhoto fails { TlError } {
     decode_InputPhoto_after_id(mut r)?
 }
 
+/// TL constructor `inputFileLocation` (id 0xdfdaabe1).
+@derive(std.Show)
+pub struct InputFileLocation {
+    pub volume_id: i64,
+    pub local_id: i32,
+    pub secret: i64,
+    pub file_reference: Vec<u8>,
+}
+
+/// Serialize InputFileLocation.
+pub fn encode_InputFileLocation(x: InputFileLocation, mut w: Writer) {
+    w.write_u32(0xdfdaabe1u32)
+    w.write_i64(x.volume_id)
+    w.write_i32(x.local_id)
+    w.write_i64(x.secret)
+    w.write_tl_bytes(x.file_reference)
+}
+
+/// Deserialize InputFileLocation fields after the constructor id.
+pub fn decode_InputFileLocation_after_id(mut r: Reader) -> InputFileLocation fails { TlError } {
+    let volume_id = r.read_i64()?
+    let local_id = r.read_i32()?
+    let secret = r.read_i64()?
+    let file_reference = r.read_tl_bytes()?
+    InputFileLocation {
+        volume_id,
+        local_id,
+        secret,
+        file_reference,
+    }
+}
+
+/// Deserialize InputFileLocation including the constructor id.
+pub fn decode_InputFileLocation(mut r: Reader) -> InputFileLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xdfdaabe1u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputFileLocation_after_id(mut r)?
+}
+
+/// TL constructor `inputEncryptedFileLocation` (id 0xf5235d55).
+@derive(std.Show)
+pub struct InputEncryptedFileLocation {
+    pub id: i64,
+    pub access_hash: i64,
+}
+
+/// Serialize InputEncryptedFileLocation.
+pub fn encode_InputEncryptedFileLocation(x: InputEncryptedFileLocation, mut w: Writer) {
+    w.write_u32(0xf5235d55u32)
+    w.write_i64(x.id)
+    w.write_i64(x.access_hash)
+}
+
+/// Deserialize InputEncryptedFileLocation fields after the constructor id.
+pub fn decode_InputEncryptedFileLocation_after_id(mut r: Reader) -> InputEncryptedFileLocation fails { TlError } {
+    let id = r.read_i64()?
+    let access_hash = r.read_i64()?
+    InputEncryptedFileLocation {
+        id,
+        access_hash,
+    }
+}
+
+/// Deserialize InputEncryptedFileLocation including the constructor id.
+pub fn decode_InputEncryptedFileLocation(mut r: Reader) -> InputEncryptedFileLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf5235d55u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputEncryptedFileLocation_after_id(mut r)?
+}
+
+/// TL constructor `inputDocumentFileLocation` (id 0xbad07584).
+@derive(std.Show)
+pub struct InputDocumentFileLocation {
+    pub id: i64,
+    pub access_hash: i64,
+    pub file_reference: Vec<u8>,
+    pub thumb_size: Vec<u8>,
+}
+
+/// Serialize InputDocumentFileLocation.
+pub fn encode_InputDocumentFileLocation(x: InputDocumentFileLocation, mut w: Writer) {
+    w.write_u32(0xbad07584u32)
+    w.write_i64(x.id)
+    w.write_i64(x.access_hash)
+    w.write_tl_bytes(x.file_reference)
+    w.write_tl_bytes(x.thumb_size)
+}
+
+/// Deserialize InputDocumentFileLocation fields after the constructor id.
+pub fn decode_InputDocumentFileLocation_after_id(mut r: Reader) -> InputDocumentFileLocation fails { TlError } {
+    let id = r.read_i64()?
+    let access_hash = r.read_i64()?
+    let file_reference = r.read_tl_bytes()?
+    let thumb_size = r.read_tl_bytes()?
+    InputDocumentFileLocation {
+        id,
+        access_hash,
+        file_reference,
+        thumb_size,
+    }
+}
+
+/// Deserialize InputDocumentFileLocation including the constructor id.
+pub fn decode_InputDocumentFileLocation(mut r: Reader) -> InputDocumentFileLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xbad07584u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputDocumentFileLocation_after_id(mut r)?
+}
+
+/// TL constructor `inputSecureFileLocation` (id 0xcbc7ee28).
+@derive(std.Show)
+pub struct InputSecureFileLocation {
+    pub id: i64,
+    pub access_hash: i64,
+}
+
+/// Serialize InputSecureFileLocation.
+pub fn encode_InputSecureFileLocation(x: InputSecureFileLocation, mut w: Writer) {
+    w.write_u32(0xcbc7ee28u32)
+    w.write_i64(x.id)
+    w.write_i64(x.access_hash)
+}
+
+/// Deserialize InputSecureFileLocation fields after the constructor id.
+pub fn decode_InputSecureFileLocation_after_id(mut r: Reader) -> InputSecureFileLocation fails { TlError } {
+    let id = r.read_i64()?
+    let access_hash = r.read_i64()?
+    InputSecureFileLocation {
+        id,
+        access_hash,
+    }
+}
+
+/// Deserialize InputSecureFileLocation including the constructor id.
+pub fn decode_InputSecureFileLocation(mut r: Reader) -> InputSecureFileLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xcbc7ee28u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputSecureFileLocation_after_id(mut r)?
+}
+
+/// TL constructor `inputTakeoutFileLocation` (id 0x29be5899).
+@derive(std.Show)
+pub struct InputTakeoutFileLocation {
+}
+
+/// Serialize InputTakeoutFileLocation.
+pub fn encode_InputTakeoutFileLocation(x: InputTakeoutFileLocation, mut w: Writer) {
+    w.write_u32(0x29be5899u32)
+}
+
+/// Deserialize InputTakeoutFileLocation fields after the constructor id.
+pub fn decode_InputTakeoutFileLocation_after_id(mut r: Reader) -> InputTakeoutFileLocation fails { TlError } {
+    InputTakeoutFileLocation {
+    }
+}
+
+/// Deserialize InputTakeoutFileLocation including the constructor id.
+pub fn decode_InputTakeoutFileLocation(mut r: Reader) -> InputTakeoutFileLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x29be5899u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputTakeoutFileLocation_after_id(mut r)?
+}
+
+/// TL constructor `inputPhotoFileLocation` (id 0x40181ffe).
+@derive(std.Show)
+pub struct InputPhotoFileLocation {
+    pub id: i64,
+    pub access_hash: i64,
+    pub file_reference: Vec<u8>,
+    pub thumb_size: Vec<u8>,
+}
+
+/// Serialize InputPhotoFileLocation.
+pub fn encode_InputPhotoFileLocation(x: InputPhotoFileLocation, mut w: Writer) {
+    w.write_u32(0x40181ffeu32)
+    w.write_i64(x.id)
+    w.write_i64(x.access_hash)
+    w.write_tl_bytes(x.file_reference)
+    w.write_tl_bytes(x.thumb_size)
+}
+
+/// Deserialize InputPhotoFileLocation fields after the constructor id.
+pub fn decode_InputPhotoFileLocation_after_id(mut r: Reader) -> InputPhotoFileLocation fails { TlError } {
+    let id = r.read_i64()?
+    let access_hash = r.read_i64()?
+    let file_reference = r.read_tl_bytes()?
+    let thumb_size = r.read_tl_bytes()?
+    InputPhotoFileLocation {
+        id,
+        access_hash,
+        file_reference,
+        thumb_size,
+    }
+}
+
+/// Deserialize InputPhotoFileLocation including the constructor id.
+pub fn decode_InputPhotoFileLocation(mut r: Reader) -> InputPhotoFileLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x40181ffeu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputPhotoFileLocation_after_id(mut r)?
+}
+
+/// TL constructor `inputPhotoLegacyFileLocation` (id 0xd83466f3).
+@derive(std.Show)
+pub struct InputPhotoLegacyFileLocation {
+    pub id: i64,
+    pub access_hash: i64,
+    pub file_reference: Vec<u8>,
+    pub volume_id: i64,
+    pub local_id: i32,
+    pub secret: i64,
+}
+
+/// Serialize InputPhotoLegacyFileLocation.
+pub fn encode_InputPhotoLegacyFileLocation(x: InputPhotoLegacyFileLocation, mut w: Writer) {
+    w.write_u32(0xd83466f3u32)
+    w.write_i64(x.id)
+    w.write_i64(x.access_hash)
+    w.write_tl_bytes(x.file_reference)
+    w.write_i64(x.volume_id)
+    w.write_i32(x.local_id)
+    w.write_i64(x.secret)
+}
+
+/// Deserialize InputPhotoLegacyFileLocation fields after the constructor id.
+pub fn decode_InputPhotoLegacyFileLocation_after_id(mut r: Reader) -> InputPhotoLegacyFileLocation fails { TlError } {
+    let id = r.read_i64()?
+    let access_hash = r.read_i64()?
+    let file_reference = r.read_tl_bytes()?
+    let volume_id = r.read_i64()?
+    let local_id = r.read_i32()?
+    let secret = r.read_i64()?
+    InputPhotoLegacyFileLocation {
+        id,
+        access_hash,
+        file_reference,
+        volume_id,
+        local_id,
+        secret,
+    }
+}
+
+/// Deserialize InputPhotoLegacyFileLocation including the constructor id.
+pub fn decode_InputPhotoLegacyFileLocation(mut r: Reader) -> InputPhotoLegacyFileLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd83466f3u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputPhotoLegacyFileLocation_after_id(mut r)?
+}
+
+/// TL constructor `inputPeerPhotoFileLocation` (id 0x37257e99).
+@derive(std.Show)
+pub struct InputPeerPhotoFileLocation {
+    pub big: bool,
+    pub peer: InputPeerUnion,
+    pub photo_id: i64,
+}
+
+/// Serialize InputPeerPhotoFileLocation.
+pub fn encode_InputPeerPhotoFileLocation(x: InputPeerPhotoFileLocation, mut w: Writer) {
+    w.write_u32(0x37257e99u32)
+    let flags: u32 = 0u32
+    if x.big { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_InputPeerUnion(x.peer, mut w)
+    w.write_i64(x.photo_id)
+}
+
+/// Deserialize InputPeerPhotoFileLocation fields after the constructor id.
+pub fn decode_InputPeerPhotoFileLocation_after_id(mut r: Reader) -> InputPeerPhotoFileLocation fails { TlError } {
+    let flags = r.read_u32()?
+    let big = (flags & (1u32 << 0u32)) != 0u32
+    let peer = decode_InputPeerUnion(mut r)?
+    let photo_id = r.read_i64()?
+    InputPeerPhotoFileLocation {
+        big,
+        peer,
+        photo_id,
+    }
+}
+
+/// Deserialize InputPeerPhotoFileLocation including the constructor id.
+pub fn decode_InputPeerPhotoFileLocation(mut r: Reader) -> InputPeerPhotoFileLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x37257e99u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputPeerPhotoFileLocation_after_id(mut r)?
+}
+
+/// TL constructor `inputStickerSetThumb` (id 0x9d84f3db).
+@derive(std.Show)
+pub struct InputStickerSetThumb {
+    pub stickerset: InputStickerSetUnion,
+    pub thumb_version: i32,
+}
+
+/// Serialize InputStickerSetThumb.
+pub fn encode_InputStickerSetThumb(x: InputStickerSetThumb, mut w: Writer) {
+    w.write_u32(0x9d84f3dbu32)
+    encode_InputStickerSetUnion(x.stickerset, mut w)
+    w.write_i32(x.thumb_version)
+}
+
+/// Deserialize InputStickerSetThumb fields after the constructor id.
+pub fn decode_InputStickerSetThumb_after_id(mut r: Reader) -> InputStickerSetThumb fails { TlError } {
+    let stickerset = decode_InputStickerSetUnion(mut r)?
+    let thumb_version = r.read_i32()?
+    InputStickerSetThumb {
+        stickerset,
+        thumb_version,
+    }
+}
+
+/// Deserialize InputStickerSetThumb including the constructor id.
+pub fn decode_InputStickerSetThumb(mut r: Reader) -> InputStickerSetThumb fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9d84f3dbu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputStickerSetThumb_after_id(mut r)?
+}
+
+/// TL constructor `inputGroupCallStream` (id 0x0598a92a).
+@derive(std.Show)
+pub struct InputGroupCallStream {
+    pub call: InputGroupCallUnion,
+    pub time_ms: i64,
+    pub scale: i32,
+    pub video_channel: Option<i32>,
+    pub video_quality: Option<i32>,
+}
+
+/// Serialize InputGroupCallStream.
+pub fn encode_InputGroupCallStream(x: InputGroupCallStream, mut w: Writer) {
+    w.write_u32(0x0598a92au32)
+    let flags: u32 = 0u32
+    if x.video_channel is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.video_quality is .Some(_) { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_InputGroupCallUnion(x.call, mut w)
+    w.write_i64(x.time_ms)
+    w.write_i32(x.scale)
+    match x.video_channel {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.video_quality {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize InputGroupCallStream fields after the constructor id.
+pub fn decode_InputGroupCallStream_after_id(mut r: Reader) -> InputGroupCallStream fails { TlError } {
+    let flags = r.read_u32()?
+    let call = decode_InputGroupCallUnion(mut r)?
+    let time_ms = r.read_i64()?
+    let scale = r.read_i32()?
+    let video_channel: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        video_channel = .Some(fv)
+    }
+    let video_quality: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        video_quality = .Some(fv)
+    }
+    InputGroupCallStream {
+        call,
+        time_ms,
+        scale,
+        video_channel,
+        video_quality,
+    }
+}
+
+/// Deserialize InputGroupCallStream including the constructor id.
+pub fn decode_InputGroupCallStream(mut r: Reader) -> InputGroupCallStream fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x0598a92au32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputGroupCallStream_after_id(mut r)?
+}
+
 /// TL constructor `peerUser` (id 0x59511722).
 @derive(std.Show)
 pub struct PeerUser {
@@ -1960,6 +2344,236 @@ pub fn decode_PeerChannel(mut r: Reader) -> PeerChannel fails { TlError } {
     let id = r.read_u32()?
     if id != 0xa2a5371eu32 { fail TlError { at: r.pos - 4u64 } }
     decode_PeerChannel_after_id(mut r)?
+}
+
+/// TL constructor `storage.fileUnknown` (id 0xaa963b05).
+@derive(std.Show)
+pub struct StorageFileUnknown {
+}
+
+/// Serialize StorageFileUnknown.
+pub fn encode_StorageFileUnknown(x: StorageFileUnknown, mut w: Writer) {
+    w.write_u32(0xaa963b05u32)
+}
+
+/// Deserialize StorageFileUnknown fields after the constructor id.
+pub fn decode_StorageFileUnknown_after_id(mut r: Reader) -> StorageFileUnknown fails { TlError } {
+    StorageFileUnknown {
+    }
+}
+
+/// Deserialize StorageFileUnknown including the constructor id.
+pub fn decode_StorageFileUnknown(mut r: Reader) -> StorageFileUnknown fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xaa963b05u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFileUnknown_after_id(mut r)?
+}
+
+/// TL constructor `storage.filePartial` (id 0x40bc6f52).
+@derive(std.Show)
+pub struct StorageFilePartial {
+}
+
+/// Serialize StorageFilePartial.
+pub fn encode_StorageFilePartial(x: StorageFilePartial, mut w: Writer) {
+    w.write_u32(0x40bc6f52u32)
+}
+
+/// Deserialize StorageFilePartial fields after the constructor id.
+pub fn decode_StorageFilePartial_after_id(mut r: Reader) -> StorageFilePartial fails { TlError } {
+    StorageFilePartial {
+    }
+}
+
+/// Deserialize StorageFilePartial including the constructor id.
+pub fn decode_StorageFilePartial(mut r: Reader) -> StorageFilePartial fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x40bc6f52u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFilePartial_after_id(mut r)?
+}
+
+/// TL constructor `storage.fileJpeg` (id 0x007efe0e).
+@derive(std.Show)
+pub struct StorageFileJpeg {
+}
+
+/// Serialize StorageFileJpeg.
+pub fn encode_StorageFileJpeg(x: StorageFileJpeg, mut w: Writer) {
+    w.write_u32(0x007efe0eu32)
+}
+
+/// Deserialize StorageFileJpeg fields after the constructor id.
+pub fn decode_StorageFileJpeg_after_id(mut r: Reader) -> StorageFileJpeg fails { TlError } {
+    StorageFileJpeg {
+    }
+}
+
+/// Deserialize StorageFileJpeg including the constructor id.
+pub fn decode_StorageFileJpeg(mut r: Reader) -> StorageFileJpeg fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x007efe0eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFileJpeg_after_id(mut r)?
+}
+
+/// TL constructor `storage.fileGif` (id 0xcae1aadf).
+@derive(std.Show)
+pub struct StorageFileGif {
+}
+
+/// Serialize StorageFileGif.
+pub fn encode_StorageFileGif(x: StorageFileGif, mut w: Writer) {
+    w.write_u32(0xcae1aadfu32)
+}
+
+/// Deserialize StorageFileGif fields after the constructor id.
+pub fn decode_StorageFileGif_after_id(mut r: Reader) -> StorageFileGif fails { TlError } {
+    StorageFileGif {
+    }
+}
+
+/// Deserialize StorageFileGif including the constructor id.
+pub fn decode_StorageFileGif(mut r: Reader) -> StorageFileGif fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xcae1aadfu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFileGif_after_id(mut r)?
+}
+
+/// TL constructor `storage.filePng` (id 0x0a4f63c0).
+@derive(std.Show)
+pub struct StorageFilePng {
+}
+
+/// Serialize StorageFilePng.
+pub fn encode_StorageFilePng(x: StorageFilePng, mut w: Writer) {
+    w.write_u32(0x0a4f63c0u32)
+}
+
+/// Deserialize StorageFilePng fields after the constructor id.
+pub fn decode_StorageFilePng_after_id(mut r: Reader) -> StorageFilePng fails { TlError } {
+    StorageFilePng {
+    }
+}
+
+/// Deserialize StorageFilePng including the constructor id.
+pub fn decode_StorageFilePng(mut r: Reader) -> StorageFilePng fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x0a4f63c0u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFilePng_after_id(mut r)?
+}
+
+/// TL constructor `storage.filePdf` (id 0xae1e508d).
+@derive(std.Show)
+pub struct StorageFilePdf {
+}
+
+/// Serialize StorageFilePdf.
+pub fn encode_StorageFilePdf(x: StorageFilePdf, mut w: Writer) {
+    w.write_u32(0xae1e508du32)
+}
+
+/// Deserialize StorageFilePdf fields after the constructor id.
+pub fn decode_StorageFilePdf_after_id(mut r: Reader) -> StorageFilePdf fails { TlError } {
+    StorageFilePdf {
+    }
+}
+
+/// Deserialize StorageFilePdf including the constructor id.
+pub fn decode_StorageFilePdf(mut r: Reader) -> StorageFilePdf fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xae1e508du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFilePdf_after_id(mut r)?
+}
+
+/// TL constructor `storage.fileMp3` (id 0x528a0677).
+@derive(std.Show)
+pub struct StorageFileMp3 {
+}
+
+/// Serialize StorageFileMp3.
+pub fn encode_StorageFileMp3(x: StorageFileMp3, mut w: Writer) {
+    w.write_u32(0x528a0677u32)
+}
+
+/// Deserialize StorageFileMp3 fields after the constructor id.
+pub fn decode_StorageFileMp3_after_id(mut r: Reader) -> StorageFileMp3 fails { TlError } {
+    StorageFileMp3 {
+    }
+}
+
+/// Deserialize StorageFileMp3 including the constructor id.
+pub fn decode_StorageFileMp3(mut r: Reader) -> StorageFileMp3 fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x528a0677u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFileMp3_after_id(mut r)?
+}
+
+/// TL constructor `storage.fileMov` (id 0x4b09ebbc).
+@derive(std.Show)
+pub struct StorageFileMov {
+}
+
+/// Serialize StorageFileMov.
+pub fn encode_StorageFileMov(x: StorageFileMov, mut w: Writer) {
+    w.write_u32(0x4b09ebbcu32)
+}
+
+/// Deserialize StorageFileMov fields after the constructor id.
+pub fn decode_StorageFileMov_after_id(mut r: Reader) -> StorageFileMov fails { TlError } {
+    StorageFileMov {
+    }
+}
+
+/// Deserialize StorageFileMov including the constructor id.
+pub fn decode_StorageFileMov(mut r: Reader) -> StorageFileMov fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x4b09ebbcu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFileMov_after_id(mut r)?
+}
+
+/// TL constructor `storage.fileMp4` (id 0xb3cea0e4).
+@derive(std.Show)
+pub struct StorageFileMp4 {
+}
+
+/// Serialize StorageFileMp4.
+pub fn encode_StorageFileMp4(x: StorageFileMp4, mut w: Writer) {
+    w.write_u32(0xb3cea0e4u32)
+}
+
+/// Deserialize StorageFileMp4 fields after the constructor id.
+pub fn decode_StorageFileMp4_after_id(mut r: Reader) -> StorageFileMp4 fails { TlError } {
+    StorageFileMp4 {
+    }
+}
+
+/// Deserialize StorageFileMp4 including the constructor id.
+pub fn decode_StorageFileMp4(mut r: Reader) -> StorageFileMp4 fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb3cea0e4u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFileMp4_after_id(mut r)?
+}
+
+/// TL constructor `storage.fileWebp` (id 0x1081464c).
+@derive(std.Show)
+pub struct StorageFileWebp {
+}
+
+/// Serialize StorageFileWebp.
+pub fn encode_StorageFileWebp(x: StorageFileWebp, mut w: Writer) {
+    w.write_u32(0x1081464cu32)
+}
+
+/// Deserialize StorageFileWebp fields after the constructor id.
+pub fn decode_StorageFileWebp_after_id(mut r: Reader) -> StorageFileWebp fails { TlError } {
+    StorageFileWebp {
+    }
+}
+
+/// Deserialize StorageFileWebp including the constructor id.
+pub fn decode_StorageFileWebp(mut r: Reader) -> StorageFileWebp fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x1081464cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_StorageFileWebp_after_id(mut r)?
 }
 
 /// TL constructor `userEmpty` (id 0xd3bc4b7a).
@@ -20019,6 +20633,98 @@ pub fn decode_UpdateShortSentMessage(mut r: Reader) -> UpdateShortSentMessage fa
     decode_UpdateShortSentMessage_after_id(mut r)?
 }
 
+/// TL constructor `upload.file` (id 0x096a18d5).
+@derive(std.Show)
+pub struct UploadFile {
+    pub type: StorageFileTypeUnion,
+    pub mtime: i32,
+    pub bytes: Vec<u8>,
+}
+
+/// Serialize UploadFile.
+pub fn encode_UploadFile(x: UploadFile, mut w: Writer) {
+    w.write_u32(0x096a18d5u32)
+    encode_StorageFileTypeUnion(x.type, mut w)
+    w.write_i32(x.mtime)
+    w.write_tl_bytes(x.bytes)
+}
+
+/// Deserialize UploadFile fields after the constructor id.
+pub fn decode_UploadFile_after_id(mut r: Reader) -> UploadFile fails { TlError } {
+    let type = decode_StorageFileTypeUnion(mut r)?
+    let mtime = r.read_i32()?
+    let bytes = r.read_tl_bytes()?
+    UploadFile {
+        type,
+        mtime,
+        bytes,
+    }
+}
+
+/// Deserialize UploadFile including the constructor id.
+pub fn decode_UploadFile(mut r: Reader) -> UploadFile fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x096a18d5u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadFile_after_id(mut r)?
+}
+
+/// TL constructor `upload.fileCdnRedirect` (id 0xf18cda44).
+@derive(std.Show)
+pub struct UploadFileCdnRedirect {
+    pub dc_id: i32,
+    pub file_token: Vec<u8>,
+    pub encryption_key: Vec<u8>,
+    pub encryption_iv: Vec<u8>,
+    pub file_hashes: Vec<FileHash>,
+}
+
+/// Serialize UploadFileCdnRedirect.
+pub fn encode_UploadFileCdnRedirect(x: UploadFileCdnRedirect, mut w: Writer) {
+    w.write_u32(0xf18cda44u32)
+    w.write_i32(x.dc_id)
+    w.write_tl_bytes(x.file_token)
+    w.write_tl_bytes(x.encryption_key)
+    w.write_tl_bytes(x.encryption_iv)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.file_hashes.len().to_u32())
+    for i0 in 0..x.file_hashes.len() {
+        encode_FileHash(x.file_hashes[i0], mut w)
+    }
+}
+
+/// Deserialize UploadFileCdnRedirect fields after the constructor id.
+pub fn decode_UploadFileCdnRedirect_after_id(mut r: Reader) -> UploadFileCdnRedirect fails { TlError } {
+    let dc_id = r.read_i32()?
+    let file_token = r.read_tl_bytes()?
+    let encryption_key = r.read_tl_bytes()?
+    let encryption_iv = r.read_tl_bytes()?
+    let file_hashes = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<FileHash>()
+        for i0 in 0..n0 {
+            list0.push(decode_FileHash(mut r)?)
+        }
+        list0
+    }
+    UploadFileCdnRedirect {
+        dc_id,
+        file_token,
+        encryption_key,
+        encryption_iv,
+        file_hashes,
+    }
+}
+
+/// Deserialize UploadFileCdnRedirect including the constructor id.
+pub fn decode_UploadFileCdnRedirect(mut r: Reader) -> UploadFileCdnRedirect fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf18cda44u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadFileCdnRedirect_after_id(mut r)?
+}
+
 /// TL constructor `dcOption` (id 0x18b7a10d).
 @derive(std.Show)
 pub struct DcOption {
@@ -31281,6 +31987,41 @@ pub fn decode_DialogPeerCommunity(mut r: Reader) -> DialogPeerCommunity fails { 
     let id = r.read_u32()?
     if id != 0x2f65c8e4u32 { fail TlError { at: r.pos - 4u64 } }
     decode_DialogPeerCommunity_after_id(mut r)?
+}
+
+/// TL constructor `fileHash` (id 0xf39b035c).
+@derive(std.Show)
+pub struct FileHash {
+    pub offset: i64,
+    pub limit: i32,
+    pub hash: Vec<u8>,
+}
+
+/// Serialize FileHash.
+pub fn encode_FileHash(x: FileHash, mut w: Writer) {
+    w.write_u32(0xf39b035cu32)
+    w.write_i64(x.offset)
+    w.write_i32(x.limit)
+    w.write_tl_bytes(x.hash)
+}
+
+/// Deserialize FileHash fields after the constructor id.
+pub fn decode_FileHash_after_id(mut r: Reader) -> FileHash fails { TlError } {
+    let offset = r.read_i64()?
+    let limit = r.read_i32()?
+    let hash = r.read_tl_bytes()?
+    FileHash {
+        offset,
+        limit,
+        hash,
+    }
+}
+
+/// Deserialize FileHash including the constructor id.
+pub fn decode_FileHash(mut r: Reader) -> FileHash fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf39b035cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_FileHash_after_id(mut r)?
 }
 
 /// TL constructor `secureFileEmpty` (id 0x64199744).
@@ -47650,6 +48391,126 @@ pub fn decode_UpdatesGetDifference(mut r: Reader) -> UpdatesGetDifference fails 
     decode_UpdatesGetDifference_after_id(mut r)?
 }
 
+/// TL constructor `upload.saveFilePart` (id 0xb304a621).
+@derive(std.Show)
+pub struct UploadSaveFilePart {
+    pub file_id: i64,
+    pub file_part: i32,
+    pub bytes: Vec<u8>,
+}
+
+/// Serialize UploadSaveFilePart.
+pub fn encode_UploadSaveFilePart(x: UploadSaveFilePart, mut w: Writer) {
+    w.write_u32(0xb304a621u32)
+    w.write_i64(x.file_id)
+    w.write_i32(x.file_part)
+    w.write_tl_bytes(x.bytes)
+}
+
+/// Deserialize UploadSaveFilePart fields after the constructor id.
+pub fn decode_UploadSaveFilePart_after_id(mut r: Reader) -> UploadSaveFilePart fails { TlError } {
+    let file_id = r.read_i64()?
+    let file_part = r.read_i32()?
+    let bytes = r.read_tl_bytes()?
+    UploadSaveFilePart {
+        file_id,
+        file_part,
+        bytes,
+    }
+}
+
+/// Deserialize UploadSaveFilePart including the constructor id.
+pub fn decode_UploadSaveFilePart(mut r: Reader) -> UploadSaveFilePart fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb304a621u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadSaveFilePart_after_id(mut r)?
+}
+
+/// TL constructor `upload.getFile` (id 0xbe5335be).
+@derive(std.Show)
+pub struct UploadGetFile {
+    pub precise: bool,
+    pub cdn_supported: bool,
+    pub location: InputFileLocationUnion,
+    pub offset: i64,
+    pub limit: i32,
+}
+
+/// Serialize UploadGetFile.
+pub fn encode_UploadGetFile(x: UploadGetFile, mut w: Writer) {
+    w.write_u32(0xbe5335beu32)
+    let flags: u32 = 0u32
+    if x.precise { flags = flags | (1u32 << 0u32) }
+    if x.cdn_supported { flags = flags | (1u32 << 1u32) }
+    w.write_u32(flags)
+    encode_InputFileLocationUnion(x.location, mut w)
+    w.write_i64(x.offset)
+    w.write_i32(x.limit)
+}
+
+/// Deserialize UploadGetFile fields after the constructor id.
+pub fn decode_UploadGetFile_after_id(mut r: Reader) -> UploadGetFile fails { TlError } {
+    let flags = r.read_u32()?
+    let precise = (flags & (1u32 << 0u32)) != 0u32
+    let cdn_supported = (flags & (1u32 << 1u32)) != 0u32
+    let location = decode_InputFileLocationUnion(mut r)?
+    let offset = r.read_i64()?
+    let limit = r.read_i32()?
+    UploadGetFile {
+        precise,
+        cdn_supported,
+        location,
+        offset,
+        limit,
+    }
+}
+
+/// Deserialize UploadGetFile including the constructor id.
+pub fn decode_UploadGetFile(mut r: Reader) -> UploadGetFile fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xbe5335beu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadGetFile_after_id(mut r)?
+}
+
+/// TL constructor `upload.saveBigFilePart` (id 0xde7b673d).
+@derive(std.Show)
+pub struct UploadSaveBigFilePart {
+    pub file_id: i64,
+    pub file_part: i32,
+    pub file_total_parts: i32,
+    pub bytes: Vec<u8>,
+}
+
+/// Serialize UploadSaveBigFilePart.
+pub fn encode_UploadSaveBigFilePart(x: UploadSaveBigFilePart, mut w: Writer) {
+    w.write_u32(0xde7b673du32)
+    w.write_i64(x.file_id)
+    w.write_i32(x.file_part)
+    w.write_i32(x.file_total_parts)
+    w.write_tl_bytes(x.bytes)
+}
+
+/// Deserialize UploadSaveBigFilePart fields after the constructor id.
+pub fn decode_UploadSaveBigFilePart_after_id(mut r: Reader) -> UploadSaveBigFilePart fails { TlError } {
+    let file_id = r.read_i64()?
+    let file_part = r.read_i32()?
+    let file_total_parts = r.read_i32()?
+    let bytes = r.read_tl_bytes()?
+    UploadSaveBigFilePart {
+        file_id,
+        file_part,
+        file_total_parts,
+        bytes,
+    }
+}
+
+/// Deserialize UploadSaveBigFilePart including the constructor id.
+pub fn decode_UploadSaveBigFilePart(mut r: Reader) -> UploadSaveBigFilePart fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xde7b673du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadSaveBigFilePart_after_id(mut r)?
+}
+
 /// TL constructor `help.getConfig` (id 0xc4f9186b).
 @derive(std.Show)
 pub struct HelpGetConfig {
@@ -47906,6 +48767,51 @@ pub fn decode_InputPhotoUnion(mut r: Reader) -> InputPhotoUnion fails { TlError 
     fail TlError { at: r.pos - 4u64 }
 }
 
+/// TL union for result type InputFileLocation.
+@derive(std.Show)
+pub enum InputFileLocationUnion {
+    InputFileLocation(InputFileLocation),
+    InputEncryptedFileLocation(InputEncryptedFileLocation),
+    InputDocumentFileLocation(InputDocumentFileLocation),
+    InputSecureFileLocation(InputSecureFileLocation),
+    InputTakeoutFileLocation(InputTakeoutFileLocation),
+    InputPhotoFileLocation(InputPhotoFileLocation),
+    InputPhotoLegacyFileLocation(InputPhotoLegacyFileLocation),
+    InputPeerPhotoFileLocation(InputPeerPhotoFileLocation),
+    InputStickerSetThumb(InputStickerSetThumb),
+    InputGroupCallStream(InputGroupCallStream),
+}
+
+pub fn encode_InputFileLocationUnion(x: InputFileLocationUnion, mut w: Writer) {
+    match x {
+        .InputFileLocation(v) => encode_InputFileLocation(v, mut w),
+        .InputEncryptedFileLocation(v) => encode_InputEncryptedFileLocation(v, mut w),
+        .InputDocumentFileLocation(v) => encode_InputDocumentFileLocation(v, mut w),
+        .InputSecureFileLocation(v) => encode_InputSecureFileLocation(v, mut w),
+        .InputTakeoutFileLocation(v) => encode_InputTakeoutFileLocation(v, mut w),
+        .InputPhotoFileLocation(v) => encode_InputPhotoFileLocation(v, mut w),
+        .InputPhotoLegacyFileLocation(v) => encode_InputPhotoLegacyFileLocation(v, mut w),
+        .InputPeerPhotoFileLocation(v) => encode_InputPeerPhotoFileLocation(v, mut w),
+        .InputStickerSetThumb(v) => encode_InputStickerSetThumb(v, mut w),
+        .InputGroupCallStream(v) => encode_InputGroupCallStream(v, mut w),
+    }
+}
+
+pub fn decode_InputFileLocationUnion(mut r: Reader) -> InputFileLocationUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xdfdaabe1u32 { return .InputFileLocation(decode_InputFileLocation_after_id(mut r)?) }
+    if id == 0xf5235d55u32 { return .InputEncryptedFileLocation(decode_InputEncryptedFileLocation_after_id(mut r)?) }
+    if id == 0xbad07584u32 { return .InputDocumentFileLocation(decode_InputDocumentFileLocation_after_id(mut r)?) }
+    if id == 0xcbc7ee28u32 { return .InputSecureFileLocation(decode_InputSecureFileLocation_after_id(mut r)?) }
+    if id == 0x29be5899u32 { return .InputTakeoutFileLocation(decode_InputTakeoutFileLocation_after_id(mut r)?) }
+    if id == 0x40181ffeu32 { return .InputPhotoFileLocation(decode_InputPhotoFileLocation_after_id(mut r)?) }
+    if id == 0xd83466f3u32 { return .InputPhotoLegacyFileLocation(decode_InputPhotoLegacyFileLocation_after_id(mut r)?) }
+    if id == 0x37257e99u32 { return .InputPeerPhotoFileLocation(decode_InputPeerPhotoFileLocation_after_id(mut r)?) }
+    if id == 0x9d84f3dbu32 { return .InputStickerSetThumb(decode_InputStickerSetThumb_after_id(mut r)?) }
+    if id == 0x0598a92au32 { return .InputGroupCallStream(decode_InputGroupCallStream_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
 /// TL union for result type Peer.
 @derive(std.Show)
 pub enum PeerUnion {
@@ -47927,6 +48833,51 @@ pub fn decode_PeerUnion(mut r: Reader) -> PeerUnion fails { TlError } {
     if id == 0x59511722u32 { return .PeerUser(decode_PeerUser_after_id(mut r)?) }
     if id == 0x36c6019au32 { return .PeerChat(decode_PeerChat_after_id(mut r)?) }
     if id == 0xa2a5371eu32 { return .PeerChannel(decode_PeerChannel_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type storage.FileType.
+@derive(std.Show)
+pub enum StorageFileTypeUnion {
+    StorageFileUnknown(StorageFileUnknown),
+    StorageFilePartial(StorageFilePartial),
+    StorageFileJpeg(StorageFileJpeg),
+    StorageFileGif(StorageFileGif),
+    StorageFilePng(StorageFilePng),
+    StorageFilePdf(StorageFilePdf),
+    StorageFileMp3(StorageFileMp3),
+    StorageFileMov(StorageFileMov),
+    StorageFileMp4(StorageFileMp4),
+    StorageFileWebp(StorageFileWebp),
+}
+
+pub fn encode_StorageFileTypeUnion(x: StorageFileTypeUnion, mut w: Writer) {
+    match x {
+        .StorageFileUnknown(v) => encode_StorageFileUnknown(v, mut w),
+        .StorageFilePartial(v) => encode_StorageFilePartial(v, mut w),
+        .StorageFileJpeg(v) => encode_StorageFileJpeg(v, mut w),
+        .StorageFileGif(v) => encode_StorageFileGif(v, mut w),
+        .StorageFilePng(v) => encode_StorageFilePng(v, mut w),
+        .StorageFilePdf(v) => encode_StorageFilePdf(v, mut w),
+        .StorageFileMp3(v) => encode_StorageFileMp3(v, mut w),
+        .StorageFileMov(v) => encode_StorageFileMov(v, mut w),
+        .StorageFileMp4(v) => encode_StorageFileMp4(v, mut w),
+        .StorageFileWebp(v) => encode_StorageFileWebp(v, mut w),
+    }
+}
+
+pub fn decode_StorageFileTypeUnion(mut r: Reader) -> StorageFileTypeUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xaa963b05u32 { return .StorageFileUnknown(decode_StorageFileUnknown_after_id(mut r)?) }
+    if id == 0x40bc6f52u32 { return .StorageFilePartial(decode_StorageFilePartial_after_id(mut r)?) }
+    if id == 0x007efe0eu32 { return .StorageFileJpeg(decode_StorageFileJpeg_after_id(mut r)?) }
+    if id == 0xcae1aadfu32 { return .StorageFileGif(decode_StorageFileGif_after_id(mut r)?) }
+    if id == 0x0a4f63c0u32 { return .StorageFilePng(decode_StorageFilePng_after_id(mut r)?) }
+    if id == 0xae1e508du32 { return .StorageFilePdf(decode_StorageFilePdf_after_id(mut r)?) }
+    if id == 0x528a0677u32 { return .StorageFileMp3(decode_StorageFileMp3_after_id(mut r)?) }
+    if id == 0x4b09ebbcu32 { return .StorageFileMov(decode_StorageFileMov_after_id(mut r)?) }
+    if id == 0xb3cea0e4u32 { return .StorageFileMp4(decode_StorageFileMp4_after_id(mut r)?) }
+    if id == 0x1081464cu32 { return .StorageFileWebp(decode_StorageFileWebp_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 
@@ -49205,6 +50156,27 @@ pub fn decode_UpdatesUnion(mut r: Reader) -> UpdatesUnion fails { TlError } {
     if id == 0x725b04c3u32 { return .UpdatesCombined(decode_UpdatesCombined_after_id(mut r)?) }
     if id == 0x74ae4240u32 { return .Updates(decode_Updates_after_id(mut r)?) }
     if id == 0x9015e101u32 { return .UpdateShortSentMessage(decode_UpdateShortSentMessage_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type upload.File.
+@derive(std.Show)
+pub enum UploadFileUnion {
+    UploadFile(UploadFile),
+    UploadFileCdnRedirect(UploadFileCdnRedirect),
+}
+
+pub fn encode_UploadFileUnion(x: UploadFileUnion, mut w: Writer) {
+    match x {
+        .UploadFile(v) => encode_UploadFile(v, mut w),
+        .UploadFileCdnRedirect(v) => encode_UploadFileCdnRedirect(v, mut w),
+    }
+}
+
+pub fn decode_UploadFileUnion(mut r: Reader) -> UploadFileUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x096a18d5u32 { return .UploadFile(decode_UploadFile_after_id(mut r)?) }
+    if id == 0xf18cda44u32 { return .UploadFileCdnRedirect(decode_UploadFileCdnRedirect_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 

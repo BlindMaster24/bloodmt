@@ -17,16 +17,16 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 
 - [x] SRP-6a (2FA): PH1/PH2 derivation, parameter validation, verifier/proof, `parse_account_password` and `check_password_request` with `auth.checkPassword` builder.
 - [x] `apply_difference`, `fetch_difference_once` and `run_difference_loop` for updates difference states.
+- [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, `save_file_part`, `save_big_file_part`, `get_file`, `decode_upload_file`) and upload.* API closure.
 
 ## In progress
 
-- [~] Prepare next feature batch (WSS transport, media upload/download).
+- [~] Prepare next feature batch (WSS transport, getChannelDifference, fake DC).
 
 ## Pending (post-1.1 backlog)
 
 - [ ] WSS transport.
 - [ ] Full TL API closure beyond current roots.
-- [ ] Media upload/download chunking and reassembly.
 - [ ] Fake-DC harness and opt-in live test-DC suite.
 - [ ] Non-blocking client runtime and reconnect policy.
 

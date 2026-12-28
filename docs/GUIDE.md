@@ -115,3 +115,13 @@ client.close()
 - `bloodmt.ObfuscatedClient` uses `ObfuscatedTransport` (connect takes a 64-byte `random` array).
 - Both expose `send_body`, `receive_events` and `close`; `Client.rpc(timestamp_ns, body)` waits for the matching `RpcResult`/`RpcError` (up to 32 packets) and returns `Option<Result<Vec<u8>, RpcCallError>>`.
 - `bloodmt.tl_layer()` returns the pinned layer (`237`).
+## 9. Upload and download helpers
+
+`bloodmt.upload` provides pure transfer planning plus TL builders:
+
+- Sizing: `DEFAULT_PART_SIZE` (512 KiB), `MIN_PART_SIZE` (1 KiB), `MAX_PART_SIZE`, `MAX_DOWNLOAD_LIMIT` (1 MiB), `DOWNLOAD_ALIGN` (4 KiB), `valid_part_size(part_size)`.
+- Parts: `split_parts(data, part_size)`, `join_parts(parts)`, `join_parts_checked(parts, total_size)`.
+- Sequential upload: `new_upload_plan(data, part_size)` returns `UploadPlan`; `total_parts`, `next_chunk` (returns `UploadChunk { part, total_parts, bytes }`), `advance`, `complete`.
+- Download: `download_ranges(total_size, chunk_size)` returns aligned `DownloadRange { offset, limit }` entries covering the file.
+- Builders: `save_file_part(file_id, part, bytes)`, `save_big_file_part(file_id, part, total_parts, bytes)`, `get_file(location, offset, limit, precise, cdn_supported)`; all validate bounds and return `None` on invalid arguments.
+- Response decoding: `decode_upload_file(data)` returns `FetchedFile.Data { bytes, mtime }`, `FetchedFile.CdnRedirect { dc_id, file_token, encryption_key, encryption_iv }` or `FetchedFile.Invalid`.

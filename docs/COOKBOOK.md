@@ -128,3 +128,27 @@ assert bloodmt.mtproto.flood_wait_seconds(err) is .Some(30i64)
 ```
 
 Sleep for the returned duration before retrying; do not retry immediately.
+## Upload a file in chunks
+
+```blood
+let data: Vec<u8> = /* file bytes */
+let plan = bloodmt.upload.new_upload_plan(data.view_of()) ?? return
+while !plan.complete() {
+    let chunk = plan.next_chunk() ?? break
+    let body = bloodmt.upload.save_big_file_part(file_id, chunk.part, chunk.total_parts, chunk.bytes.view_of()) ?? return
+    // send body through the session/client; advance only after the server accepts the part
+    plan.advance()
+}
+```
+
+For files under 10 MB use `bloodmt.upload.save_file_part(file_id, chunk.part, chunk.bytes.view_of())` instead.
+
+## Download ranges
+
+```blood
+let ranges = bloodmt.upload.download_ranges(total_size) ?? return
+for r in 0..ranges.len() {
+    let body = bloodmt.upload.get_file(location, ranges[r].offset, ranges[r].limit) ?? return
+    // send through Client.rpc; decode with decode_upload_file and append FetchedFile.Data.bytes
+}
+```
