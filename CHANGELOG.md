@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Upload/download helpers in `bloodmt.upload`: `split_parts`, `join_parts`, `join_parts_checked`, `valid_part_size`, `UploadPlan`/`UploadChunk`, `download_ranges`/`DownloadRange`, `save_file_part`, `save_big_file_part`, `get_file` and `decode_upload_file` (`FetchedFile`).
 - Generated API closure extended with `upload.saveFilePart`, `upload.saveBigFilePart` and `upload.getFile` codecs and `UploadFileUnion` types.
 - Tests for chunk splitting/joining, upload planning, builders validation, download ranges and upload.File decoding.
+- Channel difference support: `bloodmt.updates.get_channel_difference` builder and `apply_channel_difference` classifier for `updates.channelDifferenceEmpty`, `ChannelDifferenceTooLong` and `ChannelDifference` payloads; generated API closure extended with `updates.getChannelDifference`.
+- Tests for channel difference request encoding, empty/difference/TooLong classification and malformed payload rejection.
 
 ## [1.1.0] - 2026-12-28
 

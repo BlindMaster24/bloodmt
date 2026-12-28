@@ -101,6 +101,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 - Persistence: `encode_state`/`decode_state` and `save_state_file`/`load_state_file`.
 - Request builders: `bloodmt.updates.get_state()` and `get_difference(pts, date, qts)`.
 - Difference application: `apply_difference(state, payload)` classifies `updates.differenceEmpty/Difference/DifferenceSlice/DifferenceTooLong` into `DifferenceStep`; `fetch_difference_once(client, timestamp_ns, state)` and `run_difference_loop(client, timestamp_ns, state, max_steps)` drive `getDifference` over a client.
+- Channel difference: `get_channel_difference(channel, filter, pts, limit, force)` builds the request; `apply_channel_difference(payload)` returns `ChannelDifferenceStep.Empty/TooLong/Difference/Invalid` with pts, timeout, final flag and message/chat/user counts.
 
 ## 8. High-level clients
 

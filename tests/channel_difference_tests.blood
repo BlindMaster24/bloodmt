@@ -1,0 +1,125 @@
+namespace bloodmt.tests
+
+priv fn cd_channel() -> bloodmt.tl.InputChannelUnion {
+    bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
+}
+
+priv fn cd_filter() -> bloodmt.tl.ChannelMessagesFilterUnion {
+    bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+}
+
+test "getChannelDifference builder encodes and validates arguments" {
+    let raw = bloodmt.updates.get_channel_difference(cd_channel(), cd_filter(), 50i32, 100i32, true) ?? return
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r)?
+    assert req.force
+    assert req.pts == 50i32 && req.limit == 100i32 && r.remaining() == 0u64
+    match req.channel {
+        .InputChannel(c) => assert c.channel_id == 111i64 && c.access_hash == 222i64,
+        _ => assert false,
+    }
+    match req.filter {
+        .ChannelMessagesFilterEmpty(_) => assert true,
+        _ => assert false,
+    }
+    assert bloodmt.updates.get_channel_difference(cd_channel(), cd_filter(), -1i32, 100i32) is .None
+    assert bloodmt.updates.get_channel_difference(cd_channel(), cd_filter(), 0i32, 0i32) is .None
+}
+
+test "apply_channel_difference handles empty difference" {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifferenceEmpty(bloodmt.tl.UpdatesChannelDifferenceEmpty {
+        final: true,
+        pts: 77i32,
+        timeout: Option.Some(30i32),
+    }, mut w)
+    let ok = match bloodmt.updates.apply_channel_difference(w.buf.view_of()) {
+        .Empty { final, pts, timeout } => final && pts == 77i32 && timeout == Option.Some(30i32),
+        _ => false,
+    }
+    assert ok
+}
+
+test "apply_channel_difference handles difference and TooLong responses" {
+    let w = bloodmt.tl.Writer.new()
+    let topics: Option<Vec<bloodmt.tl.ForumTopicUnion>> = Option.None
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let other: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    bloodmt.tl.encode_UpdatesChannelDifference(bloodmt.tl.UpdatesChannelDifference {
+        final: false,
+        pts: 88i32,
+        timeout: Option.None,
+        topics: topics.clone(),
+        new_messages: msgs,
+        other_updates: other,
+        chats,
+        users,
+    }, mut w)
+    let ok = match bloodmt.updates.apply_channel_difference(w.buf.view_of()) {
+        .Difference { final, pts, timeout, new_messages, other_updates, chats: c, users: u } =>
+            !final && pts == 88i32 && timeout is .None && new_messages == 0u64 && other_updates == 0u64 && c == 0u64 && u == 0u64,
+        _ => false,
+    }
+    assert ok
+    let d = bloodmt.tl.Dialog {
+        pinned: false,
+        unread_mark: false,
+        view_forum_as_messages: false,
+        spam: false,
+        peer: bloodmt.tl.PeerUnion.PeerUser(bloodmt.tl.PeerUser { user_id: 5i64 }),
+        top_message: 1i32,
+        read_inbox_max_id: 0i32,
+        read_outbox_max_id: 0i32,
+        unread_count: 0i32,
+        unread_mentions_count: 0i32,
+        unread_reactions_count: 0i32,
+        unread_poll_votes_count: 0i32,
+        notify_settings: bloodmt.tl.PeerNotifySettings {
+            show_previews: Option.None,
+            silent: Option.None,
+            mute_until: Option.None,
+            ios_sound: Option.None,
+            android_sound: Option.None,
+            other_sound: Option.None,
+            stories_muted: Option.None,
+            stories_hide_sender: Option.None,
+            stories_ios_sound: Option.None,
+            stories_android_sound: Option.None,
+            stories_other_sound: Option.None,
+        },
+        pts: Option.None,
+        draft: Option.None,
+        folder_id: Option.None,
+        ttl_period: Option.None,
+    }
+    let tw = bloodmt.tl.Writer.new()
+    let tmsgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let tchats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let tusers: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    bloodmt.tl.encode_UpdatesChannelDifferenceTooLong(bloodmt.tl.UpdatesChannelDifferenceTooLong {
+        final: true,
+        timeout: Option.None,
+        topics,
+        dialog: bloodmt.tl.DialogUnion.Dialog(d),
+        messages: tmsgs,
+        chats: tchats,
+        users: tusers,
+    }, mut tw)
+    let too = match bloodmt.updates.apply_channel_difference(tw.buf.view_of()) {
+        .TooLong { final, messages, chats: c, users: u, .. } => final && messages == 0u64 && c == 0u64 && u == 0u64,
+        _ => false,
+    }
+    assert too
+}
+
+test "apply_channel_difference rejects malformed and trailing payloads" {
+    assert bloodmt.updates.apply_channel_difference([]) is .Invalid
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifferenceEmpty(bloodmt.tl.UpdatesChannelDifferenceEmpty { final: false, pts: 1i32, timeout: Option.None }, mut w)
+    let extra: Vec<u8> = Vec.new()
+    for i in 0..w.buf.len() { extra.push(w.buf[i]) }
+    extra.push(0u8)
+    assert bloodmt.updates.apply_channel_difference(extra.view_of()) is .Invalid
+}

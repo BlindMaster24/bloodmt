@@ -1,0 +1,69 @@
+/// Channel difference request builder and response classification.
+namespace bloodmt.updates
+
+/// Decoded outcome of an updates.ChannelDifference payload.
+@derive(std.Show)
+pub enum ChannelDifferenceStep {
+    /// No new events; pts/timeout update.
+    Empty { final: bool, pts: i32, timeout: Option<i32> }
+    /// Too many events; caller should fetch dialogs/messages again.
+    TooLong { final: bool, timeout: Option<i32>, messages: u64, chats: u64, users: u64 }
+    /// Partial or complete channel difference.
+    Difference { final: bool, pts: i32, timeout: Option<i32>, new_messages: u64, other_updates: u64, chats: u64, users: u64 }
+    /// Payload was malformed or not an updates.ChannelDifference constructor.
+    Invalid
+}
+
+priv fn cd_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len() { out.push(data[i]) }
+    out
+}
+
+/// Encode updates.getChannelDifference; requires non-negative pts and positive limit.
+pub fn get_channel_difference(channel: bloodmt.tl.InputChannelUnion, filter: bloodmt.tl.ChannelMessagesFilterUnion, pts: i32, limit: i32, force: bool = false) -> Option<Vec<u8>> {
+    if pts < 0i32 || limit <= 0i32 { return Option<Vec<u8>>.None }
+    let req = bloodmt.tl.UpdatesGetChannelDifference {
+        force,
+        channel: channel.clone(),
+        filter: filter.clone(),
+        pts,
+        limit,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesGetChannelDifference(req, mut w)
+    Option.Some(w.buf)
+}
+
+/// Decode and classify one updates.ChannelDifference payload (strict: trailing bytes rejected).
+pub fn apply_channel_difference(data: [u8]) -> ChannelDifferenceStep {
+    let r = bloodmt.tl.Reader.new(cd_copy(data))
+    let decoded: Result<bloodmt.tl.UpdatesChannelDifferenceUnion, bloodmt.tl.TlError> = try {
+        Result.Ok(bloodmt.tl.decode_UpdatesChannelDifferenceUnion(mut r)?)
+    } catch { bloodmt.tl.TlError { .. } => Result.Err(bloodmt.tl.TlError { at: 0u64 }) }
+    match decoded {
+        Result.Err(_) => ChannelDifferenceStep.Invalid,
+        Result.Ok(value) => {
+            if r.remaining() != 0u64 { return ChannelDifferenceStep.Invalid }
+            match value {
+                .UpdatesChannelDifferenceEmpty(x) => ChannelDifferenceStep.Empty { final: x.final, pts: x.pts, timeout: x.timeout },
+                .UpdatesChannelDifferenceTooLong(x) => ChannelDifferenceStep.TooLong {
+                    final: x.final,
+                    timeout: x.timeout,
+                    messages: x.messages.len(),
+                    chats: x.chats.len(),
+                    users: x.users.len(),
+                },
+                .UpdatesChannelDifference(x) => ChannelDifferenceStep.Difference {
+                    final: x.final,
+                    pts: x.pts,
+                    timeout: x.timeout,
+                    new_messages: x.new_messages.len(),
+                    other_updates: x.other_updates.len(),
+                    chats: x.chats.len(),
+                    users: x.users.len(),
+                },
+            }
+        }
+    }
+}

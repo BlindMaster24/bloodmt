@@ -9970,6 +9970,236 @@ pub fn decode_MessageActionBotInvite(mut r: Reader) -> MessageActionBotInvite fa
     decode_MessageActionBotInvite_after_id(mut r)?
 }
 
+/// TL constructor `dialog` (id 0xfc89f7f3).
+@derive(std.Show)
+pub struct Dialog {
+    pub pinned: bool,
+    pub unread_mark: bool,
+    pub view_forum_as_messages: bool,
+    pub spam: bool,
+    pub peer: PeerUnion,
+    pub top_message: i32,
+    pub read_inbox_max_id: i32,
+    pub read_outbox_max_id: i32,
+    pub unread_count: i32,
+    pub unread_mentions_count: i32,
+    pub unread_reactions_count: i32,
+    pub unread_poll_votes_count: i32,
+    pub notify_settings: PeerNotifySettings,
+    pub pts: Option<i32>,
+    pub draft: Option<DraftMessageUnion>,
+    pub folder_id: Option<i32>,
+    pub ttl_period: Option<i32>,
+}
+
+/// Serialize Dialog.
+pub fn encode_Dialog(x: Dialog, mut w: Writer) {
+    w.write_u32(0xfc89f7f3u32)
+    let flags: u32 = 0u32
+    if x.pinned { flags = flags | (1u32 << 2u32) }
+    if x.unread_mark { flags = flags | (1u32 << 3u32) }
+    if x.view_forum_as_messages { flags = flags | (1u32 << 6u32) }
+    if x.spam { flags = flags | (1u32 << 7u32) }
+    if x.pts is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.draft is .Some(_) { flags = flags | (1u32 << 1u32) }
+    if x.folder_id is .Some(_) { flags = flags | (1u32 << 4u32) }
+    if x.ttl_period is .Some(_) { flags = flags | (1u32 << 5u32) }
+    w.write_u32(flags)
+    encode_PeerUnion(x.peer, mut w)
+    w.write_i32(x.top_message)
+    w.write_i32(x.read_inbox_max_id)
+    w.write_i32(x.read_outbox_max_id)
+    w.write_i32(x.unread_count)
+    w.write_i32(x.unread_mentions_count)
+    w.write_i32(x.unread_reactions_count)
+    w.write_i32(x.unread_poll_votes_count)
+    encode_PeerNotifySettings(x.notify_settings, mut w)
+    match x.pts {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.draft {
+        .Some(v) => {
+            encode_DraftMessageUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.folder_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.ttl_period {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize Dialog fields after the constructor id.
+pub fn decode_Dialog_after_id(mut r: Reader) -> Dialog fails { TlError } {
+    let flags = r.read_u32()?
+    let pinned = (flags & (1u32 << 2u32)) != 0u32
+    let unread_mark = (flags & (1u32 << 3u32)) != 0u32
+    let view_forum_as_messages = (flags & (1u32 << 6u32)) != 0u32
+    let spam = (flags & (1u32 << 7u32)) != 0u32
+    let peer = decode_PeerUnion(mut r)?
+    let top_message = r.read_i32()?
+    let read_inbox_max_id = r.read_i32()?
+    let read_outbox_max_id = r.read_i32()?
+    let unread_count = r.read_i32()?
+    let unread_mentions_count = r.read_i32()?
+    let unread_reactions_count = r.read_i32()?
+    let unread_poll_votes_count = r.read_i32()?
+    let notify_settings = decode_PeerNotifySettings(mut r)?
+    let pts: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        pts = .Some(fv)
+    }
+    let draft: Option<DraftMessageUnion> = Option<DraftMessageUnion>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = decode_DraftMessageUnion(mut r)?
+        draft = .Some(fv)
+    }
+    let folder_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 4u32)) != 0u32 {
+        let fv = r.read_i32()?
+        folder_id = .Some(fv)
+    }
+    let ttl_period: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 5u32)) != 0u32 {
+        let fv = r.read_i32()?
+        ttl_period = .Some(fv)
+    }
+    Dialog {
+        pinned,
+        unread_mark,
+        view_forum_as_messages,
+        spam,
+        peer,
+        top_message,
+        read_inbox_max_id,
+        read_outbox_max_id,
+        unread_count,
+        unread_mentions_count,
+        unread_reactions_count,
+        unread_poll_votes_count,
+        notify_settings,
+        pts,
+        draft,
+        folder_id,
+        ttl_period,
+    }
+}
+
+/// Deserialize Dialog including the constructor id.
+pub fn decode_Dialog(mut r: Reader) -> Dialog fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xfc89f7f3u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_Dialog_after_id(mut r)?
+}
+
+/// TL constructor `dialogFolder` (id 0x71bd134c).
+@derive(std.Show)
+pub struct DialogFolder {
+    pub pinned: bool,
+    pub folder: Folder,
+    pub peer: PeerUnion,
+    pub top_message: i32,
+    pub unread_muted_peers_count: i32,
+    pub unread_unmuted_peers_count: i32,
+    pub unread_muted_messages_count: i32,
+    pub unread_unmuted_messages_count: i32,
+}
+
+/// Serialize DialogFolder.
+pub fn encode_DialogFolder(x: DialogFolder, mut w: Writer) {
+    w.write_u32(0x71bd134cu32)
+    let flags: u32 = 0u32
+    if x.pinned { flags = flags | (1u32 << 2u32) }
+    w.write_u32(flags)
+    encode_Folder(x.folder, mut w)
+    encode_PeerUnion(x.peer, mut w)
+    w.write_i32(x.top_message)
+    w.write_i32(x.unread_muted_peers_count)
+    w.write_i32(x.unread_unmuted_peers_count)
+    w.write_i32(x.unread_muted_messages_count)
+    w.write_i32(x.unread_unmuted_messages_count)
+}
+
+/// Deserialize DialogFolder fields after the constructor id.
+pub fn decode_DialogFolder_after_id(mut r: Reader) -> DialogFolder fails { TlError } {
+    let flags = r.read_u32()?
+    let pinned = (flags & (1u32 << 2u32)) != 0u32
+    let folder = decode_Folder(mut r)?
+    let peer = decode_PeerUnion(mut r)?
+    let top_message = r.read_i32()?
+    let unread_muted_peers_count = r.read_i32()?
+    let unread_unmuted_peers_count = r.read_i32()?
+    let unread_muted_messages_count = r.read_i32()?
+    let unread_unmuted_messages_count = r.read_i32()?
+    DialogFolder {
+        pinned,
+        folder,
+        peer,
+        top_message,
+        unread_muted_peers_count,
+        unread_unmuted_peers_count,
+        unread_muted_messages_count,
+        unread_unmuted_messages_count,
+    }
+}
+
+/// Deserialize DialogFolder including the constructor id.
+pub fn decode_DialogFolder(mut r: Reader) -> DialogFolder fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x71bd134cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DialogFolder_after_id(mut r)?
+}
+
+/// TL constructor `dialogCommunity` (id 0xf78a0973).
+@derive(std.Show)
+pub struct DialogCommunity {
+    pub pinned: bool,
+    pub community_id: i64,
+    pub notify_settings: PeerNotifySettings,
+}
+
+/// Serialize DialogCommunity.
+pub fn encode_DialogCommunity(x: DialogCommunity, mut w: Writer) {
+    w.write_u32(0xf78a0973u32)
+    let flags: u32 = 0u32
+    if x.pinned { flags = flags | (1u32 << 2u32) }
+    w.write_u32(flags)
+    w.write_i64(x.community_id)
+    encode_PeerNotifySettings(x.notify_settings, mut w)
+}
+
+/// Deserialize DialogCommunity fields after the constructor id.
+pub fn decode_DialogCommunity_after_id(mut r: Reader) -> DialogCommunity fails { TlError } {
+    let flags = r.read_u32()?
+    let pinned = (flags & (1u32 << 2u32)) != 0u32
+    let community_id = r.read_i64()?
+    let notify_settings = decode_PeerNotifySettings(mut r)?
+    DialogCommunity {
+        pinned,
+        community_id,
+        notify_settings,
+    }
+}
+
+/// Deserialize DialogCommunity including the constructor id.
+pub fn decode_DialogCommunity(mut r: Reader) -> DialogCommunity fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf78a0973u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_DialogCommunity_after_id(mut r)?
+}
+
 /// TL constructor `photoEmpty` (id 0x2331b22d).
 @derive(std.Show)
 pub struct PhotoEmpty {
@@ -26341,6 +26571,434 @@ pub fn decode_InputChannelFromMessage(mut r: Reader) -> InputChannelFromMessage 
     decode_InputChannelFromMessage_after_id(mut r)?
 }
 
+/// TL constructor `messageRange` (id 0x0ae30253).
+@derive(std.Show)
+pub struct MessageRange {
+    pub min_id: i32,
+    pub max_id: i32,
+}
+
+/// Serialize MessageRange.
+pub fn encode_MessageRange(x: MessageRange, mut w: Writer) {
+    w.write_u32(0x0ae30253u32)
+    w.write_i32(x.min_id)
+    w.write_i32(x.max_id)
+}
+
+/// Deserialize MessageRange fields after the constructor id.
+pub fn decode_MessageRange_after_id(mut r: Reader) -> MessageRange fails { TlError } {
+    let min_id = r.read_i32()?
+    let max_id = r.read_i32()?
+    MessageRange {
+        min_id,
+        max_id,
+    }
+}
+
+/// Deserialize MessageRange including the constructor id.
+pub fn decode_MessageRange(mut r: Reader) -> MessageRange fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x0ae30253u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessageRange_after_id(mut r)?
+}
+
+/// TL constructor `updates.channelDifferenceEmpty` (id 0x3e11affb).
+@derive(std.Show)
+pub struct UpdatesChannelDifferenceEmpty {
+    pub final: bool,
+    pub pts: i32,
+    pub timeout: Option<i32>,
+}
+
+/// Serialize UpdatesChannelDifferenceEmpty.
+pub fn encode_UpdatesChannelDifferenceEmpty(x: UpdatesChannelDifferenceEmpty, mut w: Writer) {
+    w.write_u32(0x3e11affbu32)
+    let flags: u32 = 0u32
+    if x.final { flags = flags | (1u32 << 0u32) }
+    if x.timeout is .Some(_) { flags = flags | (1u32 << 1u32) }
+    w.write_u32(flags)
+    w.write_i32(x.pts)
+    match x.timeout {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize UpdatesChannelDifferenceEmpty fields after the constructor id.
+pub fn decode_UpdatesChannelDifferenceEmpty_after_id(mut r: Reader) -> UpdatesChannelDifferenceEmpty fails { TlError } {
+    let flags = r.read_u32()?
+    let final = (flags & (1u32 << 0u32)) != 0u32
+    let pts = r.read_i32()?
+    let timeout: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = r.read_i32()?
+        timeout = .Some(fv)
+    }
+    UpdatesChannelDifferenceEmpty {
+        final,
+        pts,
+        timeout,
+    }
+}
+
+/// Deserialize UpdatesChannelDifferenceEmpty including the constructor id.
+pub fn decode_UpdatesChannelDifferenceEmpty(mut r: Reader) -> UpdatesChannelDifferenceEmpty fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x3e11affbu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UpdatesChannelDifferenceEmpty_after_id(mut r)?
+}
+
+/// TL constructor `updates.channelDifferenceTooLong` (id 0x15b37781).
+@derive(std.Show)
+pub struct UpdatesChannelDifferenceTooLong {
+    pub final: bool,
+    pub timeout: Option<i32>,
+    pub topics: Option<Vec<ForumTopicUnion>>,
+    pub dialog: DialogUnion,
+    pub messages: Vec<MessageUnion>,
+    pub chats: Vec<ChatUnion>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize UpdatesChannelDifferenceTooLong.
+pub fn encode_UpdatesChannelDifferenceTooLong(x: UpdatesChannelDifferenceTooLong, mut w: Writer) {
+    w.write_u32(0x15b37781u32)
+    let flags: u32 = 0u32
+    if x.final { flags = flags | (1u32 << 0u32) }
+    if x.timeout is .Some(_) { flags = flags | (1u32 << 1u32) }
+    if x.topics is .Some(_) { flags = flags | (1u32 << 2u32) }
+    w.write_u32(flags)
+    match x.timeout {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.topics {
+        .Some(v) => {
+            w.write_u32(0x1cb5c415u32)
+            w.write_u32(v.len().to_u32())
+            for i0 in 0..v.len() {
+                encode_ForumTopicUnion(v[i0], mut w)
+            }
+        }
+        .None => {}
+    }
+    encode_DialogUnion(x.dialog, mut w)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.messages.len().to_u32())
+    for i0 in 0..x.messages.len() {
+        encode_MessageUnion(x.messages[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.chats.len().to_u32())
+    for i0 in 0..x.chats.len() {
+        encode_ChatUnion(x.chats[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize UpdatesChannelDifferenceTooLong fields after the constructor id.
+pub fn decode_UpdatesChannelDifferenceTooLong_after_id(mut r: Reader) -> UpdatesChannelDifferenceTooLong fails { TlError } {
+    let flags = r.read_u32()?
+    let final = (flags & (1u32 << 0u32)) != 0u32
+    let timeout: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = r.read_i32()?
+        timeout = .Some(fv)
+    }
+    let topics: Option<Vec<ForumTopicUnion>> = Option<Vec<ForumTopicUnion>>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = {
+            let vid0 = r.read_u32()?
+            if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+            let n0 = r.read_u32()?.to_u64()
+            if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+            let list0 = Vec.new<ForumTopicUnion>()
+            for i0 in 0..n0 {
+                list0.push(decode_ForumTopicUnion(mut r)?)
+            }
+            list0
+        }
+        topics = .Some(fv)
+    }
+    let dialog = decode_DialogUnion(mut r)?
+    let messages = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<MessageUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_MessageUnion(mut r)?)
+        }
+        list0
+    }
+    let chats = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChatUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChatUnion(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    UpdatesChannelDifferenceTooLong {
+        final,
+        timeout,
+        topics,
+        dialog,
+        messages,
+        chats,
+        users,
+    }
+}
+
+/// Deserialize UpdatesChannelDifferenceTooLong including the constructor id.
+pub fn decode_UpdatesChannelDifferenceTooLong(mut r: Reader) -> UpdatesChannelDifferenceTooLong fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x15b37781u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UpdatesChannelDifferenceTooLong_after_id(mut r)?
+}
+
+/// TL constructor `updates.channelDifference` (id 0xd29de13d).
+@derive(std.Show)
+pub struct UpdatesChannelDifference {
+    pub final: bool,
+    pub pts: i32,
+    pub timeout: Option<i32>,
+    pub topics: Option<Vec<ForumTopicUnion>>,
+    pub new_messages: Vec<MessageUnion>,
+    pub other_updates: Vec<UpdateUnion>,
+    pub chats: Vec<ChatUnion>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize UpdatesChannelDifference.
+pub fn encode_UpdatesChannelDifference(x: UpdatesChannelDifference, mut w: Writer) {
+    w.write_u32(0xd29de13du32)
+    let flags: u32 = 0u32
+    if x.final { flags = flags | (1u32 << 0u32) }
+    if x.timeout is .Some(_) { flags = flags | (1u32 << 1u32) }
+    if x.topics is .Some(_) { flags = flags | (1u32 << 2u32) }
+    w.write_u32(flags)
+    w.write_i32(x.pts)
+    match x.timeout {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.topics {
+        .Some(v) => {
+            w.write_u32(0x1cb5c415u32)
+            w.write_u32(v.len().to_u32())
+            for i0 in 0..v.len() {
+                encode_ForumTopicUnion(v[i0], mut w)
+            }
+        }
+        .None => {}
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.new_messages.len().to_u32())
+    for i0 in 0..x.new_messages.len() {
+        encode_MessageUnion(x.new_messages[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.other_updates.len().to_u32())
+    for i0 in 0..x.other_updates.len() {
+        encode_UpdateUnion(x.other_updates[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.chats.len().to_u32())
+    for i0 in 0..x.chats.len() {
+        encode_ChatUnion(x.chats[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize UpdatesChannelDifference fields after the constructor id.
+pub fn decode_UpdatesChannelDifference_after_id(mut r: Reader) -> UpdatesChannelDifference fails { TlError } {
+    let flags = r.read_u32()?
+    let final = (flags & (1u32 << 0u32)) != 0u32
+    let pts = r.read_i32()?
+    let timeout: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = r.read_i32()?
+        timeout = .Some(fv)
+    }
+    let topics: Option<Vec<ForumTopicUnion>> = Option<Vec<ForumTopicUnion>>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = {
+            let vid0 = r.read_u32()?
+            if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+            let n0 = r.read_u32()?.to_u64()
+            if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+            let list0 = Vec.new<ForumTopicUnion>()
+            for i0 in 0..n0 {
+                list0.push(decode_ForumTopicUnion(mut r)?)
+            }
+            list0
+        }
+        topics = .Some(fv)
+    }
+    let new_messages = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<MessageUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_MessageUnion(mut r)?)
+        }
+        list0
+    }
+    let other_updates = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UpdateUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UpdateUnion(mut r)?)
+        }
+        list0
+    }
+    let chats = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChatUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChatUnion(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    UpdatesChannelDifference {
+        final,
+        pts,
+        timeout,
+        topics,
+        new_messages,
+        other_updates,
+        chats,
+        users,
+    }
+}
+
+/// Deserialize UpdatesChannelDifference including the constructor id.
+pub fn decode_UpdatesChannelDifference(mut r: Reader) -> UpdatesChannelDifference fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd29de13du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UpdatesChannelDifference_after_id(mut r)?
+}
+
+/// TL constructor `channelMessagesFilterEmpty` (id 0x94d42ee7).
+@derive(std.Show)
+pub struct ChannelMessagesFilterEmpty {
+}
+
+/// Serialize ChannelMessagesFilterEmpty.
+pub fn encode_ChannelMessagesFilterEmpty(x: ChannelMessagesFilterEmpty, mut w: Writer) {
+    w.write_u32(0x94d42ee7u32)
+}
+
+/// Deserialize ChannelMessagesFilterEmpty fields after the constructor id.
+pub fn decode_ChannelMessagesFilterEmpty_after_id(mut r: Reader) -> ChannelMessagesFilterEmpty fails { TlError } {
+    ChannelMessagesFilterEmpty {
+    }
+}
+
+/// Deserialize ChannelMessagesFilterEmpty including the constructor id.
+pub fn decode_ChannelMessagesFilterEmpty(mut r: Reader) -> ChannelMessagesFilterEmpty fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x94d42ee7u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelMessagesFilterEmpty_after_id(mut r)?
+}
+
+/// TL constructor `channelMessagesFilter` (id 0xcd77d957).
+@derive(std.Show)
+pub struct ChannelMessagesFilter {
+    pub exclude_new_messages: bool,
+    pub ranges: Vec<MessageRange>,
+}
+
+/// Serialize ChannelMessagesFilter.
+pub fn encode_ChannelMessagesFilter(x: ChannelMessagesFilter, mut w: Writer) {
+    w.write_u32(0xcd77d957u32)
+    let flags: u32 = 0u32
+    if x.exclude_new_messages { flags = flags | (1u32 << 1u32) }
+    w.write_u32(flags)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.ranges.len().to_u32())
+    for i0 in 0..x.ranges.len() {
+        encode_MessageRange(x.ranges[i0], mut w)
+    }
+}
+
+/// Deserialize ChannelMessagesFilter fields after the constructor id.
+pub fn decode_ChannelMessagesFilter_after_id(mut r: Reader) -> ChannelMessagesFilter fails { TlError } {
+    let flags = r.read_u32()?
+    let exclude_new_messages = (flags & (1u32 << 1u32)) != 0u32
+    let ranges = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<MessageRange>()
+        for i0 in 0..n0 {
+            list0.push(decode_MessageRange(mut r)?)
+        }
+        list0
+    }
+    ChannelMessagesFilter {
+        exclude_new_messages,
+        ranges,
+    }
+}
+
+/// Deserialize ChannelMessagesFilter including the constructor id.
+pub fn decode_ChannelMessagesFilter(mut r: Reader) -> ChannelMessagesFilter fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xcd77d957u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelMessagesFilter_after_id(mut r)?
+}
+
 /// TL constructor `channelParticipant` (id 0x1bd54456).
 @derive(std.Show)
 pub struct ChannelParticipant {
@@ -34492,6 +35150,66 @@ pub fn decode_WallPaperSettings(mut r: Reader) -> WallPaperSettings fails { TlEr
     let id = r.read_u32()?
     if id != 0x372efcd0u32 { fail TlError { at: r.pos - 4u64 } }
     decode_WallPaperSettings_after_id(mut r)?
+}
+
+/// TL constructor `folder` (id 0xff544e65).
+@derive(std.Show)
+pub struct Folder {
+    pub autofill_new_broadcasts: bool,
+    pub autofill_public_groups: bool,
+    pub autofill_new_correspondents: bool,
+    pub id: i32,
+    pub title: Vec<u8>,
+    pub photo: Option<ChatPhotoUnion>,
+}
+
+/// Serialize Folder.
+pub fn encode_Folder(x: Folder, mut w: Writer) {
+    w.write_u32(0xff544e65u32)
+    let flags: u32 = 0u32
+    if x.autofill_new_broadcasts { flags = flags | (1u32 << 0u32) }
+    if x.autofill_public_groups { flags = flags | (1u32 << 1u32) }
+    if x.autofill_new_correspondents { flags = flags | (1u32 << 2u32) }
+    if x.photo is .Some(_) { flags = flags | (1u32 << 3u32) }
+    w.write_u32(flags)
+    w.write_i32(x.id)
+    w.write_tl_bytes(x.title)
+    match x.photo {
+        .Some(v) => {
+            encode_ChatPhotoUnion(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize Folder fields after the constructor id.
+pub fn decode_Folder_after_id(mut r: Reader) -> Folder fails { TlError } {
+    let flags = r.read_u32()?
+    let autofill_new_broadcasts = (flags & (1u32 << 0u32)) != 0u32
+    let autofill_public_groups = (flags & (1u32 << 1u32)) != 0u32
+    let autofill_new_correspondents = (flags & (1u32 << 2u32)) != 0u32
+    let id = r.read_i32()?
+    let title = r.read_tl_bytes()?
+    let photo: Option<ChatPhotoUnion> = Option<ChatPhotoUnion>.None
+    if (flags & (1u32 << 3u32)) != 0u32 {
+        let fv = decode_ChatPhotoUnion(mut r)?
+        photo = .Some(fv)
+    }
+    Folder {
+        autofill_new_broadcasts,
+        autofill_public_groups,
+        autofill_new_correspondents,
+        id,
+        title,
+        photo,
+    }
+}
+
+/// Deserialize Folder including the constructor id.
+pub fn decode_Folder(mut r: Reader) -> Folder fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xff544e65u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_Folder_after_id(mut r)?
 }
 
 /// TL constructor `folderPeer` (id 0xe9baa668).
@@ -48391,6 +49109,52 @@ pub fn decode_UpdatesGetDifference(mut r: Reader) -> UpdatesGetDifference fails 
     decode_UpdatesGetDifference_after_id(mut r)?
 }
 
+/// TL constructor `updates.getChannelDifference` (id 0x03173d78).
+@derive(std.Show)
+pub struct UpdatesGetChannelDifference {
+    pub force: bool,
+    pub channel: InputChannelUnion,
+    pub filter: ChannelMessagesFilterUnion,
+    pub pts: i32,
+    pub limit: i32,
+}
+
+/// Serialize UpdatesGetChannelDifference.
+pub fn encode_UpdatesGetChannelDifference(x: UpdatesGetChannelDifference, mut w: Writer) {
+    w.write_u32(0x03173d78u32)
+    let flags: u32 = 0u32
+    if x.force { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_InputChannelUnion(x.channel, mut w)
+    encode_ChannelMessagesFilterUnion(x.filter, mut w)
+    w.write_i32(x.pts)
+    w.write_i32(x.limit)
+}
+
+/// Deserialize UpdatesGetChannelDifference fields after the constructor id.
+pub fn decode_UpdatesGetChannelDifference_after_id(mut r: Reader) -> UpdatesGetChannelDifference fails { TlError } {
+    let flags = r.read_u32()?
+    let force = (flags & (1u32 << 0u32)) != 0u32
+    let channel = decode_InputChannelUnion(mut r)?
+    let filter = decode_ChannelMessagesFilterUnion(mut r)?
+    let pts = r.read_i32()?
+    let limit = r.read_i32()?
+    UpdatesGetChannelDifference {
+        force,
+        channel,
+        filter,
+        pts,
+        limit,
+    }
+}
+
+/// Deserialize UpdatesGetChannelDifference including the constructor id.
+pub fn decode_UpdatesGetChannelDifference(mut r: Reader) -> UpdatesGetChannelDifference fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x03173d78u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UpdatesGetChannelDifference_after_id(mut r)?
+}
+
 /// TL constructor `upload.saveFilePart` (id 0xb304a621).
 @derive(std.Show)
 pub struct UploadSaveFilePart {
@@ -49391,6 +50155,30 @@ pub fn decode_MessageActionUnion(mut r: Reader) -> MessageActionUnion fails { Tl
     if id == 0xc1d2f1c6u32 { return .MessageActionNoPaidMessagesTokenUsed(decode_MessageActionNoPaidMessagesTokenUsed_after_id(mut r)?) }
     if id == 0x444a6568u32 { return .MessageActionStarGiftOnchainOffer(decode_MessageActionStarGiftOnchainOffer_after_id(mut r)?) }
     if id == 0xe509b17bu32 { return .MessageActionBotInvite(decode_MessageActionBotInvite_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type Dialog.
+@derive(std.Show)
+pub enum DialogUnion {
+    Dialog(Dialog),
+    DialogFolder(DialogFolder),
+    DialogCommunity(DialogCommunity),
+}
+
+pub fn encode_DialogUnion(x: DialogUnion, mut w: Writer) {
+    match x {
+        .Dialog(v) => encode_Dialog(v, mut w),
+        .DialogFolder(v) => encode_DialogFolder(v, mut w),
+        .DialogCommunity(v) => encode_DialogCommunity(v, mut w),
+    }
+}
+
+pub fn decode_DialogUnion(mut r: Reader) -> DialogUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xfc89f7f3u32 { return .Dialog(decode_Dialog_after_id(mut r)?) }
+    if id == 0x71bd134cu32 { return .DialogFolder(decode_DialogFolder_after_id(mut r)?) }
+    if id == 0xf78a0973u32 { return .DialogCommunity(decode_DialogCommunity_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 
@@ -50816,6 +51604,51 @@ pub fn decode_InputChannelUnion(mut r: Reader) -> InputChannelUnion fails { TlEr
     if id == 0xee8c1e86u32 { return .InputChannelEmpty(decode_InputChannelEmpty_after_id(mut r)?) }
     if id == 0xf35aec28u32 { return .InputChannel(decode_InputChannel_after_id(mut r)?) }
     if id == 0x5b934f9du32 { return .InputChannelFromMessage(decode_InputChannelFromMessage_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type updates.ChannelDifference.
+@derive(std.Show)
+pub enum UpdatesChannelDifferenceUnion {
+    UpdatesChannelDifferenceEmpty(UpdatesChannelDifferenceEmpty),
+    UpdatesChannelDifferenceTooLong(UpdatesChannelDifferenceTooLong),
+    UpdatesChannelDifference(UpdatesChannelDifference),
+}
+
+pub fn encode_UpdatesChannelDifferenceUnion(x: UpdatesChannelDifferenceUnion, mut w: Writer) {
+    match x {
+        .UpdatesChannelDifferenceEmpty(v) => encode_UpdatesChannelDifferenceEmpty(v, mut w),
+        .UpdatesChannelDifferenceTooLong(v) => encode_UpdatesChannelDifferenceTooLong(v, mut w),
+        .UpdatesChannelDifference(v) => encode_UpdatesChannelDifference(v, mut w),
+    }
+}
+
+pub fn decode_UpdatesChannelDifferenceUnion(mut r: Reader) -> UpdatesChannelDifferenceUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x3e11affbu32 { return .UpdatesChannelDifferenceEmpty(decode_UpdatesChannelDifferenceEmpty_after_id(mut r)?) }
+    if id == 0x15b37781u32 { return .UpdatesChannelDifferenceTooLong(decode_UpdatesChannelDifferenceTooLong_after_id(mut r)?) }
+    if id == 0xd29de13du32 { return .UpdatesChannelDifference(decode_UpdatesChannelDifference_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type ChannelMessagesFilter.
+@derive(std.Show)
+pub enum ChannelMessagesFilterUnion {
+    ChannelMessagesFilterEmpty(ChannelMessagesFilterEmpty),
+    ChannelMessagesFilter(ChannelMessagesFilter),
+}
+
+pub fn encode_ChannelMessagesFilterUnion(x: ChannelMessagesFilterUnion, mut w: Writer) {
+    match x {
+        .ChannelMessagesFilterEmpty(v) => encode_ChannelMessagesFilterEmpty(v, mut w),
+        .ChannelMessagesFilter(v) => encode_ChannelMessagesFilter(v, mut w),
+    }
+}
+
+pub fn decode_ChannelMessagesFilterUnion(mut r: Reader) -> ChannelMessagesFilterUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x94d42ee7u32 { return .ChannelMessagesFilterEmpty(decode_ChannelMessagesFilterEmpty_after_id(mut r)?) }
+    if id == 0xcd77d957u32 { return .ChannelMessagesFilter(decode_ChannelMessagesFilter_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 

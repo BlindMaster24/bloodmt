@@ -152,3 +152,15 @@ for r in 0..ranges.len() {
     // send through Client.rpc; decode with decode_upload_file and append FetchedFile.Data.bytes
 }
 ```
+
+## Channel differences
+
+```blood
+let channel = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
+let filter = bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+let body = bloodmt.updates.get_channel_difference(channel, filter, pts, 100i32) ?? return
+// send body through Client.rpc, then:
+let step = bloodmt.updates.apply_channel_difference(payload)
+```
+
+`ChannelDifferenceStep.Difference { final, pts, timeout, new_messages, other_updates, chats, users }` carries counts and state; `TooLong` asks you to refresh dialogs/messages; `Empty` only updates pts/timeout.
