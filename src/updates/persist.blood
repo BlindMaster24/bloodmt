@@ -31,3 +31,14 @@ pub fn decode_state(data: [u8]) -> Option<UpdatesState> {
     } catch { bloodmt.tl.TlError { .. } => Option.None }
     parsed
 }
+
+/// Write an UpdatesState to a local file.
+pub fn save_state_file(path: str, s: UpdatesState) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write_atomic(path, encode_state(s).view_of())?
+}
+
+/// Read an UpdatesState from a local file.
+pub fn load_state_file(path: str) -> Option<UpdatesState> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(path)?
+    decode_state(bytes)
+}

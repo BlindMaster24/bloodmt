@@ -67,3 +67,4 @@
 - Prepared stable v1.0.0 documentation: updated CHANGELOG, README status and ROADMAP with post-1.0 additive backlog.
 - Expanded generated API closure with help.getConfig, auth.sendCode, auth.signIn (generated api.blood ~47.6k lines); generator/check green.
 - Expanded/verified TL API closure (help.getConfig, auth.sendCode/signIn/logOut, updates, messages) and added generated AuthLogOut codec test (127 total).
+- Added file persistence helpers for SessionPool and UpdatesState with temp-dir test (128 total).

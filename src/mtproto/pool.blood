@@ -91,3 +91,14 @@ pub fn decode_pool(data: [u8]) -> Option<SessionPool> {
     } catch { bloodmt.tl.TlError { .. } => Option.None }
     parsed
 }
+
+/// Write a SessionPool to a local file.
+pub fn save_pool_file(path: str, p: SessionPool) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write_atomic(path, encode_pool(p).view_of())?
+}
+
+/// Read a SessionPool from a local file.
+pub fn load_pool_file(path: str) -> Option<SessionPool> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(path)?
+    decode_pool(bytes)
+}

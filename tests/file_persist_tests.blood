@@ -1,0 +1,22 @@
+namespace bloodmt.tests
+
+test "SessionPool and UpdatesState file persistence roundtrip" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("bloodmt_state")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let base = std.r#test.TempDir.path(dir)
+        let p1 = std.path.join(base, "pool.bin")
+        let p2 = std.path.join(base, "state.bin")
+        let pool_v = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+        let key: Vec<u8> = Vec.new()
+        for i in 0..256u64 { key.push(i.to_u8()) }
+        pool_v.set_key(2i32, key)
+        bloodmt.mtproto.save_pool_file(p1.clone(), pool_v)?
+        let loaded = bloodmt.mtproto.load_pool_file(p1)? ?? return
+        assert loaded.main_dc == 2i32 && loaded.media_dc == 4i32 && loaded.keys.len() == 1u64
+        let st = bloodmt.updates.UpdatesState { pts: 11i32, qts: 2i32, seq: 3i32, date: 999i32 }
+        bloodmt.updates.save_state_file(p2.clone(), st)?
+        let st2 = bloodmt.updates.load_state_file(p2)? ?? return
+        assert st2.pts == 11i32 && st2.date == 999i32
+    }
+}
