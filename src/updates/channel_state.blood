@@ -1,0 +1,120 @@
+/// Per-channel update state, deterministic persistence and merge rules.
+namespace bloodmt.updates
+
+/// Persisted per-channel updates state (pts plus server timeout hint).
+@derive(std.Show, std.Eq, Copy)
+pub struct ChannelUpdatesState {
+    pub channel_id: i64
+    pub pts: i32
+    pub timeout: Option<i32>
+}
+
+/// Result of merging a channel pts observation into runtime state.
+@derive(std.Show, std.Eq, Copy)
+pub enum ChannelPtsMerge {
+    Updated
+    Duplicate
+    Stale
+    Invalid
+}
+
+const CHANNEL_STATE_MAGIC: u32 = 0x43485354u32
+const CHANNEL_STATE_VERSION: u32 = 1u32
+const CHANNEL_STATE_MAX_COUNT: u32 = 1_000_000u32
+
+/// Validate one channel state entry (positive channel id, non-negative pts/timeout).
+pub fn channel_state_valid(state: ChannelUpdatesState) -> bool {
+    if state.channel_id <= 0i64 || state.pts < 0i32 { return false }
+    match state.timeout {
+        .Some(t) => t >= 0i32,
+        .None => true,
+    }
+}
+
+priv fn cs_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+/// Deterministically encode channel states sorted by channel_id.
+pub fn encode_channel_states(channels: Map<i64, ChannelUpdatesState>) -> Vec<u8> {
+    let entries = channels.entries()
+    // Deterministic insertion sort by channel_id.
+    let sorted: Vec<(i64, ChannelUpdatesState)> = Vec.new()
+    for i in 0..entries.len() {
+        let pair = entries[i]
+        sorted.push(pair)
+        let mut_pos = sorted.len() - 1u64
+        while mut_pos > 0u64 {
+            let prev = sorted[mut_pos - 1u64]
+            let cur = sorted[mut_pos]
+            if prev.0 <= cur.0 { break }
+            sorted[mut_pos - 1u64] = cur
+            sorted[mut_pos] = prev
+            mut_pos -= 1u64
+        }
+    }
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(CHANNEL_STATE_MAGIC)
+    w.write_u32(CHANNEL_STATE_VERSION)
+    w.write_u32(sorted.len().to_u32())
+    for i in 0..sorted.len() {
+        let pair = sorted[i]
+        let state = pair.1
+        w.write_i64(state.channel_id)
+        w.write_i32(state.pts)
+        match state.timeout {
+            .Some(t) => {
+                w.write_u8(1u8)
+                w.write_i32(t)
+            }
+            .None => w.write_u8(0u8),
+        }
+    }
+    w.buf
+}
+
+/// Decode a channel-state table strictly; requires sorted unique valid entries and no trailing bytes.
+pub fn decode_channel_states(data: [u8]) -> Option<Map<i64, ChannelUpdatesState>> {
+    let r = bloodmt.tl.Reader.new(cs_copy(data))
+    let parsed: Option<Map<i64, ChannelUpdatesState>> = try {
+        if r.read_u32()? != CHANNEL_STATE_MAGIC { fail bloodmt.tl.TlError { at: 0u64 } }
+        if r.read_u32()? != CHANNEL_STATE_VERSION { fail bloodmt.tl.TlError { at: 0u64 } }
+        let count = r.read_u32()?
+        if count > CHANNEL_STATE_MAX_COUNT { fail bloodmt.tl.TlError { at: r.pos } }
+        let table = Map.new<i64, ChannelUpdatesState>()
+        let prev_id = 0i64
+        let i = 0u32
+        while i < count {
+            let channel_id = r.read_i64()?
+            let pts = r.read_i32()?
+            let has_timeout = r.read_u8()?
+            if has_timeout != 0u8 && has_timeout != 1u8 { fail bloodmt.tl.TlError { at: r.pos - 1u64 } }
+            let timeout: Option<i32> = if has_timeout == 1u8 { Option.Some(r.read_i32()?) } else { Option.None }
+            let state = ChannelUpdatesState { channel_id, pts, timeout }
+            if !channel_state_valid(state) { fail bloodmt.tl.TlError { at: r.pos } }
+            if i > 0u32 && channel_id <= prev_id { fail bloodmt.tl.TlError { at: r.pos } }
+            table.insert(channel_id, state)
+            prev_id = channel_id
+            i += 1u32
+        }
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(table)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<Map<i64, ChannelUpdatesState>>.None,
+    }
+    parsed
+}
+
+/// Atomically save standalone channel-state table.
+pub fn save_channel_states_file(path: str, channels: Map<i64, ChannelUpdatesState>) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = encode_channel_states(channels)
+    std.sys.Fs.write_atomic(path, bytes.view_of())?
+}
+
+/// Load standalone channel-state table.
+pub fn load_channel_states_file(path: str) -> Option<Map<i64, ChannelUpdatesState>> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(path)?
+    decode_channel_states(bytes)
+}

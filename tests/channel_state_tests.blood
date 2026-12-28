@@ -1,0 +1,325 @@
+namespace bloodmt.tests
+
+priv fn cs_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn cs_state(channel_id: i64, pts: i32, timeout: Option<i32>) -> bloodmt.updates.ChannelUpdatesState {
+    bloodmt.updates.ChannelUpdatesState { channel_id, pts, timeout }
+}
+
+priv fn cs_tl_state(pts: i32, qts: i32, seq: i32, date: i32) -> bloodmt.updates.UpdatesState {
+    bloodmt.updates.UpdatesState { pts, qts, seq, date }
+}
+
+priv fn cs_channel_diff_payload(final: bool, pts: i32, timeout: Option<i32>, with_event: bool) -> Vec<u8> {
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    if with_event {
+        msgs.push(bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id: 70i32, peer_id: Option.None }))
+    }
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    if with_event {
+        updates.push(bloodmt.tl.UpdateUnion.UpdateReadChannelOutbox(bloodmt.tl.UpdateReadChannelOutbox { channel_id: 111i64, max_id: 9i32 }))
+    }
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifference(bloodmt.tl.UpdatesChannelDifference {
+        final,
+        pts,
+        timeout,
+        topics: Option.None,
+        new_messages: msgs,
+        other_updates: updates,
+        chats,
+        users,
+    }, mut w)
+    w.buf
+}
+
+priv fn cs_empty_diff_payload(final: bool, pts: i32, timeout: Option<i32>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifferenceEmpty(bloodmt.tl.UpdatesChannelDifferenceEmpty { final, pts, timeout }, mut w)
+    w.buf
+}
+
+priv fn cs_serve_first_run(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xA1u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let q1 = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r1)?
+        let chan_ok = match q1.channel {
+            .InputChannel(c) => c.channel_id == 111i64 && c.access_hash == 222i64,
+            _ => false,
+        }
+        if r1.remaining() != 0u64 || !chan_ok || q1.pts != 40i32 || q1.limit != 100i32 { return false }
+        conn.send_rpc_result(req1.message_id, cs_channel_diff_payload(false, 45i32, Option.Some(30i32), true).view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let q2 = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r2)?
+        if r2.remaining() != 0u64 || q2.pts != 45i32 || q2.limit != 100i32 { return false }
+        conn.send_rpc_error(req2.message_id, 500i32, "INTERNAL")?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn cs_serve_second_run(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xA2u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let q = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r)?
+        if r.remaining() != 0u64 || q.pts != 45i32 || q.limit != 100i32 { return false }
+        conn.send_rpc_result(req.message_id, cs_channel_diff_payload(true, 50i32, Option.Some(10i32), true).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn cs_serve_duplicate_or_stale(dc: bloodmt.test.FakeDc, mode: u8) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xA3u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let q = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r)?
+        if r.remaining() != 0u64 || q.pts != 50i32 { return false }
+        if mode == 0u8 {
+            conn.send_rpc_result(req.message_id, cs_empty_diff_payload(true, 50i32, Option.Some(5i32)).view_of())?
+        } else {
+            conn.send_rpc_result(req.message_id, cs_channel_diff_payload(true, 49i32, Option.Some(9i32), true).view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "channel state table encode decode is deterministic and strict" {
+    let table = Map.new<i64, bloodmt.updates.ChannelUpdatesState>()
+    table.insert(300i64, cs_state(300i64, 9i32, Option.None))
+    table.insert(100i64, cs_state(100i64, 5i32, Option.Some(15i32)))
+    let raw1 = bloodmt.updates.encode_channel_states(table)
+    let raw2 = bloodmt.updates.encode_channel_states(table)
+    assert raw1.len() == raw2.len() && raw1[0u64] == raw2[0u64] && raw1[raw1.len() - 1u64] == raw2[raw2.len() - 1u64]
+    let back = bloodmt.updates.decode_channel_states(raw1.view_of()) ?? return
+    assert back.len() == 2u64
+    let s100 = back.lookup(100i64) ?? return
+    let s300 = back.lookup(300i64) ?? return
+    assert s100.pts == 5i32 && s100.timeout == Option.Some(15i32)
+    assert s300.pts == 9i32 && s300.timeout is .None
+    let mut_bad = cs_copy(raw1.view_of())
+    mut_bad[0u64] ^= 1u8
+    assert bloodmt.updates.decode_channel_states(mut_bad.view_of()) is .None
+    let mut_trunc = cs_copy(raw1.view_of())
+    mut_trunc.pop() ?? return
+    assert bloodmt.updates.decode_channel_states(mut_trunc.view_of()) is .None
+    let mut_trail = cs_copy(raw1.view_of())
+    mut_trail.push(0u8)
+    assert bloodmt.updates.decode_channel_states(mut_trail.view_of()) is .None
+    // Unsorted/duplicate channel ids must be rejected.
+    let unsorted = bloodmt.tl.Writer.new()
+    unsorted.write_u32(0x43485354u32)
+    unsorted.write_u32(1u32)
+    unsorted.write_u32(2u32)
+    unsorted.write_i64(300i64)
+    unsorted.write_i32(9i32)
+    unsorted.write_u8(0u8)
+    unsorted.write_i64(100i64)
+    unsorted.write_i32(5i32)
+    unsorted.write_u8(0u8)
+    assert bloodmt.updates.decode_channel_states(unsorted.buf.view_of()) is .None
+    // Invalid enum flag and negative pts are rejected.
+    let bad_flag = bloodmt.tl.Writer.new()
+    bad_flag.write_u32(0x43485354u32)
+    bad_flag.write_u32(1u32)
+    bad_flag.write_u32(1u32)
+    bad_flag.write_i64(100i64)
+    bad_flag.write_i32(5i32)
+    bad_flag.write_u8(2u8)
+    assert bloodmt.updates.decode_channel_states(bad_flag.buf.view_of()) is .None
+    let bad_pts = bloodmt.tl.Writer.new()
+    bad_pts.write_u32(0x43485354u32)
+    bad_pts.write_u32(1u32)
+    bad_pts.write_u32(1u32)
+    bad_pts.write_i64(100i64)
+    bad_pts.write_i32(-1i32)
+    bad_pts.write_u8(0u8)
+    assert bloodmt.updates.decode_channel_states(bad_pts.buf.view_of()) is .None
+}
+
+test "UpdatesRuntime persists global and channel state and loads legacy files" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("bloodmt_chstate")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let base = std.r#test.TempDir.path(dir)
+        let path = std.path.join(base.clone(), "runtime.bin")
+        let legacy_path = std.path.join(base.clone(), "legacy_state.bin")
+        let table_path = std.path.join(base, "channels.bin")
+        let rt = bloodmt.updates.new_updates_runtime(cs_tl_state(11i32, 2i32, 3i32, 100i32), 7i32)
+        assert rt.set_channel_state(cs_state(111i64, 45i32, Option.Some(30i32)))
+        assert rt.set_channel_state(cs_state(222i64, 9i32, Option.None))
+        assert !rt.set_channel_state(cs_state(0i64, 1i32, Option.None))
+        assert !rt.set_channel_state(cs_state(333i64, -1i32, Option.None))
+        rt.save(path.clone())?
+        let loaded = bloodmt.updates.load_updates_runtime(path.clone())? ?? return
+        assert loaded.state.pts == 11i32 && loaded.state.date == 100i32 && loaded.unread_count == 7i32
+        let c111 = loaded.channel_state(111i64) ?? return
+        let c222 = loaded.channel_state(222i64) ?? return
+        assert c111.pts == 45i32 && c111.timeout == Option.Some(30i32) && c222.pts == 9i32
+        // Legacy global-only state file still loads with an empty channel table.
+        bloodmt.updates.save_state_file(legacy_path.clone(), cs_tl_state(4i32, 5i32, 6i32, 7i32))?
+        let legacy = bloodmt.updates.load_updates_runtime(legacy_path)? ?? return
+        assert legacy.state.pts == 4i32 && legacy.channels.len() == 0u64
+        // Standalone channel table file roundtrip and corrupt file rejection.
+        let table = Map.new<i64, bloodmt.updates.ChannelUpdatesState>()
+        table.insert(111i64, cs_state(111i64, 45i32, Option.Some(30i32)))
+        bloodmt.updates.save_channel_states_file(table_path.clone(), table)?
+        let loaded_table = bloodmt.updates.load_channel_states_file(table_path.clone())? ?? return
+        let got = loaded_table.lookup(111i64) ?? return
+        assert got.pts == 45i32
+        let corrupt = bloodmt.tl.Writer.new()
+        corrupt.write_u32(0xdeadbeefu32)
+        std.sys.Fs.write_atomic(table_path.clone(), corrupt.buf.view_of())?
+        assert bloodmt.updates.load_channel_states_file(table_path)? is .None
+        let corrupt_runtime = bloodmt.tl.Writer.new()
+        corrupt_runtime.write_u32(0x55524354u32)
+        corrupt_runtime.write_u32(2u32)
+        corrupt_runtime.write_u8(0u8)
+        std.sys.Fs.write_atomic(path.clone(), corrupt_runtime.buf.view_of())?
+        assert bloodmt.updates.load_updates_runtime(path)? is .None
+    }
+}
+
+test "run_channel_difference persists per-channel state after each batch and resumes after restart" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let auth = bloodmt.test.test_auth_key(94u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let dir = std.r#test.TempDir.with_prefix("bloodmt_chresume")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = std.path.join(std.r#test.TempDir.path(dir), "runtime.bin")
+        let channel = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
+        let filter = bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+        let rt = bloodmt.updates.new_updates_runtime(cs_tl_state(10i32, 2i32, 3i32, 100i32), 4i32)
+        assert rt.set_channel_state(cs_state(111i64, 40i32, Option.None))
+        let client1 = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client1.close()
+        let (out1, ok1) = scope {
+            let srv = fork { cs_serve_first_run(dc) }
+            errdefer srv.cancel()
+            let res = bloodmt.updates.run_channel_difference(mut rt, mut client1, 1_700_000_000_000_000_000u64, 111i64, channel, filter, 100i32, 5u64, Option.Some(path.clone()))?
+            let ok = srv.join_ok()
+            (res, ok)
+        }
+        assert ok1
+        assert out1.batches == 1u64 && out1.events.len() == 2u64
+        let failed_rpc = match out1.status {
+            .Failed { error } => match error {
+                .Rpc { stage, error: rpc } => stage == bloodmt.updates.UpdatesStage.ChannelDifference && rpc.code == 500i32 && rpc.message == "INTERNAL",
+                _ => false,
+            },
+            _ => false,
+        }
+        assert failed_rpc
+        // First batch was persisted before the second request failed.
+        let loaded1 = bloodmt.updates.load_updates_runtime(path.clone())? ?? return
+        let persisted1 = loaded1.channel_state(111i64) ?? return
+        assert persisted1.pts == 45i32 && persisted1.timeout == Option.Some(30i32)
+        assert loaded1.state.pts == 10i32 && loaded1.unread_count == 4i32
+        // Restart: a fresh client/runtime resumes from persisted pts 45 and finishes at 50.
+        let client2 = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client2.close()
+        let resumed = bloodmt.updates.load_updates_runtime(path.clone())? ?? return
+        let (out2, ok2) = scope {
+            let srv = fork { cs_serve_second_run(dc) }
+            errdefer srv.cancel()
+            let res = bloodmt.updates.run_channel_difference(mut resumed, mut client2, 1_700_000_001_000_000_000u64, 111i64, channel, filter, 100i32, 5u64, Option.Some(path.clone()))?
+            let ok = srv.join_ok()
+            (res, ok)
+        }
+        assert ok2
+        assert out2.status is .Done && out2.batches == 1u64 && out2.pts == 50i32 && out2.final && out2.timeout == Option.Some(10i32)
+        assert out2.events.len() == 2u64
+        let loaded2 = bloodmt.updates.load_updates_runtime(path)? ?? return
+        let persisted2 = loaded2.channel_state(111i64) ?? return
+        assert persisted2.pts == 50i32 && persisted2.timeout == Option.Some(10i32)
+    }
+}
+
+test "channel pts merge and stale or duplicate responses never regress state" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let rt = bloodmt.updates.empty_updates_runtime()
+        assert rt.set_channel_state(cs_state(111i64, 50i32, Option.None))
+        assert rt.merge_channel_state(cs_state(111i64, 50i32, Option.Some(5i32))) is .Duplicate
+        let dup = rt.channel_state(111i64) ?? return
+        assert dup.pts == 50i32 && dup.timeout == Option.Some(5i32)
+        assert rt.merge_channel_state(cs_state(111i64, 49i32, Option.Some(1i32))) is .Stale
+        let stale = rt.channel_state(111i64) ?? return
+        assert stale.pts == 50i32 && stale.timeout == Option.Some(5i32)
+        assert rt.merge_channel_state(cs_state(0i64, 1i32, Option.None)) is .Invalid
+        assert rt.merge_channel_state(cs_state(111i64, -2i32, Option.None)) is .Invalid
+        let auth = bloodmt.test.test_auth_key(95u8)
+        let channel = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
+        let filter = bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+        let dc_dup = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_dup.close()
+        let client_dup = bloodmt.Client.connect(0x7f000001u32, dc_dup.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client_dup.close()
+        let (out_dup, ok_dup) = scope {
+            let srv = fork { cs_serve_duplicate_or_stale(dc_dup, 0u8) }
+            errdefer srv.cancel()
+            let res = bloodmt.updates.run_channel_difference(mut rt, mut client_dup, 1_700_000_000_000_000_000u64, 111i64, channel, filter, 100i32, 3u64)?
+            let ok = srv.join_ok()
+            (res, ok)
+        }
+        assert ok_dup && out_dup.status is .Done && out_dup.pts == 50i32
+        let after_dup = rt.channel_state(111i64) ?? return
+        assert after_dup.pts == 50i32 && after_dup.timeout == Option.Some(5i32)
+        assert rt.merge_channel_state(cs_state(111i64, 55i32, Option.None)) is .Updated
+        let advanced = rt.channel_state(111i64) ?? return
+        assert advanced.pts == 55i32
+        // Now seed 50 on a fresh runtime and test stale server response at 49.
+        let rt_stale = bloodmt.updates.empty_updates_runtime()
+        assert rt_stale.set_channel_state(cs_state(111i64, 50i32, Option.Some(5i32)))
+        let dc_stale = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_stale.close()
+        let client_stale = bloodmt.Client.connect(0x7f000001u32, dc_stale.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client_stale.close()
+        let (out_stale, ok_stale) = scope {
+            let srv = fork { cs_serve_duplicate_or_stale(dc_stale, 1u8) }
+            errdefer srv.cancel()
+            let res = bloodmt.updates.run_channel_difference(mut rt_stale, mut client_stale, 1_700_000_000_000_000_000u64, 111i64, channel, filter, 100i32, 3u64)?
+            let ok = srv.join_ok()
+            (res, ok)
+        }
+        assert ok_stale
+        assert out_stale.status is .StalePts { expected: 50i32, got: 49i32 }
+        assert out_stale.events.len() == 0u64
+        let still = rt_stale.channel_state(111i64) ?? return
+        assert still.pts == 50i32 && still.timeout == Option.Some(5i32)
+    }
+}

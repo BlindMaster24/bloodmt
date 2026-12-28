@@ -271,7 +271,7 @@ test "run_updates applies sequential difference batches and persists state over 
         let dir = std.r#test.TempDir.with_prefix("bloodmt_updates_rt")?
         defer std.r#test.TempDir.close_quiet(move dir)
         let path = std.path.join(std.r#test.TempDir.path(dir), "updates.bin")
-        let holder = bloodmt.updates.UpdatesRuntime { state: outcome.state, unread_count: outcome.unread_count }
+        let holder = bloodmt.updates.new_updates_runtime(outcome.state, outcome.unread_count)
         holder.save(path.clone())?
         let loaded = bloodmt.updates.load_updates_runtime(path)? ?? return
         assert loaded.state.pts == 20i32 && loaded.state.qts == 3i32 && loaded.state.seq == 6i32 && loaded.state.date == 130i32
@@ -363,7 +363,7 @@ test "run_updates handles empty differences malformed payloads and RPC errors" {
 }
 
 test "run_channel_difference follows batches and decodes channel updates" {
-    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
         let auth = bloodmt.test.test_auth_key(93u8)
         let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
         defer dc.close()
@@ -371,13 +371,17 @@ test "run_channel_difference follows batches and decodes channel updates" {
         defer client.close()
         let channel = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
         let filter = bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+        let rt = bloodmt.updates.empty_updates_runtime()
+        assert rt.set_channel_state(bloodmt.updates.ChannelUpdatesState { channel_id: 111i64, pts: 40i32, timeout: Option.None })
         let (outcome, server_ok) = scope {
             let srv = fork { ur_serve_channel(dc) }
             errdefer srv.cancel()
-            let res = bloodmt.updates.run_channel_difference(mut client, 1_700_000_000_000_000_000u64, channel, filter, 40i32, 100i32, 5u64)?
+            let res = bloodmt.updates.run_channel_difference(mut rt, mut client, 1_700_000_000_000_000_000u64, 111i64, channel, filter, 100i32, 5u64)?
             let ok = srv.join_ok()
             (res, ok)
         }
+        let stored = rt.channel_state(111i64) ?? return
+        assert stored.pts == 50i32 && stored.timeout == Option.Some(10i32)
         assert server_ok
         assert outcome.status is .Done && outcome.batches == 2u64 && outcome.pts == 50i32 && outcome.final && outcome.timeout == Option.Some(10i32)
         assert outcome.events.len() == 3u64

@@ -73,7 +73,7 @@ src/client*.blood                      transport + session convenience clients
 - `UpdatesState` tracks pts/qts/seq/date with ordering checks and advancement functions.
 - State persistence uses a fixed little-endian binary layout matching session persistence style.
 - `bloodmt.updates` builders create TL-encoded `updates.getState` and `updates.getDifference` requests.
-- The blocking updates runtime (`src/updates/runtime.blood`) calls getState then loops getDifference slices/channel differences, applies UpdatesState, decodes common update payloads into `ProcessedUpdate` events, exposes `apply_update` pts gap/duplicate checks and `UpdatesRuntime` file save/load hooks.
+- The blocking updates runtime (`src/updates/runtime.blood`) calls getState then loops getDifference slices/channel differences, applies UpdatesState, decodes common update payloads into `ProcessedUpdate` events, exposes `apply_update` pts gap/duplicate checks and `UpdatesRuntime` file save/load hooks including a deterministic per-channel state table (pts/timeout) updated and persisted after each channel batch with stale/duplicate protection.
 
 ## Clients
 

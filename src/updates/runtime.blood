@@ -91,6 +91,7 @@ pub enum ChannelRunStatus {
     Done
     TooLong
     LimitReached
+    StalePts { expected: i32, got: i32 }
     Failed { error: UpdatesError }
 }
 
@@ -104,31 +105,126 @@ pub struct ChannelRunOutcome {
     pub events: Vec<ProcessedUpdate>
 }
 
-/// Runtime state holder with file persistence hooks.
+/// Runtime state holder with file persistence hooks for global and per-channel state.
 pub struct UpdatesRuntime {
     pub state: UpdatesState
     pub unread_count: i32
+    pub channels: Map<i64, ChannelUpdatesState>
 }
 
 pub fn empty_updates_runtime() -> UpdatesRuntime {
-    UpdatesRuntime { state: new_updates_state(), unread_count: 0i32 }
+    UpdatesRuntime { state: new_updates_state(), unread_count: 0i32, channels: Map.new<i64, ChannelUpdatesState>() }
 }
 
 pub fn new_updates_runtime(state: UpdatesState, unread_count: i32 = 0i32) -> UpdatesRuntime {
-    UpdatesRuntime { state, unread_count }
+    UpdatesRuntime { state, unread_count, channels: Map.new<i64, ChannelUpdatesState>() }
 }
 
-/// Persist the runtime state atomically to path.
-pub fn UpdatesRuntime.save(rt: UpdatesRuntime, path: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
-    save_state_file(path, rt.state)?
+const RUNTIME_MAGIC: u32 = 0x55524354u32
+const RUNTIME_VERSION: u32 = 2u32
+const LEGACY_STATE_MAGIC: u32 = 0x424C5553u32
+
+/// Deterministic binary encoding of global state, unread count and per-channel state table.
+pub fn encode_updates_runtime(rt: UpdatesRuntime) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(RUNTIME_MAGIC)
+    w.write_u32(RUNTIME_VERSION)
+    w.write_i32(rt.state.pts)
+    w.write_i32(rt.state.qts)
+    w.write_i32(rt.state.seq)
+    w.write_i32(rt.state.date)
+    w.write_i32(rt.unread_count)
+    let channels_bytes = encode_channel_states(rt.channels)
+    w.write_tl_bytes(channels_bytes)
+    w.buf
 }
 
-/// Load a runtime from a previously saved state file.
-pub fn load_updates_runtime(path: str) -> Option<UpdatesRuntime> needs { std.sys.Fs } fails { std.sys.IoError } {
-    match load_state_file(path)? {
-        .Some(state) => Option.Some(UpdatesRuntime { state, unread_count: 0i32 }),
-        .None => Option<UpdatesRuntime>.None,
+/// Decode a persisted runtime file; supports legacy global-only state files with an empty channel table.
+pub fn decode_updates_runtime(data: [u8]) -> Option<UpdatesRuntime> {
+    let r = bloodmt.tl.Reader.new(rt_copy(data))
+    let first: Option<u32> = try {
+        Option.Some(r.read_u32()?)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<u32>.None,
     }
+    let magic = match first {
+        .Some(v) => v,
+        .None => return Option<UpdatesRuntime>.None,
+    }
+    if magic == LEGACY_STATE_MAGIC {
+        return match decode_state(data) {
+            .Some(state) => Option.Some(new_updates_runtime(state, 0i32)),
+            .None => Option<UpdatesRuntime>.None,
+        }
+    }
+    if magic != RUNTIME_MAGIC { return Option<UpdatesRuntime>.None }
+    let parsed: Option<UpdatesRuntime> = try {
+        if r.read_u32()? != RUNTIME_VERSION { fail bloodmt.tl.TlError { at: 0u64 } }
+        let pts = r.read_i32()?
+        let qts = r.read_i32()?
+        let seq = r.read_i32()?
+        let date = r.read_i32()?
+        let unread_count = r.read_i32()?
+        let channels_bytes = r.read_tl_bytes()?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let channels = match decode_channel_states(channels_bytes.view_of()) {
+            .Some(c) => c,
+            .None => fail bloodmt.tl.TlError { at: r.pos },
+        }
+        Option.Some(UpdatesRuntime {
+            state: UpdatesState { pts, qts, seq, date },
+            unread_count,
+            channels,
+        })
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<UpdatesRuntime>.None,
+    }
+    parsed
+}
+
+/// Persist the full runtime (global + per-channel state) atomically to path.
+pub fn UpdatesRuntime.save(rt: UpdatesRuntime, path: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = encode_updates_runtime(rt)
+    std.sys.Fs.write_atomic(path, bytes.view_of())?
+}
+
+/// Load a runtime from a persisted runtime file (or legacy global state file).
+pub fn load_updates_runtime(path: str) -> Option<UpdatesRuntime> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(path)?
+    decode_updates_runtime(bytes)
+}
+
+/// Look up a persisted per-channel state entry.
+pub fn UpdatesRuntime.channel_state(rt: UpdatesRuntime, channel_id: i64) -> Option<ChannelUpdatesState> {
+    rt.channels.lookup(channel_id)
+}
+
+/// Insert/replace one validated per-channel state entry.
+pub fn UpdatesRuntime.set_channel_state(mut rt: UpdatesRuntime, state: ChannelUpdatesState) -> bool {
+    if !channel_state_valid(state) { return false }
+    rt.channels.insert(state.channel_id, state)
+    true
+}
+
+/// Merge a channel pts observation without regressing stored pts (duplicate/stale are rejected safely).
+pub fn UpdatesRuntime.merge_channel_state(mut rt: UpdatesRuntime, state: ChannelUpdatesState) -> ChannelPtsMerge {
+    if !channel_state_valid(state) { return ChannelPtsMerge.Invalid }
+    let existing = match rt.channel_state(state.channel_id) {
+        .Some(v) => v,
+        .None => {
+            rt.channels.insert(state.channel_id, state)
+            return ChannelPtsMerge.Updated
+        }
+    }
+    if state.pts < existing.pts { return ChannelPtsMerge.Stale }
+    if state.pts == existing.pts {
+        if state.timeout is .Some { .. } {
+            rt.channels.insert(state.channel_id, ChannelUpdatesState { channel_id: existing.channel_id, pts: existing.pts, timeout: state.timeout })
+        }
+        return ChannelPtsMerge.Duplicate
+    }
+    rt.channels.insert(state.channel_id, state)
+    ChannelPtsMerge.Updated
 }
 
 priv fn rt_copy(data: [u8]) -> Vec<u8> {
@@ -435,13 +531,24 @@ pub fn run_updates(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: 
     UpdatesRunOutcome { status: UpdatesRunStatus.LimitReached, state: rt.state, unread_count: rt.unread_count, batches, events }
 }
 
-/// Drive updates.getChannelDifference through non-final batches until final/TooLong/error/limit.
-pub fn run_channel_difference(mut c: bloodmt.Client, timestamp_ns: u64, channel: bloodmt.tl.InputChannelUnion, filter: bloodmt.tl.ChannelMessagesFilterUnion, initial_pts: i32, limit: i32, max_steps: u64) -> ChannelRunOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+/// Drive updates.getChannelDifference through batches, tracking/persisting per-channel pts.
+/// Uses stored per-channel pts when present (otherwise 0); optionally saves runtime after each batch.
+pub fn run_channel_difference(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: u64, channel_id: i64, channel: bloodmt.tl.InputChannelUnion, filter: bloodmt.tl.ChannelMessagesFilterUnion, limit: i32, max_steps: u64, save_path: Option<str> = Option.None) -> ChannelRunOutcome needs { std.sys.Net, std.sys.Fs } fails { std.sys.IoError, bloodmt.tl.TlError } {
     let events: Vec<ProcessedUpdate> = Vec.new()
-    let pts = initial_pts
-    let timeout: Option<i32> = Option.None
+    let stored = rt.channel_state(channel_id)
+    let pts = match stored {
+        .Some(s) => s.pts,
+        .None => 0i32,
+    }
+    let timeout: Option<i32> = match stored {
+        .Some(s) => s.timeout,
+        .None => Option.None,
+    }
     let final = false
     let batches = 0u64
+    if channel_id <= 0i64 {
+        return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference } }, pts, timeout, final, batches, events }
+    }
     while batches < max_steps {
         let body = match get_channel_difference(channel, filter, pts, limit, false) {
             .Some(b) => b,
@@ -464,17 +571,39 @@ pub fn run_channel_difference(mut c: bloodmt.Client, timestamp_ns: u64, channel:
             }
             .Empty { final: f, pts: p, timeout: t } => {
                 batches += 1u64
+                if p < pts {
+                    return ChannelRunOutcome { status: ChannelRunStatus.StalePts { expected: pts, got: p }, pts, timeout, final: f, batches, events }
+                }
+                let merged = rt.merge_channel_state(ChannelUpdatesState { channel_id, pts: p, timeout: t })
+                if merged is .Invalid {
+                    return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference } }, pts, timeout, final: f, batches, events }
+                }
                 pts = p
                 timeout = t
                 final = f
+                match save_path {
+                    .Some(path) => rt.save(path)?,
+                    .None => {}
+                }
                 if f { return ChannelRunOutcome { status: ChannelRunStatus.Done, pts, timeout, final, batches, events } }
             }
             .Difference { final: f, pts: p, timeout: t, events: more } => {
                 batches += 1u64
+                if p < pts {
+                    return ChannelRunOutcome { status: ChannelRunStatus.StalePts { expected: pts, got: p }, pts, timeout, final: f, batches, events }
+                }
+                let merged = rt.merge_channel_state(ChannelUpdatesState { channel_id, pts: p, timeout: t })
+                if merged is .Invalid {
+                    return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference } }, pts, timeout, final: f, batches, events }
+                }
                 for i in 0..more.len() { events.push(more[i].clone()) }
                 pts = p
                 timeout = t
                 final = f
+                match save_path {
+                    .Some(path) => rt.save(path)?,
+                    .None => {}
+                }
                 if f { return ChannelRunOutcome { status: ChannelRunStatus.Done, pts, timeout, final, batches, events } }
             }
         }

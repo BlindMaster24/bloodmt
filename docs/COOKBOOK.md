@@ -383,7 +383,8 @@ match outcome.status {
     .Failed { error } => {},
 }
 // Channel updates:
-let channel_outcome = bloodmt.updates.run_channel_difference(mut client, timestamp_ns, channel, filter, channel_pts, 100i32, 8u64)?
+// runtime.channels holds per-channel pts/timeout; pass save_path to persist after every batch.
+let channel_outcome = bloodmt.updates.run_channel_difference(mut runtime, mut client, timestamp_ns, 111i64, channel, filter, 100i32, 8u64, Option.Some(path))?
 ```
 
 ## Media, forwarding, search and channel management
