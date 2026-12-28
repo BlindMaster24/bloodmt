@@ -656,6 +656,8 @@ pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.Io
     roots.push("upload.saveFilePart")
     roots.push("upload.saveBigFilePart")
     roots.push("upload.getFile")
+    roots.push("upload.getCdnFile")
+    roots.push("upload.reuploadCdnFile")
     roots.push("updates.getChannelDifference")
     roots.push("auth.sendCode")
     roots.push("auth.signIn")

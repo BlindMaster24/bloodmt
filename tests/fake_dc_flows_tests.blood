@@ -357,3 +357,104 @@ test "media upload request and response flow over FakeDc" {
         assert rr.remaining() == 0u64
     }
 }
+
+priv fn fl_slice(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+priv fn fl_result_for(events: Vec<bloodmt.mtproto.IncomingEvent>, req_msg_id: i64) -> Option<Vec<u8>> {
+    if events.len() == 0u64 { return Option<Vec<u8>>.None }
+    match events[0u64].clone() {
+        .RpcResult { req_msg_id: got, result } => if got == req_msg_id { Option.Some(result) } else { Option<Vec<u8>>.None },
+        _ => Option<Vec<u8>>.None,
+    }
+}
+
+test "media download request and response flow over FakeDc assembles chunks" {
+    provide { std.sys.Net.Live } {
+        let auth = bloodmt.test.test_auth_key(7u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let conn = dc.accept(0x47u8)?
+        defer conn.close()
+        let full: Vec<u8> = Vec.new()
+        for i in 0..5000u64 { full.push((i % 241u64).to_u8()) }
+        let location = bloodmt.tl.InputFileLocationUnion.InputFileLocation(bloodmt.tl.InputFileLocation {
+            volume_id: 7i64,
+            local_id: 8i32,
+            secret: 9i64,
+            file_reference: fl_slice(full.view_of(), 0u64, 4u64),
+        })
+        let assembler = bloodmt.upload.new_download_assembler(5000u64)
+        let body1 = bloodmt.upload.get_file(location, 0i64, 4096i32) ?? return
+        let sent1 = match client.send_body(1_700_000_000_000_000_000u64, body1.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req1.message_id == sent1.msg_id
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let get1 = bloodmt.tl.decode_UploadGetFile(mut r1)?
+        assert get1.offset == 0i64 && get1.limit == 4096i32 && !get1.precise && !get1.cdn_supported
+        let loc_ok = match get1.location {
+            .InputFileLocation(loc) => loc.volume_id == 7i64 && loc.local_id == 8i32 && loc.secret == 9i64 && loc.file_reference.len() == 4u64,
+            _ => false,
+        }
+        assert loc_ok
+        let w1 = bloodmt.tl.Writer.new()
+        bloodmt.tl.encode_UploadFile(bloodmt.tl.UploadFile {
+            type: bloodmt.tl.StorageFileTypeUnion.StorageFilePartial(bloodmt.tl.StorageFilePartial {}),
+            mtime: 111i32,
+            bytes: fl_slice(full.view_of(), 0u64, 4096u64),
+        }, mut w1)
+        conn.send_rpc_result(req1.message_id, w1.buf.view_of())?
+        let events1 = client.receive_events()?
+        let result1 = match fl_result_for(events1, sent1.msg_id) {
+            .Some(bytes) => bytes,
+            .None => return,
+        }
+        let fetched1 = bloodmt.upload.decode_upload_file(result1.view_of())
+        assert assembler.apply_fetched(0u64, fetched1) is .Chunk(.Accepted { received: 4096u64, complete: false })
+        let body2 = bloodmt.upload.get_file(location, 4096i64, 4096i32) ?? return
+        let sent2 = match client.send_body(1_700_000_001_000_000_000u64, body2.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req2.message_id == sent2.msg_id
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let get2 = bloodmt.tl.decode_UploadGetFile(mut r2)?
+        assert get2.offset == 4096i64 && get2.limit == 4096i32
+        let w2 = bloodmt.tl.Writer.new()
+        bloodmt.tl.encode_UploadFile(bloodmt.tl.UploadFile {
+            type: bloodmt.tl.StorageFileTypeUnion.StorageFilePartial(bloodmt.tl.StorageFilePartial {}),
+            mtime: 111i32,
+            bytes: fl_slice(full.view_of(), 4096u64, 5000u64),
+        }, mut w2)
+        conn.send_rpc_result(req2.message_id, w2.buf.view_of())?
+        let events2 = client.receive_events()?
+        let result2 = match fl_result_for(events2, sent2.msg_id) {
+            .Some(bytes) => bytes,
+            .None => return,
+        }
+        let fetched2 = bloodmt.upload.decode_upload_file(result2.view_of())
+        assert assembler.apply_fetched(4096u64, fetched2) is .Chunk(.Accepted { received: 5000u64, complete: true })
+        let assembled = assembler.assemble() ?? return
+        let same = assembled.len() == full.len() && assembled[0u64] == full[0u64] && assembled[4095u64] == full[4095u64] && assembled[4999u64] == full[4999u64]
+        assert same
+    }
+}

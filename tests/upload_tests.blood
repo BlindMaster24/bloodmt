@@ -140,8 +140,8 @@ test "decode_upload_file handles file data cdn redirect and malformed payloads" 
         file_hashes: hashes,
     }, mut cw)
     match bloodmt.upload.decode_upload_file(cw.buf.view_of()) {
-        .CdnRedirect { dc_id, file_token, encryption_key, encryption_iv } =>
-            assert dc_id == 4i32 && file_token.len() == 8u64 && encryption_key.len() == 32u64 && encryption_iv.len() == 16u64,
+        .CdnRedirect { dc_id, file_token, encryption_key, encryption_iv, file_hashes } =>
+            assert dc_id == 4i32 && file_token.len() == 8u64 && encryption_key.len() == 32u64 && encryption_iv.len() == 16u64 && file_hashes.len() == 0u64,
         _ => assert false,
     }
     let trailing: Vec<u8> = Vec.new()

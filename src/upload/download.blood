@@ -1,0 +1,150 @@
+/// Pure download assembly and CDN redirect metadata helpers.
+namespace bloodmt.upload
+
+priv fn dl_copy_bytes(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+/// Immutable CDN redirect metadata extracted from upload.fileCdnRedirect.
+@derive(std.Show)
+pub struct CdnRedirectInfo {
+    pub dc_id: i32
+    pub file_token: Vec<u8>
+    pub encryption_key: Vec<u8>
+    pub encryption_iv: Vec<u8>
+    pub file_hashes: Vec<bloodmt.tl.FileHash>
+}
+
+/// True when the CDN DC id, token, AES-256 key (32 bytes) and IV (16 bytes) are valid.
+pub fn CdnRedirectInfo.is_valid(info: CdnRedirectInfo) -> bool {
+    if info.dc_id <= 0i32 { return false }
+    if info.file_token.len() == 0u64 { return false }
+    if info.encryption_key.len() != 32u64 { return false }
+    if info.encryption_iv.len() != 16u64 { return false }
+    true
+}
+
+/// One non-overlapping downloaded chunk positioned at an absolute file offset.
+@derive(std.Show)
+pub struct DownloadChunk {
+    pub offset: u64
+    pub bytes: Vec<u8>
+}
+
+/// Result of inserting raw downloaded bytes into a DownloadAssembler.
+@derive(std.Show, std.Eq)
+pub enum DownloadChunkResult {
+    /// Chunk was stored; received is the total bytes stored so far.
+    Accepted { received: u64, complete: bool }
+    /// Zero-length chunk rejected.
+    EmptyChunk
+    /// Chunk extends beyond expected_size or starts past it.
+    OutOfRange
+    /// Chunk overlaps an existing stored chunk.
+    Overlap
+    /// File was already complete; further chunks are rejected.
+    AlreadyComplete
+}
+
+/// Result of applying one decoded upload.File outcome to a DownloadAssembler.
+@derive(std.Show)
+pub enum DownloadApplyResult {
+    Chunk(DownloadChunkResult)
+    /// Valid CDN redirect metadata stored in the assembler.
+    Redirect { dc_id: i32 }
+    /// FetchedFile.Invalid payload.
+    Invalid
+    /// CDN redirect metadata failed validation.
+    InvalidRedirect
+}
+
+/// Assembles downloaded chunks against an expected total size and stores CDN redirects.
+pub struct DownloadAssembler {
+    pub expected_size: u64
+    pub received: u64
+    pub chunks: Vec<DownloadChunk>
+    pub redirect: Option<CdnRedirectInfo>
+}
+
+/// Create an empty assembler for a file of expected_size bytes (0 is immediately complete).
+pub fn new_download_assembler(expected_size: u64) -> DownloadAssembler {
+    DownloadAssembler { expected_size, received: 0u64, chunks: Vec.new(), redirect: Option.None }
+}
+
+/// True once accepted chunk bytes cover expected_size.
+pub fn DownloadAssembler.complete(a: DownloadAssembler) -> bool {
+    a.received == a.expected_size
+}
+
+/// Bytes still missing to reach expected_size.
+pub fn DownloadAssembler.missing_bytes(a: DownloadAssembler) -> u64 {
+    a.expected_size - a.received
+}
+
+/// Store validated CDN redirect metadata (rejects invalid key/IV/token metadata).
+pub fn DownloadAssembler.set_redirect(mut a: DownloadAssembler, move info: CdnRedirectInfo) -> bool {
+    if !info.is_valid() { return false }
+    a.redirect = Option.Some(info)
+    true
+}
+
+/// Insert a downloaded chunk at offset, rejecting empty, out-of-range, overlapping or late chunks.
+pub fn DownloadAssembler.add_chunk(mut a: DownloadAssembler, offset: u64, bytes: [u8]) -> DownloadChunkResult {
+    if a.received == a.expected_size { return DownloadChunkResult.AlreadyComplete }
+    if bytes.len == 0u64 { return DownloadChunkResult.EmptyChunk }
+    if offset > a.expected_size || bytes.len > a.expected_size - offset { return DownloadChunkResult.OutOfRange }
+    let end = offset + bytes.len
+    for i in 0..a.chunks.len() {
+        let c_start = a.chunks[i].offset
+        let c_len = a.chunks[i].bytes.len()
+        let c_end = c_start + c_len
+        if offset < c_end && c_start < end { return DownloadChunkResult.Overlap }
+    }
+    let entry = DownloadChunk { offset, bytes: dl_copy_bytes(bytes) }
+    let sorted: Vec<DownloadChunk> = Vec.new()
+    let placed = false
+    for i in 0..a.chunks.len() {
+        if !placed && offset < a.chunks[i].offset {
+            sorted.push(entry.clone())
+            placed = true
+        }
+        sorted.push(a.chunks[i].clone())
+    }
+    if !placed { sorted.push(entry) }
+    a.chunks = sorted
+    a.received += bytes.len
+    DownloadChunkResult.Accepted { received: a.received, complete: a.received == a.expected_size }
+}
+
+/// Apply a decoded upload.getFile outcome at offset: Data chunks are inserted, redirects stored.
+pub fn DownloadAssembler.apply_fetched(mut a: DownloadAssembler, offset: u64, fetched: FetchedFile) -> DownloadApplyResult {
+    match fetched {
+        .Data { bytes, .. } => DownloadApplyResult.Chunk(a.add_chunk(offset, bytes.view_of())),
+        .CdnRedirect { dc_id, file_token, encryption_key, encryption_iv, file_hashes } => {
+            let info = CdnRedirectInfo { dc_id, file_token: file_token.clone(), encryption_key: encryption_key.clone(), encryption_iv: encryption_iv.clone(), file_hashes: file_hashes.clone() }
+            if !a.set_redirect(move info) { return DownloadApplyResult.InvalidRedirect }
+            DownloadApplyResult.Redirect { dc_id }
+        }
+        .Invalid => DownloadApplyResult.Invalid,
+    }
+}
+
+/// Concatenate all chunks in offset order; None unless every byte of [0, expected_size) is covered.
+pub fn DownloadAssembler.assemble(a: DownloadAssembler) -> Option<Vec<u8>> {
+    if a.received != a.expected_size { return Option<Vec<u8>>.None }
+    let out: Vec<u8> = Vec.new()
+    if a.expected_size == 0u64 { return Option.Some(out) }
+    let cursor = 0u64
+    for i in 0..a.chunks.len() {
+        let chunk = a.chunks[i].clone()
+        if chunk.offset != cursor { return Option<Vec<u8>>.None }
+        for j in 0..chunk.bytes.len() {
+            out.push(chunk.bytes[j])
+        }
+        cursor += chunk.bytes.len()
+    }
+    if cursor != a.expected_size { return Option<Vec<u8>>.None }
+    Option.Some(out)
+}

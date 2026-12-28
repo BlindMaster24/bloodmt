@@ -40,7 +40,7 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 - [ ] WSS transport (`pkg/http` WebSocket/TLS layer).
 - [ ] Full TL API closure beyond the current root subset.
 - [x] `getDifference` decoding/loop and `getChannelDifference` builder/classifier done on main (unreleased).
-- [~] Media upload/download helpers done on main (unreleased): chunking, `UploadPlan`, `download_ranges`, save/getFile builders and `upload.File` decoding; CDN fetch loop pending.
+- [~] Media upload/download helpers done on main (unreleased): chunking, `UploadPlan`, `download_ranges`, save/getFile builders, `upload.File` decoding, `DownloadAssembler` assembly/CDN metadata, `getCdnFile`/`reuploadCdnFile` builders and `upload.CdnFile`/`Vector<FileHash>` decoders; automatic CDN fetch/reupload loop pending.
 - [x] Reusable fake-DC harness (`bloodmt.test.FakeDc`) and loopback integration flows (RPC results/errors, updates difference loop, channel difference fetch, media upload) done on main (unreleased).
 - [ ] Opt-in live test-DC suite.
 - [ ] Multi-threaded/non-blocking client runtime and reconnect policy.

@@ -1,0 +1,210 @@
+namespace bloodmt.tests
+
+priv fn dlt_data(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push((i % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn dlt_slice(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+priv fn dlt_bytes_equal(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn dlt_location() -> bloodmt.tl.InputFileLocationUnion {
+    bloodmt.tl.InputFileLocationUnion.InputFileLocation(bloodmt.tl.InputFileLocation {
+        volume_id: 7i64,
+        local_id: 8i32,
+        secret: 9i64,
+        file_reference: dlt_data(4u64),
+    })
+}
+
+test "DownloadAssembler accepts out-of-order chunks and rejects overlaps and bounds" {
+    let data = dlt_data(2500u64)
+    let a = bloodmt.upload.new_download_assembler(2500u64)
+    assert !a.complete()
+    assert a.missing_bytes() == 2500u64
+    assert a.assemble() is .None
+    assert a.add_chunk(0u64, []) is .EmptyChunk
+    assert a.add_chunk(2501u64, [1u8]) is .OutOfRange
+    assert a.add_chunk(2400u64, dlt_slice(data.view_of(), 0u64, 101u64).view_of()) is .OutOfRange
+    let tail = dlt_slice(data.view_of(), 2000u64, 2500u64)
+    let r1 = a.add_chunk(2000u64, tail.view_of())
+    assert r1 is .Accepted { received: 500u64, complete: false }
+    let head = dlt_slice(data.view_of(), 0u64, 1000u64)
+    let r2 = a.add_chunk(0u64, head.view_of())
+    assert r2 is .Accepted { received: 1500u64, complete: false }
+    let overlap = dlt_slice(data.view_of(), 900u64, 1100u64)
+    assert a.add_chunk(900u64, overlap.view_of()) is .Overlap
+    let middle = dlt_slice(data.view_of(), 1000u64, 2000u64)
+    let r3 = a.add_chunk(1000u64, middle.view_of())
+    assert r3 is .Accepted { received: 2500u64, complete: true }
+    assert a.complete()
+    assert a.missing_bytes() == 0u64
+    let assembled = a.assemble() ?? return
+    assert dlt_bytes_equal(assembled.view_of(), data.view_of())
+    assert a.add_chunk(0u64, [1u8]) is .AlreadyComplete
+    let empty = bloodmt.upload.new_download_assembler(0u64)
+    assert empty.complete()
+    let empty_bytes = empty.assemble() ?? return
+    assert empty_bytes.len() == 0u64
+    assert empty.add_chunk(0u64, [1u8]) is .AlreadyComplete
+}
+
+test "DownloadAssembler applies FetchedFile data and validates CDN redirect metadata" {
+    let full = dlt_data(1500u64)
+    let a = bloodmt.upload.new_download_assembler(1500u64)
+    let first = dlt_slice(full.view_of(), 0u64, 1000u64)
+    let w1 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadFile(bloodmt.tl.UploadFile {
+        type: bloodmt.tl.StorageFileTypeUnion.StorageFilePartial(bloodmt.tl.StorageFilePartial {}),
+        mtime: 123i32,
+        bytes: first.clone(),
+    }, mut w1)
+    let fetched1 = bloodmt.upload.decode_upload_file(w1.buf.view_of())
+    let applied1 = a.apply_fetched(0u64, fetched1)
+    assert applied1 is .Chunk(.Accepted { received: 1000u64, complete: false })
+    let second = dlt_slice(full.view_of(), 1000u64, 1500u64)
+    let w2 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadFile(bloodmt.tl.UploadFile {
+        type: bloodmt.tl.StorageFileTypeUnion.StorageFilePartial(bloodmt.tl.StorageFilePartial {}),
+        mtime: 123i32,
+        bytes: second,
+    }, mut w2)
+    let fetched2 = bloodmt.upload.decode_upload_file(w2.buf.view_of())
+    let applied2 = a.apply_fetched(1000u64, fetched2)
+    assert applied2 is .Chunk(.Accepted { received: 1500u64, complete: true })
+    let assembled = a.assemble() ?? return
+    assert dlt_bytes_equal(assembled.view_of(), full.view_of())
+    assert a.apply_fetched(0u64, bloodmt.upload.FetchedFile.Invalid) is .Invalid
+    let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+    hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 1_048_576i32, hash: dlt_data(32u64) })
+    let cw = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadFileCdnRedirect(bloodmt.tl.UploadFileCdnRedirect {
+        dc_id: 4i32,
+        file_token: dlt_data(8u64),
+        encryption_key: dlt_data(32u64),
+        encryption_iv: dlt_data(16u64),
+        file_hashes: hashes,
+    }, mut cw)
+    let redirect = bloodmt.upload.decode_upload_file(cw.buf.view_of())
+    let b = bloodmt.upload.new_download_assembler(1500u64)
+    assert b.apply_fetched(0u64, redirect) is .Redirect { dc_id: 4i32 }
+    let stored = match b.redirect {
+        .Some(info) => info.dc_id == 4i32 && info.file_token.len() == 8u64 && info.encryption_key.len() == 32u64 && info.encryption_iv.len() == 16u64 && info.file_hashes.len() == 1u64 && info.file_hashes[0u64].offset == 0i64,
+        .None => false,
+    }
+    assert stored
+    assert bloodmt.upload.CdnRedirectInfo.is_valid(bloodmt.upload.CdnRedirectInfo {
+        dc_id: 4i32,
+        file_token: dlt_data(8u64),
+        encryption_key: dlt_data(32u64),
+        encryption_iv: dlt_data(16u64),
+        file_hashes: Vec.new(),
+    })
+    let bad_key = bloodmt.upload.FetchedFile.CdnRedirect {
+        dc_id: 4i32,
+        file_token: dlt_data(8u64),
+        encryption_key: dlt_data(31u64),
+        encryption_iv: dlt_data(16u64),
+        file_hashes: Vec.new(),
+    }
+    assert b.apply_fetched(0u64, bad_key) is .InvalidRedirect
+    let bad_iv = bloodmt.upload.FetchedFile.CdnRedirect {
+        dc_id: 4i32,
+        file_token: dlt_data(8u64),
+        encryption_key: dlt_data(32u64),
+        encryption_iv: dlt_data(15u64),
+        file_hashes: Vec.new(),
+    }
+    assert b.apply_fetched(0u64, bad_iv) is .InvalidRedirect
+}
+
+test "CDN builders encode getCdnFile and reuploadCdnFile and validate arguments" {
+    let token = dlt_data(16u64)
+    let request_token = dlt_data(12u64)
+    let raw = bloodmt.upload.get_cdn_file(token.view_of(), 4096i64, 1_048_576i32) ?? return
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_UploadGetCdnFile(mut r)?
+    assert req.file_token.len() == 16u64 && req.file_token[0u64] == 0u8
+    assert req.offset == 4096i64 && req.limit == 1_048_576i32 && r.remaining() == 0u64
+    assert bloodmt.upload.get_cdn_file([], 0i64, 4096i32) is .None
+    assert bloodmt.upload.get_cdn_file(token.view_of(), -4096i64, 4096i32) is .None
+    assert bloodmt.upload.get_cdn_file(token.view_of(), 100i64, 4096i32) is .None
+    assert bloodmt.upload.get_cdn_file(token.view_of(), 0i64, 0i32) is .None
+    assert bloodmt.upload.get_cdn_file(token.view_of(), 0i64, 2048i32) is .None
+    assert bloodmt.upload.get_cdn_file(token.view_of(), 0i64, 2_097_152i32) is .None
+    let reup = bloodmt.upload.reupload_cdn_file(token.view_of(), request_token.view_of()) ?? return
+    let rr = bloodmt.tl.Reader.new(reup)
+    let rreq = bloodmt.tl.decode_UploadReuploadCdnFile(mut rr)?
+    assert rreq.file_token.len() == 16u64 && rreq.request_token.len() == 12u64 && rr.remaining() == 0u64
+    assert bloodmt.upload.reupload_cdn_file([], request_token.view_of()) is .None
+    assert bloodmt.upload.reupload_cdn_file(token.view_of(), []) is .None
+}
+
+test "CDN response decoders handle data reupload tokens file hashes and malformed input" {
+    let payload = dlt_data(128u64)
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadCdnFile(bloodmt.tl.UploadCdnFile { bytes: payload.clone() }, mut w)
+    let ok = match bloodmt.upload.decode_cdn_file(w.buf.view_of()) {
+        .Data { bytes } => dlt_bytes_equal(bytes.view_of(), payload.view_of()),
+        _ => false,
+    }
+    assert ok
+    let rw = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadCdnFileReuploadNeeded(bloodmt.tl.UploadCdnFileReuploadNeeded { request_token: dlt_data(16u64) }, mut rw)
+    let reup_ok = match bloodmt.upload.decode_cdn_file(rw.buf.view_of()) {
+        .ReuploadNeeded { request_token } => request_token.len() == 16u64,
+        _ => false,
+    }
+    assert reup_ok
+    let trailing: Vec<u8> = dlt_slice(w.buf.view_of(), 0u64, w.buf.len())
+    trailing.push(0u8)
+    assert bloodmt.upload.decode_cdn_file(trailing.view_of()) is .Invalid
+    let wrong = bloodmt.tl.Writer.new()
+    wrong.write_u32(0x12345678u32)
+    assert bloodmt.upload.decode_cdn_file(wrong.buf.view_of()) is .Invalid
+    assert bloodmt.upload.decode_cdn_file([]) is .Invalid
+    let hw = bloodmt.tl.Writer.new()
+    hw.write_u32(0x1cb5c415u32)
+    hw.write_u32(2u32)
+    bloodmt.tl.encode_FileHash(bloodmt.tl.FileHash { offset: 0i64, limit: 1_048_576i32, hash: dlt_data(32u64) }, mut hw)
+    bloodmt.tl.encode_FileHash(bloodmt.tl.FileHash { offset: 1_048_576i64, limit: 1_048_576i32, hash: dlt_data(32u64) }, mut hw)
+    let hashes = bloodmt.upload.decode_file_hashes(hw.buf.view_of()) ?? return
+    assert hashes.len() == 2u64
+    assert hashes[1u64].offset == 1_048_576i64 && hashes[1u64].limit == 1_048_576i32 && hashes[1u64].hash.len() == 32u64
+    let ew = bloodmt.tl.Writer.new()
+    ew.write_u32(0x1cb5c415u32)
+    ew.write_u32(0u32)
+    let empty_hashes = bloodmt.upload.decode_file_hashes(ew.buf.view_of()) ?? return
+    assert empty_hashes.len() == 0u64
+    let extra: Vec<u8> = dlt_slice(hw.buf.view_of(), 0u64, hw.buf.len())
+    extra.push(0u8)
+    assert bloodmt.upload.decode_file_hashes(extra.view_of()) is .None
+    let bad_ctor = bloodmt.tl.Writer.new()
+    bad_ctor.write_u32(0x1cb5c415u32)
+    bad_ctor.write_u32(1u32)
+    bad_ctor.write_u32(0x12345678u32)
+    assert bloodmt.upload.decode_file_hashes(bad_ctor.buf.view_of()) is .None
+    assert bloodmt.upload.decode_file_hashes([]) is .None
+}

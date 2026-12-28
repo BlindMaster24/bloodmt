@@ -125,7 +125,9 @@ client.close()
 - Sequential upload: `new_upload_plan(data, part_size)` returns `UploadPlan`; `total_parts`, `next_chunk` (returns `UploadChunk { part, total_parts, bytes }`), `advance`, `complete`.
 - Download: `download_ranges(total_size, chunk_size)` returns aligned `DownloadRange { offset, limit }` entries covering the file.
 - Builders: `save_file_part(file_id, part, bytes)`, `save_big_file_part(file_id, part, total_parts, bytes)`, `get_file(location, offset, limit, precise, cdn_supported)`; all validate bounds and return `None` on invalid arguments.
-- Response decoding: `decode_upload_file(data)` returns `FetchedFile.Data { bytes, mtime }`, `FetchedFile.CdnRedirect { dc_id, file_token, encryption_key, encryption_iv }` or `FetchedFile.Invalid`.
+- Response decoding: `decode_upload_file(data)` returns `FetchedFile.Data { bytes, mtime }`, `FetchedFile.CdnRedirect { dc_id, file_token, encryption_key, encryption_iv, file_hashes }` or `FetchedFile.Invalid`.
+- Download assembly: `new_download_assembler(expected_size)` returns `DownloadAssembler { expected_size, received, chunks, redirect }`; `complete`, `missing_bytes`, `add_chunk(offset, bytes)` (returns `DownloadChunkResult`), `set_redirect`, `apply_fetched(offset, fetched)` (returns `DownloadApplyResult`), and `assemble()` which returns the contiguous file bytes only when every byte of `expected_size` is covered.
+- CDN metadata and responses: `CdnRedirectInfo.is_valid()`; `get_cdn_file(file_token, offset, limit)` and `reupload_cdn_file(file_token, request_token)` builders; `decode_cdn_file(data)` returns `CdnFileResponse.Data`, `ReuploadNeeded` or `Invalid`; `decode_file_hashes(data)` decodes strict `Vector<FileHash>` responses.
 
 ## 10. Fake DC test harness
 

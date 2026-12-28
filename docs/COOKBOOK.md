@@ -159,12 +159,27 @@ For files under 10 MB use `bloodmt.upload.save_file_part(file_id, chunk.part, ch
 ## Download ranges
 
 ```blood
+let assembler = bloodmt.upload.new_download_assembler(total_size)
 let ranges = bloodmt.upload.download_ranges(total_size) ?? return
-for r in 0..ranges.len() {
-    let body = bloodmt.upload.get_file(location, ranges[r].offset, ranges[r].limit) ?? return
-    // send through Client.rpc; decode with decode_upload_file and append FetchedFile.Data.bytes
+for i in 0..ranges.len() {
+    let r = ranges[i]
+    let body = bloodmt.upload.get_file(location, r.offset, r.limit) ?? return
+    // send through Client.rpc, decode the result payload:
+    let fetched = bloodmt.upload.decode_upload_file(payload.view_of())
+    match assembler.apply_fetched(r.offset.to_u64(), fetched) {
+        .Chunk(.Accepted { .. }) => {},
+        .Redirect { dc_id } => {
+            // Fetch from the CDN DC with get_cdn_file using assembler.redirect metadata
+        },
+        .Chunk(_) => break,
+        .Invalid | .InvalidRedirect => break,
+    }
+    if assembler.complete() { break }
 }
+let file_bytes = assembler.assemble() ?? return
 ```
+
+`add_chunk` rejects empty, out-of-range, overlapping and post-completion chunks; `assemble` returns bytes only when the complete `[0, total_size)` range is covered. For CDN redirects, `assembler.redirect` holds `CdnRedirectInfo { dc_id, file_token, encryption_key, encryption_iv, file_hashes }`; build `upload.getCdnFile` requests with `bloodmt.upload.get_cdn_file(token, offset, limit)`, decode responses with `decode_cdn_file`, and call `bloodmt.upload.reupload_cdn_file(token, request_token)` followed by `decode_file_hashes` when `CdnFileResponse.ReuploadNeeded` arrives.
 
 ## Channel differences
 

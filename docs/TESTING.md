@@ -22,6 +22,7 @@ blood lint
 - **Session**: message ids/seq numbers, padding, request encryption, server packet decoding, RPC result/error, containers, acks, bad salt/message notifications, future salts, ping/pong, `new_session_created`, persistence.
 - **Updates/pool**: state transitions/checks, binary and file persistence, DC option tables.
 - **High-level clients**: `Client.rpc` and `ObfuscatedClient` over loopback listeners.
+- **Uploads/downloads**: part splitting and plans, builder validation, `upload.File` decoding, `DownloadAssembler` chunk ordering/bounds/overlap/completion, CDN redirect metadata, `getCdnFile`/`reuploadCdnFile` builders, `upload.CdnFile` and `Vector<FileHash>` decoders, and FakeDc upload/download request flows.
 - **Fake DC flows**: `bloodmt.test.FakeDc` loopback tests for encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` (Slice/Finished/TooLong/error/LimitReached), `fetch_channel_difference_once` and media upload requests.
 
 ## Capabilities and fixtures

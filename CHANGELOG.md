@@ -18,7 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Tests for channel difference request encoding, empty/difference/TooLong classification and malformed payload rejection.
 - Deterministic fake-DC test harness `bloodmt.test` (`test_auth_key`, `FakeDc.bind`/`accept`/`close`, `FakeDcConn.recv_request`/`send_payload`/`send_rpc_result`/`send_rpc_error`/`send_updates`/`send_new_session_created`/`send_pong`).
 - `bloodmt.updates.fetch_channel_difference_once` client helper driving `updates.getChannelDifference` through `Client.rpc`.
-- Loopback integration tests covering encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` Slice/Finished/TooLong/error/LimitReached paths, `fetch_channel_difference_once` and media upload requests over FakeDc.
+- Loopback integration tests covering encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` Slice/Finished/TooLong/error/LimitReached paths, `fetch_channel_difference_once` and media upload/download requests over FakeDc.
+- Download assembly helpers in `bloodmt.upload`: `DownloadAssembler`, `DownloadChunk`, `DownloadChunkResult`, `DownloadApplyResult`, `CdnRedirectInfo.is_valid`, `add_chunk`, `apply_fetched`, `set_redirect` and `assemble` with bounds, overlap and completeness validation.
+- CDN upload helpers: `get_cdn_file` and `reupload_cdn_file` request builders with validation; `decode_cdn_file` (`CdnFileResponse.Data/ReuploadNeeded/Invalid`) and `decode_file_hashes` response decoders; `upload.File` CDN redirect decoding now preserves `file_hashes`.
+- Generated API closure extended with `upload.getCdnFile` and `upload.reuploadCdnFile` codecs and `UploadCdnFileUnion` (1,022 structs, 123 unions/enums).
+- Tests for download assembly, CDN builders/decoders and FakeDc download flow (161 total).
 
 ## [1.1.0] - 2026-12-28
 

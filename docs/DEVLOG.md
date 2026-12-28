@@ -75,3 +75,6 @@
 - Added updates.getChannelDifference closure, request builder and ChannelDifference classifier; 4 tests.
 - Added deterministic fake-DC harness `bloodmt.test` (`src/test/fake_dc.blood`): localhost listener/accept, encrypted request decoding, server message sequencing, RPC result/error/updates/new_session_created/pong senders and salt tracking; plus `bloodmt.updates.fetch_channel_difference_once`.
 - Added loopback FakeDc integration tests (`tests/fake_dc_tests.blood`, `tests/fake_dc_flows_tests.blood`): RPC result/error, new_session_created salt update, pong, run_difference_loop Slice→Finished/TooLong/RPC error/LimitReached, channel difference fetch and media upload request flow; 7 new tests (156 total).
+- Completed media download/CDN batch: added `DownloadAssembler` (out-of-order chunk storage, bounds/overlap/empty/completion checks, `assemble`, CDN redirect metadata via `CdnRedirectInfo`), extended `FetchedFile.CdnRedirect` with `file_hashes`, added `get_cdn_file`/`reupload_cdn_file` builders and `decode_cdn_file`/`decode_file_hashes` decoders.
+- Added `upload.getCdnFile` and `upload.reuploadCdnFile` generator roots; regenerated `src/generated/api.blood` deterministically (+141 lines, 1,022 structs / 123 unions/enums) and verified byte-identical repeated runs.
+- Added `tests/download_tests.blood` and a FakeDc download flow test; 5 new tests (161 total).

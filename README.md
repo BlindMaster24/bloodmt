@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, updates difference loops, channel difference support, upload/download helpers and a deterministic fake-DC harness with **156 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, updates difference loops, channel difference support, upload/download helpers download assembly/CDN helpers and a deterministic fake-DC harness with **161 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -15,7 +15,7 @@ The crypto and network layers are implemented from published specifications and 
 ### TL layer and generator
 - Pinned `schema/api.tl` and `schema/mtproto.tl` with provenance.
 - Deterministic Blood TL parser/generator (`tools/tl_codegen.blood`) supporting flags, flags2, vectors and bare/boxed constructors.
-- Generated codecs for the core MTProto layer and API closure: 1,018 structs and 122 unions/enums under `src/generated/`.
+- Generated codecs for the core MTProto layer and API closure: 1,022 structs and 123 unions/enums under `src/generated/`.
 
 ### Cryptography
 - AES-256 ECB block ops, IGE encrypt/decrypt and CTR mode with one-shot helpers and a continuous `CtrStream`.
@@ -35,7 +35,7 @@ The crypto and network layers are implemented from published specifications and 
 - Framing for abridged, intermediate and full (CRC32) MTProto transports with incremental `FrameStream`.
 - Blocking `TcpTransport` over `std.sys.Net`.
 - Obfuscated2 header bootstrap with continuous AES-CTR streams and `ObfuscatedTransport`.
-- Upload/download helpers: part splitting/joining, sequential `UploadPlan`, aligned `download_ranges`, `upload.saveFilePart`/`saveBigFilePart`/`getFile` builders and `upload.File` decoding.
+- Upload/download helpers: part splitting/joining, sequential `UploadPlan`, aligned `download_ranges`, `DownloadAssembler` (out-of-order chunk assembly, bounds/overlap validation, CDN redirect metadata), `upload.saveFilePart`/`saveBigFilePart`/`getFile` builders, `upload.File` decoding and CDN `getCdnFile`/`reuploadCdnFile` builders with `upload.CdnFile`/`Vector<FileHash>` decoders.
 
 ### Session and MTProto messages
 - Encrypted RPC requests/decoding, RPC results and errors, containers (`encode_container`, `next_container`), acknowledgements (`msgs_ack`), bad server salt, bad message notifications, future salts, time-offset adjustment.

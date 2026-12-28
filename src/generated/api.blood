@@ -32351,6 +32351,60 @@ pub fn decode_PhoneCallProtocol(mut r: Reader) -> PhoneCallProtocol fails { TlEr
     decode_PhoneCallProtocol_after_id(mut r)?
 }
 
+/// TL constructor `upload.cdnFileReuploadNeeded` (id 0xeea8e46e).
+@derive(std.Show)
+pub struct UploadCdnFileReuploadNeeded {
+    pub request_token: Vec<u8>,
+}
+
+/// Serialize UploadCdnFileReuploadNeeded.
+pub fn encode_UploadCdnFileReuploadNeeded(x: UploadCdnFileReuploadNeeded, mut w: Writer) {
+    w.write_u32(0xeea8e46eu32)
+    w.write_tl_bytes(x.request_token)
+}
+
+/// Deserialize UploadCdnFileReuploadNeeded fields after the constructor id.
+pub fn decode_UploadCdnFileReuploadNeeded_after_id(mut r: Reader) -> UploadCdnFileReuploadNeeded fails { TlError } {
+    let request_token = r.read_tl_bytes()?
+    UploadCdnFileReuploadNeeded {
+        request_token,
+    }
+}
+
+/// Deserialize UploadCdnFileReuploadNeeded including the constructor id.
+pub fn decode_UploadCdnFileReuploadNeeded(mut r: Reader) -> UploadCdnFileReuploadNeeded fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xeea8e46eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadCdnFileReuploadNeeded_after_id(mut r)?
+}
+
+/// TL constructor `upload.cdnFile` (id 0xa99fca4f).
+@derive(std.Show)
+pub struct UploadCdnFile {
+    pub bytes: Vec<u8>,
+}
+
+/// Serialize UploadCdnFile.
+pub fn encode_UploadCdnFile(x: UploadCdnFile, mut w: Writer) {
+    w.write_u32(0xa99fca4fu32)
+    w.write_tl_bytes(x.bytes)
+}
+
+/// Deserialize UploadCdnFile fields after the constructor id.
+pub fn decode_UploadCdnFile_after_id(mut r: Reader) -> UploadCdnFile fails { TlError } {
+    let bytes = r.read_tl_bytes()?
+    UploadCdnFile {
+        bytes,
+    }
+}
+
+/// Deserialize UploadCdnFile including the constructor id.
+pub fn decode_UploadCdnFile(mut r: Reader) -> UploadCdnFile fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xa99fca4fu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadCdnFile_after_id(mut r)?
+}
+
 /// TL constructor `langPackString` (id 0xcad181f6).
 @derive(std.Show)
 pub struct LangPackString {
@@ -49275,6 +49329,72 @@ pub fn decode_UploadSaveBigFilePart(mut r: Reader) -> UploadSaveBigFilePart fail
     decode_UploadSaveBigFilePart_after_id(mut r)?
 }
 
+/// TL constructor `upload.getCdnFile` (id 0x395f69da).
+@derive(std.Show)
+pub struct UploadGetCdnFile {
+    pub file_token: Vec<u8>,
+    pub offset: i64,
+    pub limit: i32,
+}
+
+/// Serialize UploadGetCdnFile.
+pub fn encode_UploadGetCdnFile(x: UploadGetCdnFile, mut w: Writer) {
+    w.write_u32(0x395f69dau32)
+    w.write_tl_bytes(x.file_token)
+    w.write_i64(x.offset)
+    w.write_i32(x.limit)
+}
+
+/// Deserialize UploadGetCdnFile fields after the constructor id.
+pub fn decode_UploadGetCdnFile_after_id(mut r: Reader) -> UploadGetCdnFile fails { TlError } {
+    let file_token = r.read_tl_bytes()?
+    let offset = r.read_i64()?
+    let limit = r.read_i32()?
+    UploadGetCdnFile {
+        file_token,
+        offset,
+        limit,
+    }
+}
+
+/// Deserialize UploadGetCdnFile including the constructor id.
+pub fn decode_UploadGetCdnFile(mut r: Reader) -> UploadGetCdnFile fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x395f69dau32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadGetCdnFile_after_id(mut r)?
+}
+
+/// TL constructor `upload.reuploadCdnFile` (id 0x9b2754a8).
+@derive(std.Show)
+pub struct UploadReuploadCdnFile {
+    pub file_token: Vec<u8>,
+    pub request_token: Vec<u8>,
+}
+
+/// Serialize UploadReuploadCdnFile.
+pub fn encode_UploadReuploadCdnFile(x: UploadReuploadCdnFile, mut w: Writer) {
+    w.write_u32(0x9b2754a8u32)
+    w.write_tl_bytes(x.file_token)
+    w.write_tl_bytes(x.request_token)
+}
+
+/// Deserialize UploadReuploadCdnFile fields after the constructor id.
+pub fn decode_UploadReuploadCdnFile_after_id(mut r: Reader) -> UploadReuploadCdnFile fails { TlError } {
+    let file_token = r.read_tl_bytes()?
+    let request_token = r.read_tl_bytes()?
+    UploadReuploadCdnFile {
+        file_token,
+        request_token,
+    }
+}
+
+/// Deserialize UploadReuploadCdnFile including the constructor id.
+pub fn decode_UploadReuploadCdnFile(mut r: Reader) -> UploadReuploadCdnFile fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9b2754a8u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadReuploadCdnFile_after_id(mut r)?
+}
+
 /// TL constructor `help.getConfig` (id 0xc4f9186b).
 @derive(std.Show)
 pub struct HelpGetConfig {
@@ -52177,6 +52297,27 @@ pub fn decode_PhoneConnectionUnion(mut r: Reader) -> PhoneConnectionUnion fails 
     let id = r.read_u32()?
     if id == 0x9cc123c7u32 { return .PhoneConnection(decode_PhoneConnection_after_id(mut r)?) }
     if id == 0x635fe375u32 { return .PhoneConnectionWebrtc(decode_PhoneConnectionWebrtc_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type upload.CdnFile.
+@derive(std.Show)
+pub enum UploadCdnFileUnion {
+    UploadCdnFileReuploadNeeded(UploadCdnFileReuploadNeeded),
+    UploadCdnFile(UploadCdnFile),
+}
+
+pub fn encode_UploadCdnFileUnion(x: UploadCdnFileUnion, mut w: Writer) {
+    match x {
+        .UploadCdnFileReuploadNeeded(v) => encode_UploadCdnFileReuploadNeeded(v, mut w),
+        .UploadCdnFile(v) => encode_UploadCdnFile(v, mut w),
+    }
+}
+
+pub fn decode_UploadCdnFileUnion(mut r: Reader) -> UploadCdnFileUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xeea8e46eu32 { return .UploadCdnFileReuploadNeeded(decode_UploadCdnFileReuploadNeeded_after_id(mut r)?) }
+    if id == 0xa99fca4fu32 { return .UploadCdnFile(decode_UploadCdnFile_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 

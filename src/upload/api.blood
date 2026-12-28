@@ -6,8 +6,8 @@ namespace bloodmt.upload
 pub enum FetchedFile {
     /// Bytes returned by the server with modification time.
     Data { bytes: Vec<u8>, mtime: i32 }
-    /// File is redirected to a CDN DC; use the token/keys to fetch content there.
-    CdnRedirect { dc_id: i32, file_token: Vec<u8>, encryption_key: Vec<u8>, encryption_iv: Vec<u8> }
+    /// File is redirected to a CDN DC; use the token/keys and hashes to fetch content there.
+    CdnRedirect { dc_id: i32, file_token: Vec<u8>, encryption_key: Vec<u8>, encryption_iv: Vec<u8>, file_hashes: Vec<bloodmt.tl.FileHash> }
     /// Payload was malformed or an unknown constructor.
     Invalid
 }
@@ -70,8 +70,78 @@ pub fn decode_upload_file(data: [u8]) -> FetchedFile {
                     file_token: c.file_token,
                     encryption_key: c.encryption_key,
                     encryption_iv: c.encryption_iv,
+                    file_hashes: c.file_hashes,
                 },
             }
         }
     }
+}
+/// Outcome of upload.getCdnFile.
+@derive(std.Show)
+pub enum CdnFileResponse {
+    /// Encrypted CDN chunk bytes for the requested file token and offset.
+    Data { bytes: Vec<u8> }
+    /// CDN requested re-upload via upload.reuploadCdnFile using request_token.
+    ReuploadNeeded { request_token: Vec<u8> }
+    /// Payload was malformed or an unknown constructor.
+    Invalid
+}
+
+/// Encode upload.getCdnFile with aligned offset and bounds-checked limit.
+pub fn get_cdn_file(file_token: [u8], offset: i64, limit: i32) -> Option<Vec<u8>> {
+    if file_token.len == 0u64 { return Option<Vec<u8>>.None }
+    if offset < 0i64 || (offset % DOWNLOAD_ALIGN.to_i64()) != 0i64 { return Option<Vec<u8>>.None }
+    if limit <= 0i32 || limit > MAX_DOWNLOAD_LIMIT.to_i32() || (limit % DOWNLOAD_ALIGN.to_i32()) != 0i32 { return Option<Vec<u8>>.None }
+    let req = bloodmt.tl.UploadGetCdnFile { file_token: copy_bytes(file_token), offset, limit }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadGetCdnFile(req, mut w)
+    Option.Some(w.buf)
+}
+
+/// Encode upload.reuploadCdnFile with non-empty file and request tokens.
+pub fn reupload_cdn_file(file_token: [u8], request_token: [u8]) -> Option<Vec<u8>> {
+    if file_token.len == 0u64 || request_token.len == 0u64 { return Option<Vec<u8>>.None }
+    let req = bloodmt.tl.UploadReuploadCdnFile {
+        file_token: copy_bytes(file_token),
+        request_token: copy_bytes(request_token),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadReuploadCdnFile(req, mut w)
+    Option.Some(w.buf)
+}
+
+/// Decode one upload.CdnFile union payload (strict: trailing bytes are rejected).
+pub fn decode_cdn_file(data: [u8]) -> CdnFileResponse {
+    let r = bloodmt.tl.Reader.new(copy_bytes(data))
+    let decoded: Result<bloodmt.tl.UploadCdnFileUnion, bloodmt.tl.TlError> = try {
+        Result.Ok(bloodmt.tl.decode_UploadCdnFileUnion(mut r)?)
+    } catch { bloodmt.tl.TlError { .. } => Result.Err(bloodmt.tl.TlError { at: 0u64 }) }
+    match decoded {
+        Result.Err(_) => CdnFileResponse.Invalid,
+        Result.Ok(value) => {
+            if r.remaining() != 0u64 { return CdnFileResponse.Invalid }
+            match value {
+                .UploadCdnFile(f) => CdnFileResponse.Data { bytes: f.bytes },
+                .UploadCdnFileReuploadNeeded(n) => CdnFileResponse.ReuploadNeeded { request_token: n.request_token },
+            }
+        }
+    }
+}
+
+/// Decode a Vector<FileHash> response (upload.reuploadCdnFile/getCdnFileHashes), strict.
+pub fn decode_file_hashes(data: [u8]) -> Option<Vec<bloodmt.tl.FileHash>> {
+    let r = bloodmt.tl.Reader.new(copy_bytes(data))
+    let parsed: Option<Vec<bloodmt.tl.FileHash>> = try {
+        let ctor = r.read_u32()?
+        if ctor != 0x1cb5c415u32 { fail bloodmt.tl.TlError { at: 0u64 } }
+        let count = r.read_u32()?.to_u64()
+        if count > 100_000u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let out: Vec<bloodmt.tl.FileHash> = Vec.new()
+        for i in 0..count {
+            out.push(bloodmt.tl.decode_FileHash(mut r)?)
+        }
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(out)
+    } catch { bloodmt.tl.TlError { .. } => Option<Vec<bloodmt.tl.FileHash>>.None }
+    parsed
 }
