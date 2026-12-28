@@ -101,7 +101,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 - Persistence: `encode_state`/`decode_state` and `save_state_file`/`load_state_file`.
 - Request builders: `bloodmt.updates.get_state()` and `get_difference(pts, date, qts)`.
 - Difference application: `apply_difference(state, payload)` classifies `updates.differenceEmpty/Difference/DifferenceSlice/DifferenceTooLong` into `DifferenceStep`; `fetch_difference_once(client, timestamp_ns, state)` and `run_difference_loop(client, timestamp_ns, state, max_steps)` drive `getDifference` over a client.
-- Channel difference: `get_channel_difference(channel, filter, pts, limit, force)` builds the request; `apply_channel_difference(payload)` returns `ChannelDifferenceStep.Empty/TooLong/Difference/Invalid` with pts, timeout, final flag and message/chat/user counts.
+- Channel difference: `get_channel_difference(channel, filter, pts, limit, force)` builds the request; `fetch_channel_difference_once(client, timestamp_ns, channel, filter, pts, limit, force)` sends it through `Client.rpc`; `apply_channel_difference(payload)` returns `ChannelDifferenceStep.Empty/TooLong/Difference/Invalid` with pts, timeout, final flag and message/chat/user counts.
 
 ## 8. High-level clients
 
@@ -126,3 +126,15 @@ client.close()
 - Download: `download_ranges(total_size, chunk_size)` returns aligned `DownloadRange { offset, limit }` entries covering the file.
 - Builders: `save_file_part(file_id, part, bytes)`, `save_big_file_part(file_id, part, total_parts, bytes)`, `get_file(location, offset, limit, precise, cdn_supported)`; all validate bounds and return `None` on invalid arguments.
 - Response decoding: `decode_upload_file(data)` returns `FetchedFile.Data { bytes, mtime }`, `FetchedFile.CdnRedirect { dc_id, file_token, encryption_key, encryption_iv }` or `FetchedFile.Invalid`.
+
+## 10. Fake DC test harness
+
+`bloodmt.test` provides a deterministic in-process fake DC for loopback tests:
+
+- `test_auth_key(seed)` returns a deterministic 256-byte auth key.
+- `FakeDc.bind(auth_key, session_id, salt)` opens a localhost listener and stores the accepted connection parameters; `accept(seed)` wraps the socket in abridged framing and returns a `FakeDcConn`.
+- `FakeDcConn.recv_request()` decrypts one client request into `FakeDcRequest { message_id, seq_no, salt, body }`, updating `requests_received` and `last_client_salt`.
+- `send_rpc_result`, `send_rpc_error`, `send_updates`, `send_new_session_created`, `send_pong` and `send_payload` encrypt server payloads with deterministic message ids and sequence numbers; `send_new_session_created` updates the fake DC salt for subsequent packets.
+- `close` closes the accepted connection or listener.
+
+Blocking client loops such as `run_difference_loop` are tested by forking the client flow inside `scope` with `std.tasks.PoolTasks` while the main test thread drives the fake DC.

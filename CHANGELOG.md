@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Tests for chunk splitting/joining, upload planning, builders validation, download ranges and upload.File decoding.
 - Channel difference support: `bloodmt.updates.get_channel_difference` builder and `apply_channel_difference` classifier for `updates.channelDifferenceEmpty`, `ChannelDifferenceTooLong` and `ChannelDifference` payloads; generated API closure extended with `updates.getChannelDifference`.
 - Tests for channel difference request encoding, empty/difference/TooLong classification and malformed payload rejection.
+- Deterministic fake-DC test harness `bloodmt.test` (`test_auth_key`, `FakeDc.bind`/`accept`/`close`, `FakeDcConn.recv_request`/`send_payload`/`send_rpc_result`/`send_rpc_error`/`send_updates`/`send_new_session_created`/`send_pong`).
+- `bloodmt.updates.fetch_channel_difference_once` client helper driving `updates.getChannelDifference` through `Client.rpc`.
+- Loopback integration tests covering encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` Slice/Finished/TooLong/error/LimitReached paths, `fetch_channel_difference_once` and media upload requests over FakeDc.
 
 ## [1.1.0] - 2026-12-28
 

@@ -18,17 +18,19 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] SRP-6a (2FA): PH1/PH2 derivation, parameter validation, verifier/proof, `parse_account_password` and `check_password_request` with `auth.checkPassword` builder.
 - [x] `apply_difference`, `fetch_difference_once` and `run_difference_loop` for updates difference states.
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, `save_file_part`, `save_big_file_part`, `get_file`, `decode_upload_file`) and upload.* API closure.
-- [x] Channel difference request builder and response classifier (`get_channel_difference`, `apply_channel_difference`) and updates.getChannelDifference closure.
+- [x] Channel difference request builder, response classifier and client fetch helper (`get_channel_difference`, `apply_channel_difference`, `fetch_channel_difference_once`) and updates.getChannelDifference closure.
+- [x] Deterministic fake-DC harness (`bloodmt.test.FakeDc`) and loopback integration flows for updates difference loop, channel difference fetch, RPC results/errors, `new_session_created`, pong and media upload.
 
 ## In progress
 
-- [~] Prepare next feature batch (WSS transport, fake DC harness, replay helpers).
+- [~] Media download completion: download assembler/CDN fetch helpers and upload CDN methods.
 
 ## Pending (post-1.1 backlog)
 
 - [ ] WSS transport.
 - [ ] Full TL API closure beyond current roots.
-- [ ] Fake-DC harness and opt-in live test-DC suite.
+- [x] Reusable in-process fake-DC harness with loopback flows.
+- [ ] Opt-in live test-DC suite using the fake-DC-compatible interfaces.
 - [ ] Non-blocking client runtime and reconnect policy.
 
 ## Gate for every batch

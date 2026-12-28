@@ -67,3 +67,17 @@ pub fn apply_channel_difference(data: [u8]) -> ChannelDifferenceStep {
         }
     }
 }
+
+/// Fetch one channel difference response over a client and classify it.
+pub fn fetch_channel_difference_once(mut c: bloodmt.Client, timestamp_ns: u64, channel: bloodmt.tl.InputChannelUnion, filter: bloodmt.tl.ChannelMessagesFilterUnion, pts: i32, limit: i32, force: bool = false) -> Option<ChannelDifferenceStep> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = get_channel_difference(channel, filter, pts, limit, force) ?? return Option<ChannelDifferenceStep>.None
+    let maybe = c.rpc(timestamp_ns, body)?
+    let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+        .Some(r) => r,
+        .None => return Option<ChannelDifferenceStep>.None,
+    }
+    match result {
+        Result.Ok(payload) => Option.Some(apply_channel_difference(payload.view_of())),
+        Result.Err(_) => Option.None,
+    }
+}

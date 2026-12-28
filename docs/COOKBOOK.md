@@ -112,12 +112,25 @@ Request difference updates with `bloodmt.updates.get_difference(st.pts, st.date,
 
 ## Test a fake server over loopback
 
-See `tests/client_rpc_tests.blood` and `tests/obfuscated_transport_tests.blood` for complete patterns:
+`bloodmt.test.FakeDc` wraps a localhost listener with deterministic auth key, session id, salt and message sequencing:
 
-- Create a listener with `std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), ...)`.
-- Connect a client to `0x7f000001u32` and the listener port.
-- Accept on the server side, decode with `bloodmt.mtproto.decode_encrypted`, and send replies built with `bloodmt.mtproto.encode_server_packet`.
-- Wrap the test in `provide { std.sys.Net.Live }`.
+```blood
+let auth = bloodmt.test.test_auth_key(5u8)
+let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 42i64, 7i64)?
+defer dc.close()
+let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 42i64, 7i64, 0i64)?
+defer client.close()
+let conn = dc.accept(0x33u8)?
+defer conn.close()
+let sent = client.send_body(timestamp_ns, body)? ?? return
+let req = conn.recv_request()? ?? return
+// inspect req.body, then reply:
+conn.send_rpc_result(req.message_id, result_bytes)?
+```
+
+- Wrap tests in `provide { std.sys.Net.Live }`; use `provide { std.sys.Net.Live, std.tasks.PoolTasks }` and `scope`/`fork` when the client call blocks waiting for multiple server replies (for example `run_difference_loop`).
+- `send_rpc_error(req_msg_id, code, message)` wraps an `rpc_error` inside `rpc_result`; `send_pong(msg_id, ping_id)` and `send_new_session_created(first_msg_id, unique_id, salt)` emit service responses.
+- For lower-level control see `tests/fake_dc_tests.blood` and `tests/fake_dc_flows_tests.blood`.
 
 ## Handle RPC flood waits
 
@@ -158,9 +171,10 @@ for r in 0..ranges.len() {
 ```blood
 let channel = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
 let filter = bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+let step = bloodmt.updates.fetch_channel_difference_once(mut client, timestamp_ns, channel, filter, pts, 100i32)? ?? return
+// or build the request manually and classify with:
 let body = bloodmt.updates.get_channel_difference(channel, filter, pts, 100i32) ?? return
-// send body through Client.rpc, then:
-let step = bloodmt.updates.apply_channel_difference(payload)
+let step2 = bloodmt.updates.apply_channel_difference(payload)
 ```
 
 `ChannelDifferenceStep.Difference { final, pts, timeout, new_messages, other_updates, chats, users }` carries counts and state; `TooLong` asks you to refresh dialogs/messages; `Empty` only updates pts/timeout.

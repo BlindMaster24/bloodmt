@@ -22,13 +22,15 @@ blood lint
 - **Session**: message ids/seq numbers, padding, request encryption, server packet decoding, RPC result/error, containers, acks, bad salt/message notifications, future salts, ping/pong, `new_session_created`, persistence.
 - **Updates/pool**: state transitions/checks, binary and file persistence, DC option tables.
 - **High-level clients**: `Client.rpc` and `ObfuscatedClient` over loopback listeners.
+- **Fake DC flows**: `bloodmt.test.FakeDc` loopback tests for encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` (Slice/Finished/TooLong/error/LimitReached), `fetch_channel_difference_once` and media upload requests.
 
 ## Capabilities and fixtures
 
 - **Loopback networking**: wrap in `provide { std.sys.Net.Live }`. Bind a listener on `std.sys.SocketAddr.localhost(0u16)`, accept a socket, and connect the client to `0x7f000001u32` + port. Close listeners with `defer std.sys.Net.close_quiet(move listener)`.
 - **Filesystem tests**: wrap in `provide { std.sys.SystemFs, std.sys.SystemEnv }`, create `std.r#test.TempDir.with_prefix("bloodmt_")?`, and `defer std.r#test.TempDir.close_quiet(move dir)`.
 - **Deterministic auth keys**: build 256-byte keys by pushing `i.to_u8()` for `i in 0..256u64`; never use real credentials.
-- **Fake server packets**: `encode_server_packet(auth_key, salt, session_id, message_id, seq_no, payload, padding_seed)` creates encrypted server envelopes that `Session.receive_packet` can decode.
+- **Fake server packets**: `encode_server_packet(auth_key, salt, session_id, message_id, seq_no, payload, padding_seed)` creates encrypted server envelopes that `Session.receive_packet` can decode; prefer `bloodmt.test.FakeDc` for multi-step request/response tests.
+- **Concurrent client loops**: wrap blocking client calls in a `fork` inside `scope` with `provide { std.sys.Net.Live, std.tasks.PoolTasks }`, letting the test thread act as the fake DC and joining the task before assertions. Use `errdefer task.cancel()` when the server side can fail with `?`.
 
 ## Conventions learned in the suite
 

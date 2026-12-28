@@ -1,0 +1,359 @@
+namespace bloodmt.tests
+
+priv fn fl_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn fl_update_id(id: i32) -> bloodmt.tl.UpdateUnion {
+    bloodmt.tl.UpdateUnion.UpdateMessageID(bloodmt.tl.UpdateMessageID { id, random_id: id.to_i64() * 100i64 })
+}
+
+priv fn fl_tl_state(pts: i32, qts: i32, seq: i32, date: i32) -> bloodmt.tl.UpdatesState {
+    bloodmt.tl.UpdatesState { pts, qts, date, seq, unread_count: 0i32 }
+}
+
+priv fn fl_slice_bytes(intermediate: bloodmt.tl.UpdatesState, update_count: u32) -> Vec<u8> {
+    let topics: Option<Vec<bloodmt.tl.ForumTopicUnion>> = Option.None
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let enc: Vec<bloodmt.tl.EncryptedMessageUnion> = Vec.new()
+    let other: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    for i in 0..update_count { other.push(fl_update_id((i + 1u32).to_i32())) }
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceSlice(bloodmt.tl.UpdatesDifferenceSlice {
+        topics,
+        new_messages: msgs,
+        new_encrypted_messages: enc,
+        other_updates: other,
+        chats,
+        users,
+        intermediate_state: intermediate.clone(),
+    }, mut w)
+    w.buf
+}
+
+priv fn fl_finished_bytes(state: bloodmt.tl.UpdatesState, update_count: u32) -> Vec<u8> {
+    let topics: Option<Vec<bloodmt.tl.ForumTopicUnion>> = Option.None
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let enc: Vec<bloodmt.tl.EncryptedMessageUnion> = Vec.new()
+    let other: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    for i in 0..update_count { other.push(fl_update_id((i + 10u32).to_i32())) }
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifference(bloodmt.tl.UpdatesDifference {
+        topics,
+        new_messages: msgs,
+        new_encrypted_messages: enc,
+        other_updates: other,
+        chats,
+        users,
+        state: state.clone(),
+    }, mut w)
+    w.buf
+}
+
+priv fn fl_too_long_bytes(pts: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceTooLong(bloodmt.tl.UpdatesDifferenceTooLong { pts }, mut w)
+    w.buf
+}
+
+priv fn fl_run_loop(port: u16, auth: [u8], initial: bloodmt.updates.UpdatesState, max_steps: u64) -> Option<bloodmt.updates.DifferenceLoopResult> needs { std.sys.Net } {
+    try {
+        let key = fl_copy(auth)
+        let client = bloodmt.Client.connect(0x7f000001u32, port, key, 900i64, 17i64, 0i64)?
+        defer client.close()
+        let res = bloodmt.updates.run_difference_loop(mut client, 1_700_000_000_000_000_000u64, initial, max_steps)?
+        Option.Some(res)
+    } catch {
+        std.sys.IoError { .. } => Option.None,
+        bloodmt.tl.TlError { .. } => Option.None,
+    }
+}
+
+priv fn fl_run_channel_fetch(port: u16, auth: [u8], pts: i32, limit: i32) -> Option<bloodmt.updates.ChannelDifferenceStep> needs { std.sys.Net } {
+    try {
+        let key = fl_copy(auth)
+        let client = bloodmt.Client.connect(0x7f000001u32, port, key, 900i64, 17i64, 0i64)?
+        defer client.close()
+        let channel = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
+        let filter = bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+        let out: Option<bloodmt.updates.ChannelDifferenceStep> = bloodmt.updates.fetch_channel_difference_once(mut client, 1_700_000_000_000_000_000u64, channel, filter, pts, limit, true)?
+        out
+    } catch {
+        std.sys.IoError { .. } => Option.None,
+        bloodmt.tl.TlError { .. } => Option.None,
+    }
+}
+
+priv fn fl_serve_slice_finished(dc: bloodmt.test.FakeDc, slice_state: bloodmt.tl.UpdatesState, finished_state: bloodmt.tl.UpdatesState) -> (i32, i32, i32, i32, i32, i32) needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let conn = dc.accept(0x41u8)?
+    defer conn.close()
+    let req1 = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+    let q1 = bloodmt.tl.decode_UpdatesGetDifference(mut r1)?
+    if r1.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r1.pos } }
+    let slice_payload = fl_slice_bytes(slice_state, 1u32)
+    conn.send_rpc_result(req1.message_id, slice_payload.view_of())?
+    let req2 = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+    let q2 = bloodmt.tl.decode_UpdatesGetDifference(mut r2)?
+    if r2.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r2.pos } }
+    let finished_payload = fl_finished_bytes(finished_state, 2u32)
+    conn.send_rpc_result(req2.message_id, finished_payload.view_of())?
+    (q1.pts, q1.date, q1.qts, q2.pts, q2.date, q2.qts)
+}
+
+priv fn fl_serve_one_reply(dc: bloodmt.test.FakeDc, reply: [u8]) -> (i32, i32, i32) needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let conn = dc.accept(0x42u8)?
+    defer conn.close()
+    let req = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let r = bloodmt.tl.Reader.new(req.body.clone())
+    let q = bloodmt.tl.decode_UpdatesGetDifference(mut r)?
+    if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+    conn.send_rpc_result(req.message_id, reply)?
+    (q.pts, q.date, q.qts)
+}
+
+priv fn fl_serve_error(dc: bloodmt.test.FakeDc, code: i32, message: str) -> (i32, i32, i32) needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let conn = dc.accept(0x43u8)?
+    defer conn.close()
+    let req = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let r = bloodmt.tl.Reader.new(req.body.clone())
+    let q = bloodmt.tl.decode_UpdatesGetDifference(mut r)?
+    if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+    conn.send_rpc_error(req.message_id, code, message)?
+    (q.pts, q.date, q.qts)
+}
+
+priv fn fl_serve_channel(dc: bloodmt.test.FakeDc) -> (i32, i32, bool) needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let conn = dc.accept(0x44u8)?
+    defer conn.close()
+    let req = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let r = bloodmt.tl.Reader.new(req.body.clone())
+    let q = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r)?
+    let channel_ok = match q.channel {
+        .InputChannel(c) => c.channel_id == 111i64 && c.access_hash == 222i64,
+        _ => false,
+    }
+    let filter_ok = match q.filter {
+        .ChannelMessagesFilterEmpty(_) => true,
+        _ => false,
+    }
+    let checks = r.remaining() == 0u64 && channel_ok && filter_ok && q.force
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifferenceEmpty(bloodmt.tl.UpdatesChannelDifferenceEmpty {
+        final: true,
+        pts: 88i32,
+        timeout: Option.Some(30i32),
+    }, mut w)
+    conn.send_rpc_result(req.message_id, w.buf.view_of())?
+    (q.pts, q.limit, checks)
+}
+
+priv fn fl_serve_two_slices(dc: bloodmt.test.FakeDc, slice1: bloodmt.tl.UpdatesState, slice2: bloodmt.tl.UpdatesState) -> (i32, i32, i32, i32, i32, i32) needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let conn = dc.accept(0x46u8)?
+    defer conn.close()
+    let req1 = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+    let q1 = bloodmt.tl.decode_UpdatesGetDifference(mut r1)?
+    if r1.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r1.pos } }
+    let payload1 = fl_slice_bytes(slice1, 1u32)
+    conn.send_rpc_result(req1.message_id, payload1.view_of())?
+    let req2 = match conn.recv_request()? {
+        .Some(r) => r,
+        .None => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+    let q2 = bloodmt.tl.decode_UpdatesGetDifference(mut r2)?
+    if r2.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r2.pos } }
+    let payload2 = fl_slice_bytes(slice2, 1u32)
+    conn.send_rpc_result(req2.message_id, payload2.view_of())?
+    (q1.pts, q1.date, q1.qts, q2.pts, q2.date, q2.qts)
+}
+
+test "run_difference_loop follows Slice then Finished over FakeDc" {
+    provide { std.sys.Net.Live, std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(2u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let initial = bloodmt.updates.UpdatesState { pts: 5i32, qts: 1i32, seq: 2i32, date: 100i32 }
+        let slice_state = fl_tl_state(11i32, 1i32, 3i32, 150i32)
+        let finished_state = fl_tl_state(20i32, 1i32, 4i32, 200i32)
+        let port = dc.port
+        let scope_result = scope {
+            let task = fork { fl_run_loop(port, auth.view_of(), initial, 4u64) }
+            errdefer task.cancel()
+            let seen = fl_serve_slice_finished(dc, slice_state, finished_state)?
+            let loop_result = task.join_ok()
+            (seen, loop_result)
+        }
+        let (seen, loop_result) = scope_result
+        let (p1, d1, q1, p2, d2, q2) = seen
+        assert p1 == 5i32 && q1 == 1i32 && d1 == 100i32
+        assert p2 == 11i32 && q2 == 1i32 && d2 == 150i32
+        let done = match loop_result {
+            .Some(res) => match res {
+                .Done { state, steps, new_messages, other_updates } =>
+                    state.pts == 20i32 && state.qts == 1i32 && state.seq == 4i32 && state.date == 200i32 && steps == 2u64 && new_messages == 0u64 && other_updates == 3u64,
+                _ => false,
+            },
+            .None => false,
+        }
+        assert done
+    }
+}
+
+test "run_difference_loop reports TooLong and RPC error over FakeDc" {
+    provide { std.sys.Net.Live, std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(3u8)
+        let initial = bloodmt.updates.UpdatesState { pts: 5i32, qts: 1i32, seq: 2i32, date: 100i32 }
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc1.close()
+        let port1 = dc1.port
+        let loop_too_long = fl_too_long_bytes(99i32)
+        let result1 = scope {
+            let task = fork { fl_run_loop(port1, auth.view_of(), initial, 4u64) }
+            errdefer task.cancel()
+            let seen1 = fl_serve_one_reply(dc1, loop_too_long.view_of())?
+            let loop_result1 = task.join_ok()
+            (seen1, loop_result1)
+        }
+        let (seen1, loop_result1) = result1
+        assert seen1.0 == 5i32 && seen1.1 == 100i32 && seen1.2 == 1i32
+        let too_long_ok = match loop_result1 {
+            .Some(.TooLong { pts, steps }) => pts == 99i32 && steps == 1u64,
+            _ => false,
+        }
+        assert too_long_ok
+        let dc2 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc2.close()
+        let port2 = dc2.port
+        let result2 = scope {
+            let task = fork { fl_run_loop(port2, auth.view_of(), initial, 4u64) }
+            errdefer task.cancel()
+            let seen2 = fl_serve_error(dc2, 400i32, "SESSION_REVOKED")?
+            let loop_result2 = task.join_ok()
+            (seen2, loop_result2)
+        }
+        let (seen2, loop_result2) = result2
+        assert seen2.0 == 5i32 && seen2.1 == 100i32 && seen2.2 == 1i32
+        let failed_ok = match loop_result2 {
+            .Some(.Failed { state, steps }) => state.pts == 5i32 && state.qts == 1i32 && state.seq == 2i32 && state.date == 100i32 && steps == 0u64,
+            _ => false,
+        }
+        assert failed_ok
+        let dc3 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc3.close()
+        let port3 = dc3.port
+        let slice1 = fl_tl_state(11i32, 1i32, 3i32, 150i32)
+        let slice2 = fl_tl_state(15i32, 1i32, 4i32, 170i32)
+        let result3 = scope {
+            let task = fork { fl_run_loop(port3, auth.view_of(), initial, 2u64) }
+            errdefer task.cancel()
+            let seen3 = fl_serve_two_slices(dc3, slice1, slice2)?
+            let loop_result3 = task.join_ok()
+            (seen3, loop_result3)
+        }
+        let (seen3, loop_result3) = result3
+        assert seen3.0 == 5i32 && seen3.3 == 11i32
+        let limit_ok = match loop_result3 {
+            .Some(.LimitReached { state, steps }) =>
+                state.pts == 15i32 && state.qts == 1i32 && state.seq == 4i32 && state.date == 170i32 && steps == 2u64,
+            _ => false,
+        }
+        assert limit_ok
+    }
+}
+
+test "fetch_channel_difference_once sends getChannelDifference over FakeDc" {
+    provide { std.sys.Net.Live, std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(4u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let port = dc.port
+        let scope_result = scope {
+            let task = fork { fl_run_channel_fetch(port, auth.view_of(), 50i32, 100i32) }
+            errdefer task.cancel()
+            let seen = fl_serve_channel(dc)?
+            let step = task.join_ok()
+            (seen, step)
+        }
+        let (seen, step) = scope_result
+        assert seen.0 == 50i32 && seen.1 == 100i32
+        assert seen.2
+        let ok = match step {
+            .Some(step_value) => match step_value {
+                .Empty { final, pts, timeout } => final && pts == 88i32 && timeout == Option.Some(30i32),
+                _ => false,
+            },
+            .None => false,
+        }
+        assert ok
+    }
+}
+
+test "media upload request and response flow over FakeDc" {
+    provide { std.sys.Net.Live } {
+        let auth = bloodmt.test.test_auth_key(6u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let conn = dc.accept(0x45u8)?
+        defer conn.close()
+        let payload: Vec<u8> = Vec.new()
+        for i in 0..1024u64 { payload.push((i % 253u64).to_u8()) }
+        let body = bloodmt.upload.save_file_part(42i64, 0i32, payload.view_of()) ?? return
+        let sent = match client.send_body(1_700_000_000_000_000_000u64, body.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req.message_id == sent.msg_id
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let decoded = bloodmt.tl.decode_UploadSaveFilePart(mut r)?
+        assert decoded.file_id == 42i64 && decoded.file_part == 0i32 && r.remaining() == 0u64
+        assert decoded.bytes.len() == 1024u64 && decoded.bytes[0u64] == 0u8 && decoded.bytes[1023u64] == (1023u64 % 253u64).to_u8()
+        let bw = bloodmt.tl.Writer.new()
+        bw.write_u32(0x997275b5u32)
+        conn.send_rpc_result(req.message_id, bw.buf.view_of())?
+        let events = client.receive_events()?
+        let result_opt: Option<Vec<u8>> = match events[0u64].clone() {
+            .RpcResult { req_msg_id, result } => if req_msg_id == sent.msg_id { Option.Some(result) } else { Option<Vec<u8>>.None },
+            _ => Option<Vec<u8>>.None,
+        }
+        let result = match result_opt {
+            .Some(bytes) => bytes,
+            .None => return,
+        }
+        let rr = bloodmt.tl.Reader.new(result)
+        assert rr.read_u32()? == 0x997275b5u32
+        assert rr.remaining() == 0u64
+    }
+}

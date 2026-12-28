@@ -1,0 +1,171 @@
+/// Deterministic fake Telegram DC for loopback integration tests.
+namespace bloodmt.test
+
+priv fn copy_bytes(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+/// Deterministic 256-byte test auth key derived from a seed.
+pub fn test_auth_key(seed: u8 = 0u8) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 {
+        out.push(((i + seed.to_u64()) % 256u64).to_u8())
+    }
+    out
+}
+
+/// A fake DC listener bound to localhost with fixed auth key, session id and salt.
+pub struct FakeDc {
+    pub listener: std.os.Fd,
+    pub port: u16,
+    pub auth_key: Vec<u8>,
+    pub session_id: i64,
+    pub salt: i64,
+    pub padding_seed: u8,
+}
+
+/// One accepted fake-DC connection with server-side transport sequencing.
+pub struct FakeDcConn {
+    pub transport: bloodmt.transport.TcpTransport,
+    pub auth_key: Vec<u8>,
+    pub session_id: i64,
+    pub salt: i64,
+    pub next_msg_id: i64,
+    pub sequence: i32,
+    pub padding_seed: u8,
+    pub requests_received: u64,
+    pub last_client_salt: i64,
+}
+
+/// Decoded client request received by a fake DC connection.
+@derive(std.Show)
+pub struct FakeDcRequest {
+    pub message_id: i64
+    pub seq_no: i32
+    pub salt: i64
+    pub body: Vec<u8>
+}
+
+/// Bind a fake DC listener on localhost with a fixed auth key, session id and salt.
+pub fn FakeDc.bind(auth_key: [u8], session_id: i64, salt: i64, padding_seed: u8 = 0x5Au8) -> FakeDc needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    if auth_key.len < 120u64 || auth_key.len > 1024u64 { fail bloodmt.tl.TlError { at: 0u64 } }
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 8 })?
+    let port = try {
+        std.sys.Net.local_port(listener)?
+    } catch { err => {
+        std.sys.Net.close_quiet(move listener)
+        fail err
+    } }
+    FakeDc {
+        listener,
+        port,
+        auth_key: copy_bytes(auth_key),
+        session_id,
+        salt,
+        padding_seed,
+    }
+}
+
+/// Close a fake DC listener.
+pub fn FakeDc.close(move dc: FakeDc) needs { std.sys.Net } {
+    std.sys.Net.close_quiet(move dc.listener)
+}
+
+/// Accept one client connection and wrap it as a fake DC connection (abridged framing).
+pub fn FakeDc.accept(dc: FakeDc, seed: u8 = 0x33u8) -> FakeDcConn needs { std.sys.Net } fails { std.sys.IoError } {
+    let fd = std.sys.Net.accept(dc.listener)?
+    let transport = bloodmt.transport.TcpTransport {
+        fd,
+        stream: bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Abridged),
+        full_seq: 0u32,
+    }
+    let seed_value = if seed == 0u8 { dc.padding_seed } else { seed }
+    FakeDcConn {
+        transport,
+        auth_key: dc.auth_key.clone(),
+        session_id: dc.session_id,
+        salt: dc.salt,
+        next_msg_id: 1_000_000i64,
+        sequence: 0i32,
+        padding_seed: seed_value,
+        requests_received: 0u64,
+        last_client_salt: 0i64,
+    }
+}
+
+/// Receive and decrypt one client request; None on EOF, malformed data or wrong session.
+pub fn FakeDcConn.recv_request(mut c: FakeDcConn) -> Option<FakeDcRequest> needs { std.sys.Net } fails { std.sys.IoError } {
+    let status = c.transport.recv_packet()?
+    match status {
+        .Frame(frame) => {
+            let decoded = bloodmt.mtproto.decode_encrypted(c.auth_key.view_of(), true, frame.view_of()) ?? return Option<FakeDcRequest>.None
+            if decoded.session_id != c.session_id { return Option<FakeDcRequest>.None }
+            c.last_client_salt = decoded.salt
+            c.requests_received += 1u64
+            Option.Some(FakeDcRequest {
+                message_id: decoded.message_id,
+                seq_no: decoded.seq_no,
+                salt: decoded.salt,
+                body: decoded.payload,
+            })
+        }
+        _ => Option<FakeDcRequest>.None,
+    }
+}
+
+priv fn next_server_seq(mut c: FakeDcConn, content_related: bool) -> i32 {
+    if content_related {
+        let result = c.sequence * 2i32 + 1i32
+        c.sequence += 1i32
+        return result
+    }
+    c.sequence * 2i32
+}
+
+/// Encrypt and send one server payload; returns the assigned server message id.
+pub fn FakeDcConn.send_payload(mut c: FakeDcConn, payload: [u8], content_related: bool = true) -> i64 needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let msg_id = c.next_msg_id
+    c.next_msg_id += 4i64
+    let seq_no = next_server_seq(mut c, content_related)
+    let packet = bloodmt.mtproto.encode_server_packet(c.auth_key.view_of(), c.salt, c.session_id, msg_id, seq_no, payload, c.padding_seed) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    c.padding_seed = if c.padding_seed == 0xFFu8 { 0u8 } else { c.padding_seed + 1u8 }
+    c.transport.send_packet(packet)?
+    msg_id
+}
+
+/// Send an rpc_result#f35c6d01 payload for a client request.
+pub fn FakeDcConn.send_rpc_result(mut c: FakeDcConn, req_msg_id: i64, result: [u8]) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let payload = bloodmt.mtproto.encode_rpc_result(req_msg_id, result)
+    let _ = c.send_payload(payload.view_of())?
+}
+
+/// Send an rpc_error#2144ca19 wrapped in rpc_result for a client request.
+pub fn FakeDcConn.send_rpc_error(mut c: FakeDcConn, req_msg_id: i64, code: i32, message: str) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let inner = bloodmt.mtproto.encode_rpc_error(code, message)
+    c.send_rpc_result(req_msg_id, inner.view_of())?
+}
+
+/// Send an updates payload as a content-related server message.
+pub fn FakeDcConn.send_updates(mut c: FakeDcConn, payload: [u8]) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let _ = c.send_payload(payload)?
+}
+
+/// Send new_session_created, update the fake DC salt for later packets, return its message id.
+pub fn FakeDcConn.send_new_session_created(mut c: FakeDcConn, first_message_id: i64, unique_id: i64, server_salt: i64) -> i64 needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    c.salt = server_salt
+    let payload = bloodmt.mtproto.encode_new_session_created(first_message_id, unique_id, server_salt)
+    c.send_payload(payload.view_of(), false)?
+}
+
+/// Send a pong#347773c5 response for a client ping.
+pub fn FakeDcConn.send_pong(mut c: FakeDcConn, msg_id: i64, ping_id: i64) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let payload = bloodmt.mtproto.encode_pong(msg_id, ping_id)
+    let _ = c.send_payload(payload.view_of(), false)?
+}
+
+/// Close the accepted fake DC connection.
+pub fn FakeDcConn.close(move c: FakeDcConn) needs { std.sys.Net } {
+    c.transport.close()
+}

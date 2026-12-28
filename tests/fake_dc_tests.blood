@@ -1,0 +1,113 @@
+namespace bloodmt.tests
+
+test "FakeDc test_auth_key is deterministic and seed-dependent" {
+    let a = bloodmt.test.test_auth_key(0u8)
+    let b = bloodmt.test.test_auth_key(0u8)
+    let c = bloodmt.test.test_auth_key(1u8)
+    assert a.len() == 256u64
+    assert a[0u64] == 0u8 && a[255u64] == 255u8
+    assert b[100u64] == a[100u64]
+    assert c[100u64] != a[100u64]
+}
+
+test "FakeDc decodes encrypted client requests and returns RPC results" {
+    provide { std.sys.Net.Live } {
+        let auth = bloodmt.test.test_auth_key(5u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 4242i64, 55i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 4242i64, 55i64, 0i64)?
+        defer client.close()
+        let conn = dc.accept(0x77u8)?
+        defer conn.close()
+        let body = bloodmt.mtproto.encode_ping(123i64)
+        let sent = match client.send_body(1_700_000_000_000_000_000u64, body.view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req.message_id == sent.msg_id
+        assert req.seq_no == 1i32
+        assert req.salt == 55i64
+        assert conn.requests_received == 1u64
+        assert conn.last_client_salt == 55i64
+        let rr = bloodmt.tl.Reader.new(req.body.clone())
+        assert rr.read_u32()? == 0x7abe77ecu32
+        assert rr.read_i64()? == 123i64
+        assert rr.remaining() == 0u64
+        let w = bloodmt.tl.Writer.new()
+        w.write_u32(0x997275b5u32)
+        conn.send_rpc_result(req.message_id, w.buf.view_of())?
+        let events = client.receive_events()?
+        let ok = match events[0u64].clone() {
+            .RpcResult { req_msg_id, result } => req_msg_id == sent.msg_id && result.len() == 4u64,
+            _ => false,
+        }
+        assert ok
+    }
+}
+
+test "FakeDc sends RPC errors, new_session_created and pong events" {
+    provide { std.sys.Net.Live } {
+        let auth = bloodmt.test.test_auth_key(9u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 777i64, 11i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 777i64, 11i64, 0i64)?
+        defer client.close()
+        let conn = dc.accept(0x88u8)?
+        defer conn.close()
+        let sent = match client.send_body(1_700_000_000_000_000_000u64, bloodmt.mtproto.encode_ping(1i64).view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req.message_id == sent.msg_id
+        conn.send_rpc_error(req.message_id, 420i32, "FLOOD_WAIT_5")?
+        let evs = client.receive_events()?
+        let err_ok = match evs[0u64].clone() {
+            .RpcError { req_msg_id, error } => req_msg_id == sent.msg_id && error.code == 420i32 && error.message == "FLOOD_WAIT_5",
+            _ => false,
+        }
+        assert err_ok
+        let sent2 = match client.send_body(1_700_000_001_000_000_000u64, bloodmt.mtproto.encode_ping(2i64).view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req2.message_id == sent2.msg_id
+        assert req2.salt == 11i64
+        conn.send_new_session_created(500i64, 900i64, 1234i64)?
+        let evs2 = client.receive_events()?
+        let ns_ok = match evs2[0u64].clone() {
+            .NewSessionCreated { first_message_id, unique_id, server_salt } => first_message_id == 500i64 && unique_id == 900i64 && server_salt == 1234i64,
+            _ => false,
+        }
+        assert ns_ok
+        assert client.session.salt == 1234i64
+        let sent3 = match client.send_body(1_700_000_002_000_000_000u64, bloodmt.mtproto.encode_ping(3i64).view_of())? {
+            .Some(s) => s,
+            .None => return,
+        }
+        let req3 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return,
+        }
+        assert req3.message_id == sent3.msg_id
+        assert req3.salt == 1234i64
+        conn.send_pong(req3.message_id, 3i64)?
+        let evs3 = client.receive_events()?
+        let pong_ok = match evs3[0u64].clone() {
+            .Pong { msg_id, ping_id } => msg_id == req3.message_id && ping_id == 3i64,
+            _ => false,
+        }
+        assert pong_ok
+    }
+}

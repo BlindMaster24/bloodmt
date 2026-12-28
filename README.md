@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, updates difference loops, channel difference support and upload/download helpers with **149 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, updates difference loops, channel difference support, upload/download helpers and a deterministic fake-DC harness with **156 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -47,6 +47,7 @@ The crypto and network layers are implemented from published specifications and 
 - `getState` / `getDifference` request builders and difference decoding/loop helpers: `apply_difference`, `fetch_difference_once`, `run_difference_loop`.
 - Channel difference support: `get_channel_difference` builder and `apply_channel_difference` for empty/TooLong/difference responses.
 - High-level blocking `bloodmt.Client` (plain TCP) and `bloodmt.ObfuscatedClient` with `connect`, `send_body`, `receive_events`, `rpc` and `close`.
+- Deterministic fake-DC test harness (`bloodmt.test.FakeDc`) plus loopback integration flows for update differences, channel differences and media upload requests.
 
 ### Tooling and CI
 - CI pinned to Blood `0.0.25`: `blood check`, `blood test`, `blood lint`, smoke example build and cache pruning.
@@ -107,6 +108,7 @@ let value = r.read_i64()?
 | `src/auth/` | DH handshake, exchange helpers, auth request builders |
 | `src/updates/` | Updates state, persistence and difference builders |
 | `src/client.blood`, `src/obfuscated_client.blood` | High-level blocking clients |
+| `src/test/` | Deterministic fake-DC harness for loopback integration tests |
 | `schema/` | Pinned `api.tl`, `mtproto.tl` and provenance |
 | `tools/` | TL parser and code generators |
 | `tests/` | Deterministic unit and loopback integration tests |

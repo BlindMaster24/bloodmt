@@ -73,3 +73,5 @@
 - Added SRP-6a (2FA) crypto/auth helpers and updates difference decoding/loop; 9 new tests.
 - Added upload/download helpers (chunker, UploadPlan, download_ranges, saveFilePart/saveBigFilePart/getFile builders, upload.File decoder) and upload.* API closure; 8 tests.
 - Added updates.getChannelDifference closure, request builder and ChannelDifference classifier; 4 tests.
+- Added deterministic fake-DC harness `bloodmt.test` (`src/test/fake_dc.blood`): localhost listener/accept, encrypted request decoding, server message sequencing, RPC result/error/updates/new_session_created/pong senders and salt tracking; plus `bloodmt.updates.fetch_channel_difference_once`.
+- Added loopback FakeDc integration tests (`tests/fake_dc_tests.blood`, `tests/fake_dc_flows_tests.blood`): RPC result/error, new_session_created salt update, pong, run_difference_loop Slice→Finished/TooLong/RPC error/LimitReached, channel difference fetch and media upload request flow; 7 new tests (156 total).
