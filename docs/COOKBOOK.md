@@ -249,3 +249,24 @@ let check_body = bloodmt.auth.check_recovery_password(code)
 let recover_body = bloodmt.auth.recover_password(code)
 // or recover with new account.PasswordInputSettings via recover_password(code, Option.Some(settings))
 ```
+
+## Connect over WSS
+
+```blood
+provide {
+    std.sys.Net.Live,
+    std.sys.Poll.Live,
+    std.sys.Clock.Live,
+    std.sys.Random.Live,
+    std.sys.TlsRoots.Live,
+    http.LiteralLookup,
+} {
+    let auth: Vec<u8> = /* 256-byte auth key */
+    let cfg = bloodmt.transport.WssConfig {} // wss:// only, public IPs only, 16 MiB frame cap
+    let client = bloodmt.WssClient.connect("wss://api.telegram.org/apiws", auth, session_id, salt, 0i64, [], Option.None, cfg)?
+    let rpc = client.rpc(timestamp_ns, bloodmt.updates.get_difference(pts, date, qts))? ?? return
+    client.close()
+}
+```
+
+`WssTransport.connect` uses the same config. For local loopback tests (or trusted LAN endpoints), set `WssConfig { allow_insecure: true, allow_private_ips: true }`; never enable those defaults for production. `bloodmt.WssClient.close` performs a graceful closing handshake while `WssTransport.abort` closes immediately.

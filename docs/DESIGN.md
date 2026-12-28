@@ -10,7 +10,7 @@
 - Transport framing (abridged, intermediate, full/CRC) over TCP and obfuscated2.
 - Encrypted session layer (message ids, sequence numbers, acks, errors, salts, containers).
 - Updates state persistence and difference request builders.
-- Blocking high-level clients using `std.sys.Net` and `std.sys.Fs`.
+- Blocking high-level clients using `std.sys.Net`, `std.sys.Fs` and `pkg/http` for WebSocket/TLS.
 
 ## Protocol layer boundaries
 
@@ -20,7 +20,7 @@ schema/*.tl -> tools/tl_codegen -> src/generated/{mtproto,api}.blood
 src/tl/codec -------------------------+  pure TL scalar I/O
 src/crypto/*                            pure crypto transforms
 src/auth/exchange, handshake           auth state machines
-src/transport/framing, tcp, obfuscated transport I/O + framing
+src/transport/framing, tcp, obfuscated, wss transport I/O + framing
 src/mtproto/envelope, session, ...     protocol state + encryption
 src/updates/*                          updates state + persistence
 src/client*.blood                      transport + session convenience clients
@@ -34,7 +34,7 @@ src/client*.blood                      transport + session convenience clients
 
 - Generator parses TL definitions with `flags` and `flags2` bit fields and emits structs, encode/decode functions and union enums for bare/boxed constructors.
 - `src/generated/mtproto.blood` covers the core MTProto types; `src/generated/api.blood` covers the configured API root closure (currently including auth, users, help, updates, messages and account methods).
-- Generated counts at v1.1.0: 1,018 structs and 122 unions/enums across both files.
+- Generated counts at v1.1.0: 1,018 structs and 122 unions/enums across both files; current unreleased closure: 1,075 structs and 131 unions/enums.
 - Generation is deterministic from the pinned schema; never edit generated files by hand.
 
 ## Cryptography
@@ -57,6 +57,7 @@ src/client*.blood                      transport + session convenience clients
 - Framing is incremental: `FrameStream` buffers bytes, `push_bytes` appends and `take_frame` extracts one frame at a time. Malformed/oversized frames return `Invalid`.
 - `TcpTransport` maps framing to `std.sys.Net` reads/writes with `RecvStatus`.
 - Obfuscated2 derives two AES-CTR streams from 64 random bytes and a tag per Telegram's spec; `ObfuscatedTransport` sends the 64-byte header once and then runs abridged framing through the encrypted streams.
+- WSS: `WssTransport` wraps `http.WsConn` from `pkg/http` (pinned by `package.lock` to Blood v0.0.25). `pkg/http` supplies the RFC 6455 handshake/frame state machine, WebSocket TLS 1.3 layer (`pkg/tls`/`pkg/tls.io`), SSRF checks and masking RNG. MTProto over WebSocket carries one raw MTProto packet per binary message without an additional TCP length prefix; `WssTransport` validates non-empty 4-byte-aligned frames and maps text frames/control events to `RecvStatus`. TLS and insecure defaults are delegated to `WsDialConfig`; tests cover loopback `ws://` framing/RPC with `allow_insecure`/`allow_private_ips`, fail-closed defaults, and TLS ClientHello emission for `wss://`.
 
 ## Session
 
@@ -76,6 +77,7 @@ src/client*.blood                      transport + session convenience clients
 
 - `bloodmt.Client` pairs a `Session` with a `TcpTransport` (abridged). `send_body` calls `next_request` and sends the packet; `receive_events` reads one transport frame and decodes it; `rpc` loops up to 32 packets waiting for the matching result/error.
 - `bloodmt.ObfuscatedClient` does the same over `ObfuscatedTransport`.
+- `bloodmt.WssClient` does the same over `WssTransport` (WebSocket binary messages; TLS for `wss://`).
 - Clients are blocking and single-threaded by design; callers own connection lifecycle and reconnection policy.
 
 ## Design decisions
@@ -83,10 +85,11 @@ src/client*.blood                      transport + session convenience clients
 - **No runtime reflection**: TL types are compile-time structs/unions generated from schemas.
 - **Explicit state**: session, handshake, msg state and updates state are plain structs that can be serialized and tested.
 - **Fail-soft parsing**: decoders return `Option`/`TlError` instead of panicking; callers decide how to handle malformed input.
-- **Fake DC testing**: `encode_server_packet`, `encode_new_session_created`, `encode_pong` and other builders allow a loopback fake server to exercise clients without network access.
+- **Fake DC testing**: `encode_server_packet`, `encode_new_session_created`, `encode_pong` and other builders allow a loopback fake server (including `bloodmt.test.FakeDc`) to exercise clients without network access.
+- **Transport dependency boundary**: WSS uses the pinned `pkg/http` package rather than duplicating RFC 6455/TLS; `package.blood` declares the `http` dependency with host capability grants in `workspace.blood`, and downstream packages using WSS grant the corresponding capability set to `bloodmt`.
 
 ## Security considerations
 
 - Crypto and networking are built on Blood's pre-alpha stack and have not undergone external auditing.
 - Secrets (auth keys, session state, message keys) must never be logged; persistence helpers write files atomically.
-- The library does not yet implement 2FA/SRP-6a or WSS; do not assume those protections until they are implemented and reviewed (tracked in the roadmap).
+- WSS relies on Blood's pre-alpha `pkg/http`/`pkg/tls` WebSocket and TLS 1.3 implementations; they are unaudited and must not be treated as production-grade. 2FA/SRP-6a helpers are implemented and tested but remain cryptographically unaudited.

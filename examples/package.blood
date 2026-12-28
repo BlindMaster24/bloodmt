@@ -3,5 +3,5 @@ Package {
     name: "bloodmt.examples"
     version: "0.1.0"
     entry: "bloodmt.examples.hello.main"
-    deps: [Dep { name: "bloodmt" }]
+    deps: [Dep { name: "bloodmt", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }]
 }

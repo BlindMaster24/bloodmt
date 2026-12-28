@@ -31,6 +31,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Tests for offset AES-CTR, CDN chunk decryption/assembly, counter carry and FakeDc fetch/reupload flow.
 - Deterministic audit/fuzz hardening tests (`tests/audit_fuzz_tests.blood`): fixed-seed TL scalar/bytes roundtrips, malformed length and truncation rejection, framing byte-stream and random-input checks, AES-CTR multi-offset/carry checks, session/pool/updates persistence roundtrips/corruption, and DownloadAssembler random interval invariants (176 total).
 - TL codec now includes IEEE-754 `write_f64`/`read_f64`; generated codecs encode/decode `double` fields faithfully and reject unknown `Bool` constructors.
+- WSS transport: `bloodmt.transport.WssTransport`/`WssConfig` and `bloodmt.WssClient` over `pkg/http` `WsConn`, carrying one raw MTProto packet per binary WebSocket message with TLS 1.3 for `wss://`, configurable frame/timeouts, auto-pong handling and fail-closed insecure/private-IP defaults.
+- Added pinned `http` dependency in `package.blood`/`package.lock` with `schedule`/`tls`/`tls.io` capability grants in `workspace.blood` and explicit capability grants on the `bloodmt` dependency in `examples/package.blood`.
+- WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (180 total).
 
 ### Fixed
 - TL code generator sanitizes the `region` Blood keyword in generated field names (`region_`), fixing codegen for `authorization` schema fields.

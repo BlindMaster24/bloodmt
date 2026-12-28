@@ -37,7 +37,7 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 ## Post-1.1 backlog (additive, 1.x)
 
 - [x] SRP-6a (2FA) password flow: `account.getPassword`, SRP computations and `auth.checkPassword` — on main, unreleased.
-- [ ] WSS transport (`pkg/http` WebSocket/TLS layer).
+- [x] WSS transport done on main (unreleased): `WssTransport`/`WssClient` over pinned `pkg/http` `WsConn` (raw binary WebSocket MTProto packets, TLS 1.3 `wss://`, fail-closed defaults, loopback tests).
 - [ ] Full TL API closure beyond the current root subset.
 - [x] `getDifference` decoding/loop and `getChannelDifference` builder/classifier done on main (unreleased).
 - [~] Media upload/download helpers done on main (unreleased): chunking, `UploadPlan`, `download_ranges`, save/getFile builders, `upload.File` decoding, `DownloadAssembler` assembly/CDN metadata, `getCdnFile`/`reuploadCdnFile` builders/decoders, CDN chunk decryption via offset AES-CTR and blocking `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once` helpers; optional hash-verification orchestration over `file_hashes` remains.

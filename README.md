@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers and a deterministic fake-DC harness with **176 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **180 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -36,6 +36,7 @@ The crypto and network layers are implemented from published specifications and 
 - Framing for abridged, intermediate and full (CRC32) MTProto transports with incremental `FrameStream`.
 - Blocking `TcpTransport` over `std.sys.Net`.
 - Obfuscated2 header bootstrap with continuous AES-CTR streams and `ObfuscatedTransport`.
+- WSS transport (`WssTransport`, `WssClient`) over `pkg/http` `WsConn` with raw binary WebSocket messages, TLS 1.3 via `wss://`, fail-closed insecure/private-address defaults and configurable frame/timeouts.
 - Upload/download helpers: part splitting/joining, sequential `UploadPlan`, aligned `download_ranges`, `DownloadAssembler` (out-of-order chunk assembly, bounds/overlap validation, CDN redirect metadata and AES-CTR CDN chunk decryption), `upload.saveFilePart`/`saveBigFilePart`/`getFile` builders, `upload.File` decoding, CDN `getCdnFile`/`reuploadCdnFile` builders/decoders and blocking client helpers `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once`.
 
 ### Session and MTProto messages
@@ -47,7 +48,7 @@ The crypto and network layers are implemented from published specifications and 
 - `UpdatesState` helpers (`check_pts`, `advance_pts`, `check_seq`, `advance_seq`, `advance_date`) with binary and file persistence.
 - `getState` / `getDifference` request builders and difference decoding/loop helpers: `apply_difference`, `fetch_difference_once`, `run_difference_loop`.
 - Channel difference support: `get_channel_difference` builder and `apply_channel_difference` for empty/TooLong/difference responses.
-- High-level blocking `bloodmt.Client` (plain TCP) and `bloodmt.ObfuscatedClient` with `connect`, `send_body`, `receive_events`, `rpc` and `close`.
+- High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events`, `rpc` and `close`.
 - Deterministic fake-DC test harness (`bloodmt.test.FakeDc`) plus loopback integration flows for update differences, channel differences and media upload requests.
 
 ### Tooling and CI
@@ -56,6 +57,7 @@ The crypto and network layers are implemented from published specifications and 
 ## Requirements
 
 - Blood `0.0.25` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells)
+- `pkg/http` pinned in `package.lock` (with `tls`/`tls.io` transitive deps and capability grants in `workspace.blood`); run `blood pkg fetch` offline/cache or with network for a fresh checkout
 - Clang 16+ for native binaries
 
 ## Install
@@ -108,7 +110,8 @@ let value = r.read_i64()?
 | `src/mtproto/` | Session, envelopes, containers, salts, msg ids, errors, DC options, pool, persistence |
 | `src/auth/` | DH handshake, exchange helpers, auth request builders |
 | `src/updates/` | Updates state, persistence and difference builders |
-| `src/client.blood`, `src/obfuscated_client.blood` | High-level blocking clients |
+| `src/client.blood`, `src/obfuscated_client.blood`, `src/wss_client.blood` | High-level blocking clients |
+| `src/transport/wss.blood` | WebSocket/WSS transport over `pkg/http` |
 | `src/test/` | Deterministic fake-DC harness for loopback integration tests |
 | `schema/` | Pinned `api.tl`, `mtproto.tl` and provenance |
 | `tools/` | TL parser and code generators |

@@ -77,6 +77,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 - `new_stream(kind)`, `push_bytes`, `take_frame` provide incremental parsing with `DecodeStatus` (`Frame`, `NeedMore`, `Invalid`, ...).
 - `TcpTransport.connect(addr, port, kind)` opens a blocking TCP connection; `send_packet` frames and sends; `recv_packet` returns `RecvStatus` (`Frame`, `Eof`, `Invalid`); `close` closes the socket.
 - Obfuscated2: `init_obfuscated2(random, tag)` derives the header and CTR streams; `ObfuscatedTransport.connect(addr, port, random)` sends the header and uses abridged framing inside encrypted streams; `send_packet`/`recv_packet`/`close` mirror `TcpTransport`.
+- WSS: `WssTransport.connect(url, extra_headers, protocol, config)` dials `ws://` or `wss://` through `pkg/http` `WsConn`, completes the RFC 6455 upgrade and carries one raw MTProto packet per binary WebSocket message. `WssConfig` sets `allow_insecure`, `allow_private_ips`, connect/IO timeouts, frame/message limits and `auto_pong` (all fail-closed by default). `send_packet` validates non-empty 4-byte-aligned payloads; `recv_packet` skips Ping/Pong control events, rejects text/empty/misaligned payloads with `Invalid` and returns `Eof` on clean close; `close` performs the closing handshake and `abort` closes immediately. Requires `std.sys.Net`, `Poll`, `Clock`, `Random`, `TlsRoots` and `http.HostLookup` services.
 
 ## 5. Session and MTProto messages
 
@@ -117,6 +118,7 @@ client.close()
 
 - `bloodmt.Client` uses `TcpTransport` with abridged framing.
 - `bloodmt.ObfuscatedClient` uses `ObfuscatedTransport` (connect takes a 64-byte `random` array).
+- `bloodmt.WssClient.connect(url, auth_key, session_id, salt, time_offset_seconds, extra_headers, protocol, config)` pairs a `Session` with `WssTransport` and exposes `send_body`, `receive_events`, `rpc` and `close`; it needs the same host services as `WssTransport`.
 - Both expose `send_body`, `receive_events` and `close`; `Client.rpc(timestamp_ns, body)` waits for the matching `RpcResult`/`RpcError` (up to 32 packets) and returns `Option<Result<Vec<u8>, RpcCallError>>`.
 - `bloodmt.tl_layer()` returns the pinned layer (`237`).
 ## 9. Upload and download helpers

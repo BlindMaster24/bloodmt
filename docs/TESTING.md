@@ -21,7 +21,8 @@ blood lint
 - **Auth**: handshake state machine with simulated server responses, DH validation/derivation helpers, nonce hashes, auth request builders, SRP-6a password proof, login-token and password-recovery builders/decoders.
 - **Session**: message ids/seq numbers, padding, request encryption, server packet decoding, RPC result/error, containers, acks, bad salt/message notifications, future salts, ping/pong, `new_session_created`, persistence.
 - **Updates/pool**: state transitions/checks, binary and file persistence, DC option tables.
-- **High-level clients**: `Client.rpc` and `ObfuscatedClient` over loopback listeners.
+- **High-level clients**: `Client.rpc`, `ObfuscatedClient` and `WssClient.rpc` over loopback listeners.
+- **WSS**: `WssTransport`/`WssClient` loopback `ws://` tests with a deterministic raw-socket RFC 6455 server, fail-closed insecure/private-address checks, invalid payload/text-frame rejection and a `wss://` TLS ClientHello probe.
 - **Uploads/downloads**: part splitting and plans, builder validation, `upload.File` decoding, `DownloadAssembler` chunk ordering/bounds/overlap/completion, CDN redirect metadata, `getCdnFile`/`reuploadCdnFile` builders, `upload.CdnFile` and `Vector<FileHash>` decoders, CDN chunk decryption/assembly, `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once` over FakeDc, and FakeDc upload/download request flows.
 - **Fake DC flows**: `bloodmt.test.FakeDc` loopback tests for encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` (Slice/Finished/TooLong/error/LimitReached), `fetch_channel_difference_once` and media upload requests.
 

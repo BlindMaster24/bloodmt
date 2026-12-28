@@ -24,20 +24,20 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Auth extras: `auth.exportLoginToken`/`importLoginToken`/`acceptLoginToken` builders and `decode_login_token`; `auth.requestPasswordRecovery`/`recoverPassword`/`checkRecoveryPassword` builders and `decode_password_recovery`; generator field sanitization for the `region` keyword; generated API roots for all six auth methods.
 - [x] Test coverage for login-token/recovery builders, decoders and sanitizer; 166 tests passing.
 - [x] Audit hardening with 176 tests passing.
+- [x] WSS transport (`WssTransport`, `WssClient`, `WssConfig`) over `pkg/http` `WsConn` with raw binary WebSocket packets, TLS 1.3 `wss://` support, loopback RFC 6455 tests and fail-closed defaults; `package.blood`/`package.lock`/`workspace.blood` declare pinned `http` deps and capability grants.
 - [x] Deterministic audit/fuzz hardening (`tests/audit_fuzz_tests.blood`): TL Writer/Reader truncation and malformed-length checks, generated double/Bool regressions, framing byte-by-byte/oversized/reserved-header checks, AES-CTR offset/carry invariants, session/pool/updates persistence fuzzing and DownloadAssembler interval-model properties; fixed TL `double` codec placeholder, non-strict generated Bool decoding and zero/reserved framing headers.
 - [x] CDN fetch/reupload client helpers (`fetch_file_once`, `fetch_cdn_file_once`, `reupload_cdn_file_once`), offset-addressed `ctr_crypt_at`, CDN chunk decryption (`decrypt_cdn_chunk`, `DownloadAssembler.apply_cdn_chunk`) and counter-carry fix in AES-CTR; 169 tests passing.
 
 ## In progress
 
-- [~] WSS transport and non-blocking client runtime (optional CDN hash-verification orchestration remains).
+- [~] Non-blocking client runtime and reconnect/multi-DC helpers (optional CDN hash-verification orchestration remains).
 
 ## Pending (post-1.1 backlog)
 
-- [ ] WSS transport.
 - [ ] Full TL API closure beyond current roots.
 - [x] Reusable in-process fake-DC harness with loopback flows.
 - [ ] Opt-in live test-DC suite using the fake-DC-compatible interfaces.
-- [ ] Non-blocking client runtime and reconnect policy.
+- [ ] Non-blocking client runtime and reconnect policy; blocking reconnect/session-pool helpers pending.
 
 ## Gate for every batch
 

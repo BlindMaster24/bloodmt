@@ -1,0 +1,334 @@
+namespace bloodmt.tests
+
+priv fn wst_listener() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 8 })?
+    let p = try { std.sys.Net.local_port(l)? } catch { err => { std.sys.Net.close_quiet(move l); fail err } }
+    (l, p)
+}
+
+priv fn wst_equals(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn wst_send_frame(fd: std.os.Fd, opcode: u8, payload: [u8]) needs { std.sys.Net } fails { std.sys.IoError } {
+    let out = http.ws_encode_frame(true, opcode, payload, Option.None)
+    std.sys.Net.send(fd, out.view_of())?
+}
+
+priv fn wst_read_frame(fd: std.os.Fd, mut rx: std.bytes.Bytes) -> Option<http.WsFrame> needs { std.sys.Net } fails { std.sys.IoError } {
+    loop {
+        match http.ws_decode_frame(rx.view_of(), 16_777_216u64) {
+            .Frame { frame, consumed } => {
+                rx.consume(consumed)
+                return Option.Some(move frame)
+            }
+            .Incomplete => {}
+            .Malformed | .TooLarge { .. } => return Option.None,
+        }
+        let scratch = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(fd, mut scratch)?
+        if n == 0u64 { return Option.None }
+        rx.push_bytes(scratch.view_of())
+    }
+}
+
+priv fn wst_handshake(fd: std.os.Fd, mut rx: std.bytes.Bytes) -> bool needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    let head_end = 0u64
+    loop {
+        let view = rx.view_of()
+        let n = view.len
+        let mut_scan = 0u64
+        let found = false
+        while mut_scan + 4u64 <= n {
+            if view[mut_scan] == 13u8 && view[mut_scan + 1u64] == 10u8 && view[mut_scan + 2u64] == 13u8 && view[mut_scan + 3u64] == 10u8 {
+                head_end = mut_scan + 4u64
+                found = true
+                break
+            }
+            mut_scan += 1u64
+        }
+        if found { break }
+        let scratch = std.bytes.Bytes.new()
+        let got = std.sys.Net.recv(fd, mut scratch)?
+        if got == 0u64 { return false }
+        rx.push_bytes(scratch.view_of())
+    }
+    let head = rx.view_of()
+    let key_pos = std.bytes.find(head, 0u64, head_end, b"Sec-WebSocket-Key: ")
+    if key_pos >= head_end { return false }
+    let val_start = key_pos + 19u64
+    let val_end = std.bytes.find(head, val_start, head_end, b"\r\n")
+    if val_end >= head_end { return false }
+    let key = std.bytes.to_str(head[val_start..val_end])?
+    let accept = http.websocket_accept_key(key)
+    if accept.len() == 0u64 { return false }
+    rx.consume(head_end)
+    let resp = std.bytes.Bytes.new()
+    resp.push_str("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ")
+    resp.push_str(accept)
+    resp.push_str("\r\n\r\n")
+    std.sys.Net.send(fd, resp.view_of())?
+    true
+}
+
+priv fn wst_wait_close(fd: std.os.Fd, mut rx: std.bytes.Bytes) -> bool needs { std.sys.Net } fails { std.sys.IoError } {
+    loop {
+        let maybe = wst_read_frame(fd, mut rx)?
+        let frame = match maybe {
+            .Some(f) => f,
+            .None => return true,
+        }
+        let _ = frame.opcode == http.WS_OPCODE_PONG
+        if frame.opcode == http.WS_OPCODE_CLOSE {
+            wst_send_frame(fd, http.WS_OPCODE_CLOSE, frame.payload.view_of())?
+            return true
+        }
+    }
+}
+
+priv fn wst_server_mode0(listener: std.os.Fd) -> bool needs { std.sys.Net } {
+    try {
+        let fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move fd)
+        let rx = std.bytes.Bytes.new()
+        if !wst_handshake(fd, mut rx)? { return false }
+        let maybe = wst_read_frame(fd, mut rx)?
+        let frame = match maybe {
+            .Some(f) => f,
+            .None => return false,
+        }
+        if frame.opcode != http.WS_OPCODE_BINARY || !frame.masked || frame.payload.len() == 0u64 { return false }
+        wst_send_frame(fd, http.WS_OPCODE_PING, b"hi")?
+        wst_send_frame(fd, http.WS_OPCODE_BINARY, frame.payload.view_of())?
+        wst_wait_close(fd, mut rx)?
+    } catch {
+        std.sys.IoError { .. } => false,
+        std.Malformed { .. } => false,
+    }
+}
+
+priv fn wst_server_mode1(listener: std.os.Fd) -> bool needs { std.sys.Net } {
+    try {
+        let fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move fd)
+        let rx = std.bytes.Bytes.new()
+        if !wst_handshake(fd, mut rx)? { return false }
+        wst_send_frame(fd, http.WS_OPCODE_TEXT, b"not-mtproto")?
+        wst_wait_close(fd, mut rx)?
+    } catch {
+        std.sys.IoError { .. } => false,
+        std.Malformed { .. } => false,
+    }
+}
+
+priv fn wst_server_rpc(listener: std.os.Fd, auth: [u8], session_id: i64, salt: i64) -> bool needs { std.sys.Net } {
+    try {
+        let fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move fd)
+        let rx = std.bytes.Bytes.new()
+        if !wst_handshake(fd, mut rx)? { return false }
+        let maybe = wst_read_frame(fd, mut rx)?
+        let frame = match maybe {
+            .Some(f) => f,
+            .None => return false,
+        }
+        if frame.opcode != http.WS_OPCODE_BINARY || !frame.masked { return false }
+        let decoded = bloodmt.mtproto.decode_encrypted(auth, true, frame.payload.view_of()) ?? return false
+        if decoded.session_id != session_id { return false }
+        let result: Vec<u8> = Vec.new()
+        result.push(0xDEu8)
+        result.push(0xADu8)
+        result.push(0xBEu8)
+        result.push(0xEFu8)
+        let rpc_payload = bloodmt.mtproto.encode_rpc_result(decoded.message_id, result.view_of())
+        let server_pkt = bloodmt.mtproto.encode_server_packet(auth, salt, session_id, 1_000_000i64, 1i32, rpc_payload.view_of(), 0x55u8) ?? return false
+        wst_send_frame(fd, http.WS_OPCODE_BINARY, server_pkt.view_of())?
+        wst_wait_close(fd, mut rx)?
+    } catch {
+        std.sys.IoError { .. } => false,
+        std.Malformed { .. } => false,
+    }
+}
+
+test "WssTransport exchanges raw binary frames and skips pings over loopback" {
+    provide {
+        std.sys.Net.Live,
+        std.sys.Poll.Live,
+        std.sys.Clock.Live,
+        std.sys.Random.Live,
+        std.sys.TlsRoots.Empty,
+        http.LiteralLookup,
+        std.tasks.Tasks = std.tasks.PoolTasks,
+    } {
+        let (listener, port) = wst_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let url = "ws://127.0.0.1:${port}/apiws"
+        let ok = scope {
+            let srv = fork { wst_server_mode0(listener) }
+            errdefer srv.cancel()
+            let cfg = bloodmt.transport.WssConfig { allow_insecure: true, allow_private_ips: true, connect_timeout_ms: 5000u64, io_timeout_ms: 5000u64 }
+            let t = bloodmt.transport.WssTransport.connect(url, [], Option.None, cfg)?
+            errdefer t.abort()
+            assert !t.is_tls()
+            let payload: Vec<u8> = Vec.new()
+            for i in 0..16u64 { payload.push((i * 9u64 + 3u64).to_u8()) }
+            t.send_packet(payload.view_of())?
+            let status = t.recv_packet()?
+            let got_ok = match status {
+                .Frame(bytes) => wst_equals(bytes.view_of(), payload.view_of()),
+                _ => false,
+            }
+            assert got_ok
+            t.close()
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
+
+test "WssTransport rejects insecure defaults and invalid payloads over loopback" {
+    provide {
+        std.sys.Net.Live,
+        std.sys.Poll.Live,
+        std.sys.Clock.Live,
+        std.sys.Random.Live,
+        std.sys.TlsRoots.Empty,
+        http.LiteralLookup,
+        std.tasks.Tasks = std.tasks.PoolTasks,
+    } {
+        let insecure_ok = try {
+            let t = bloodmt.transport.WssTransport.connect("ws://127.0.0.1:4096/ws")?
+            t.abort()
+            false
+        } catch {
+            http.WsConnError.Transport(http.FetchError.Insecure { .. }) => true,
+            e => fail e,
+        }
+        assert insecure_ok
+        let private_cfg = bloodmt.transport.WssConfig { allow_insecure: true }
+        let private_ok = try {
+            let t = bloodmt.transport.WssTransport.connect("ws://127.0.0.1:4096/ws", [], Option.None, private_cfg)?
+            t.abort()
+            false
+        } catch {
+            http.WsConnError.Transport(http.FetchError.PrivateAddress { .. }) => true,
+            e => fail e,
+        }
+        assert private_ok
+        let (listener, port) = wst_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let url = "ws://127.0.0.1:${port}/apiws"
+        let ok = scope {
+            let srv = fork { wst_server_mode1(listener) }
+            errdefer srv.cancel()
+            let cfg = bloodmt.transport.WssConfig { allow_insecure: true, allow_private_ips: true, connect_timeout_ms: 5000u64, io_timeout_ms: 5000u64 }
+            let t = bloodmt.transport.WssTransport.connect(url, [], Option.None, cfg)?
+            errdefer t.abort()
+            let send_rejected = try {
+                t.send_packet([1u8, 2u8, 3u8])?
+                false
+            } catch {
+                bloodmt.tl.TlError { .. } => true,
+                e => fail e,
+            }
+            assert send_rejected
+            let status = t.recv_packet()?
+            match status {
+                .Invalid => assert true,
+                _ => assert false,
+            }
+            t.abort()
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
+
+test "WssClient performs RPC over loopback WebSocket transport" {
+    provide {
+        std.sys.Net.Live,
+        std.sys.Poll.Live,
+        std.sys.Clock.Live,
+        std.sys.Random.Live,
+        std.sys.TlsRoots.Empty,
+        http.LiteralLookup,
+        std.tasks.Tasks = std.tasks.PoolTasks,
+    } {
+        let (listener, port) = wst_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let auth = bloodmt.test.test_auth_key(12u8)
+        let url = "ws://127.0.0.1:${port}/apiws"
+        let ok = scope {
+            let srv = fork { wst_server_rpc(listener, auth.view_of(), 77i64, 5i64) }
+            errdefer srv.cancel()
+            let cfg = bloodmt.transport.WssConfig { allow_insecure: true, allow_private_ips: true, connect_timeout_ms: 5000u64, io_timeout_ms: 5000u64 }
+            let client = bloodmt.WssClient.connect(url, auth.clone(), 77i64, 5i64, 0i64, [], Option.None, cfg)?
+            errdefer client.close()
+            let body = bloodmt.mtproto.encode_ping(42i64)
+            let rpc_opt = client.rpc(1_700_000_000_000_000_000u64, body.view_of())?
+            let result_ok = match rpc_opt {
+                .Some(res) => match res {
+                    .Ok(bytes) => bytes.len() == 4u64 && bytes[0u64] == 0xDEu8 && bytes[1u64] == 0xADu8 && bytes[2u64] == 0xBEu8 && bytes[3u64] == 0xEFu8,
+                    .Err(_) => false,
+                },
+                .None => false,
+            }
+            assert result_ok
+            client.close()
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
+
+priv fn wst_server_tls_probe(listener: std.os.Fd) -> bool needs { std.sys.Net } {
+    try {
+        let fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move fd)
+        let buf = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(fd, mut buf)?
+        if n == 0u64 { return false }
+        let v = buf.view_of()
+        v[0u64] == 0x16u8
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+test "WssTransport attempts TLS for wss URLs and fails closed on handshake errors" {
+    provide {
+        std.sys.Net.Live,
+        std.sys.Poll.Live,
+        std.sys.Clock.Live,
+        std.sys.Random.Live,
+        std.sys.TlsRoots.Empty,
+        http.LiteralLookup,
+        std.tasks.Tasks = std.tasks.PoolTasks,
+    } {
+        let (listener, port) = wst_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let url = "wss://127.0.0.1:${port}/apiws"
+        let ok = scope {
+            let srv = fork { wst_server_tls_probe(listener) }
+            errdefer srv.cancel()
+            let cfg = bloodmt.transport.WssConfig { allow_private_ips: true, connect_timeout_ms: 5000u64, io_timeout_ms: 5000u64 }
+            let tls_failed = try {
+                let t = bloodmt.transport.WssTransport.connect(url, [], Option.None, cfg)?
+                t.abort()
+                false
+            } catch {
+                http.WsConnError.Transport(_) => true,
+                e => fail e,
+            }
+            assert tls_failed
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
