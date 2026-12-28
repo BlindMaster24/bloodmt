@@ -86,3 +86,10 @@ pub fn get_participants(channel: bloodmt.tl.InputChannelUnion, filter: bloodmt.t
     bloodmt.tl.encode_ChannelsGetParticipants(req, mut w)
     w.buf
 }
+
+/// Build channels.editTitle request bytes.
+pub fn edit_title(channel: bloodmt.tl.InputChannelUnion, title: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsEditTitle(bloodmt.tl.ChannelsEditTitle { channel: channel.clone(), title: channel_bytes(title) }, mut w)
+    w.buf
+}

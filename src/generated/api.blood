@@ -4162,6 +4162,1113 @@ pub fn decode_Community(mut r: Reader) -> Community fails { TlError } {
     decode_Community_after_id(mut r)?
 }
 
+/// TL constructor `chatFull` (id 0x2633421b).
+@derive(std.Show)
+pub struct ChatFull {
+    pub can_set_username: bool,
+    pub has_scheduled: bool,
+    pub translations_disabled: bool,
+    pub has_welcome_messages: bool,
+    pub id: i64,
+    pub about: Vec<u8>,
+    pub participants: ChatParticipantsUnion,
+    pub chat_photo: Option<PhotoUnion>,
+    pub notify_settings: PeerNotifySettings,
+    pub exported_invite: Option<ExportedChatInviteUnion>,
+    pub bot_info: Option<Vec<BotInfo>>,
+    pub pinned_msg_id: Option<i32>,
+    pub folder_id: Option<i32>,
+    pub call: Option<InputGroupCallUnion>,
+    pub ttl_period: Option<i32>,
+    pub groupcall_default_join_as: Option<PeerUnion>,
+    pub theme_emoticon: Option<Vec<u8>>,
+    pub requests_pending: Option<i32>,
+    pub recent_requesters: Option<Vec<i64>>,
+    pub available_reactions: Option<ChatReactionsUnion>,
+    pub reactions_limit: Option<i32>,
+}
+
+/// Serialize ChatFull.
+pub fn encode_ChatFull(x: ChatFull, mut w: Writer) {
+    w.write_u32(0x2633421bu32)
+    let flags: u32 = 0u32
+    if x.can_set_username { flags = flags | (1u32 << 7u32) }
+    if x.has_scheduled { flags = flags | (1u32 << 8u32) }
+    if x.translations_disabled { flags = flags | (1u32 << 19u32) }
+    if x.has_welcome_messages { flags = flags | (1u32 << 21u32) }
+    if x.chat_photo is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.exported_invite is .Some(_) { flags = flags | (1u32 << 13u32) }
+    if x.bot_info is .Some(_) { flags = flags | (1u32 << 3u32) }
+    if x.pinned_msg_id is .Some(_) { flags = flags | (1u32 << 6u32) }
+    if x.folder_id is .Some(_) { flags = flags | (1u32 << 11u32) }
+    if x.call is .Some(_) { flags = flags | (1u32 << 12u32) }
+    if x.ttl_period is .Some(_) { flags = flags | (1u32 << 14u32) }
+    if x.groupcall_default_join_as is .Some(_) { flags = flags | (1u32 << 15u32) }
+    if x.theme_emoticon is .Some(_) { flags = flags | (1u32 << 16u32) }
+    if x.requests_pending is .Some(_) { flags = flags | (1u32 << 17u32) }
+    if x.recent_requesters is .Some(_) { flags = flags | (1u32 << 17u32) }
+    if x.available_reactions is .Some(_) { flags = flags | (1u32 << 18u32) }
+    if x.reactions_limit is .Some(_) { flags = flags | (1u32 << 20u32) }
+    w.write_u32(flags)
+    w.write_i64(x.id)
+    w.write_tl_bytes(x.about)
+    encode_ChatParticipantsUnion(x.participants, mut w)
+    match x.chat_photo {
+        .Some(v) => {
+            encode_PhotoUnion(v, mut w)
+        }
+        .None => {}
+    }
+    encode_PeerNotifySettings(x.notify_settings, mut w)
+    match x.exported_invite {
+        .Some(v) => {
+            encode_ExportedChatInviteUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.bot_info {
+        .Some(v) => {
+            w.write_u32(0x1cb5c415u32)
+            w.write_u32(v.len().to_u32())
+            for i0 in 0..v.len() {
+                encode_BotInfo(v[i0], mut w)
+            }
+        }
+        .None => {}
+    }
+    match x.pinned_msg_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.folder_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.call {
+        .Some(v) => {
+            encode_InputGroupCallUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.ttl_period {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.groupcall_default_join_as {
+        .Some(v) => {
+            encode_PeerUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.theme_emoticon {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.requests_pending {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.recent_requesters {
+        .Some(v) => {
+            w.write_u32(0x1cb5c415u32)
+            w.write_u32(v.len().to_u32())
+            for i0 in 0..v.len() {
+                w.write_i64(v[i0])
+            }
+        }
+        .None => {}
+    }
+    match x.available_reactions {
+        .Some(v) => {
+            encode_ChatReactionsUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.reactions_limit {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize ChatFull fields after the constructor id.
+pub fn decode_ChatFull_after_id(mut r: Reader) -> ChatFull fails { TlError } {
+    let flags = r.read_u32()?
+    let can_set_username = (flags & (1u32 << 7u32)) != 0u32
+    let has_scheduled = (flags & (1u32 << 8u32)) != 0u32
+    let translations_disabled = (flags & (1u32 << 19u32)) != 0u32
+    let has_welcome_messages = (flags & (1u32 << 21u32)) != 0u32
+    let id = r.read_i64()?
+    let about = r.read_tl_bytes()?
+    let participants = decode_ChatParticipantsUnion(mut r)?
+    let chat_photo: Option<PhotoUnion> = Option<PhotoUnion>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = decode_PhotoUnion(mut r)?
+        chat_photo = .Some(fv)
+    }
+    let notify_settings = decode_PeerNotifySettings(mut r)?
+    let exported_invite: Option<ExportedChatInviteUnion> = Option<ExportedChatInviteUnion>.None
+    if (flags & (1u32 << 13u32)) != 0u32 {
+        let fv = decode_ExportedChatInviteUnion(mut r)?
+        exported_invite = .Some(fv)
+    }
+    let bot_info: Option<Vec<BotInfo>> = Option<Vec<BotInfo>>.None
+    if (flags & (1u32 << 3u32)) != 0u32 {
+        let fv = {
+            let vid0 = r.read_u32()?
+            if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+            let n0 = r.read_u32()?.to_u64()
+            if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+            let list0 = Vec.new<BotInfo>()
+            for i0 in 0..n0 {
+                list0.push(decode_BotInfo(mut r)?)
+            }
+            list0
+        }
+        bot_info = .Some(fv)
+    }
+    let pinned_msg_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 6u32)) != 0u32 {
+        let fv = r.read_i32()?
+        pinned_msg_id = .Some(fv)
+    }
+    let folder_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 11u32)) != 0u32 {
+        let fv = r.read_i32()?
+        folder_id = .Some(fv)
+    }
+    let call: Option<InputGroupCallUnion> = Option<InputGroupCallUnion>.None
+    if (flags & (1u32 << 12u32)) != 0u32 {
+        let fv = decode_InputGroupCallUnion(mut r)?
+        call = .Some(fv)
+    }
+    let ttl_period: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 14u32)) != 0u32 {
+        let fv = r.read_i32()?
+        ttl_period = .Some(fv)
+    }
+    let groupcall_default_join_as: Option<PeerUnion> = Option<PeerUnion>.None
+    if (flags & (1u32 << 15u32)) != 0u32 {
+        let fv = decode_PeerUnion(mut r)?
+        groupcall_default_join_as = .Some(fv)
+    }
+    let theme_emoticon: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 16u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        theme_emoticon = .Some(fv)
+    }
+    let requests_pending: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 17u32)) != 0u32 {
+        let fv = r.read_i32()?
+        requests_pending = .Some(fv)
+    }
+    let recent_requesters: Option<Vec<i64>> = Option<Vec<i64>>.None
+    if (flags & (1u32 << 17u32)) != 0u32 {
+        let fv = {
+            let vid0 = r.read_u32()?
+            if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+            let n0 = r.read_u32()?.to_u64()
+            if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+            let list0 = Vec.new<i64>()
+            for i0 in 0..n0 {
+                list0.push(r.read_i64()?)
+            }
+            list0
+        }
+        recent_requesters = .Some(fv)
+    }
+    let available_reactions: Option<ChatReactionsUnion> = Option<ChatReactionsUnion>.None
+    if (flags & (1u32 << 18u32)) != 0u32 {
+        let fv = decode_ChatReactionsUnion(mut r)?
+        available_reactions = .Some(fv)
+    }
+    let reactions_limit: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 20u32)) != 0u32 {
+        let fv = r.read_i32()?
+        reactions_limit = .Some(fv)
+    }
+    ChatFull {
+        can_set_username,
+        has_scheduled,
+        translations_disabled,
+        has_welcome_messages,
+        id,
+        about,
+        participants,
+        chat_photo,
+        notify_settings,
+        exported_invite,
+        bot_info,
+        pinned_msg_id,
+        folder_id,
+        call,
+        ttl_period,
+        groupcall_default_join_as,
+        theme_emoticon,
+        requests_pending,
+        recent_requesters,
+        available_reactions,
+        reactions_limit,
+    }
+}
+
+/// Deserialize ChatFull including the constructor id.
+pub fn decode_ChatFull(mut r: Reader) -> ChatFull fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x2633421bu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChatFull_after_id(mut r)?
+}
+
+/// TL constructor `channelFull` (id 0xc4c4dd40).
+@derive(std.Show)
+pub struct ChannelFull {
+    pub can_view_participants: bool,
+    pub can_set_username: bool,
+    pub can_set_stickers: bool,
+    pub hidden_prehistory: bool,
+    pub can_set_location: bool,
+    pub has_scheduled: bool,
+    pub can_view_stats: bool,
+    pub blocked: bool,
+    pub can_delete_channel: bool,
+    pub antispam: bool,
+    pub participants_hidden: bool,
+    pub translations_disabled: bool,
+    pub stories_pinned_available: bool,
+    pub view_forum_as_messages: bool,
+    pub restricted_sponsored: bool,
+    pub can_view_revenue: bool,
+    pub paid_media_allowed: bool,
+    pub can_view_stars_revenue: bool,
+    pub paid_reactions_available: bool,
+    pub stargifts_available: bool,
+    pub paid_messages_available: bool,
+    pub has_welcome_messages: bool,
+    pub id: i64,
+    pub about: Vec<u8>,
+    pub participants_count: Option<i32>,
+    pub admins_count: Option<i32>,
+    pub kicked_count: Option<i32>,
+    pub banned_count: Option<i32>,
+    pub online_count: Option<i32>,
+    pub read_inbox_max_id: i32,
+    pub read_outbox_max_id: i32,
+    pub unread_count: i32,
+    pub chat_photo: PhotoUnion,
+    pub notify_settings: PeerNotifySettings,
+    pub exported_invite: Option<ExportedChatInviteUnion>,
+    pub bot_info: Vec<BotInfo>,
+    pub migrated_from_chat_id: Option<i64>,
+    pub migrated_from_max_id: Option<i32>,
+    pub pinned_msg_id: Option<i32>,
+    pub stickerset: Option<StickerSet>,
+    pub available_min_id: Option<i32>,
+    pub folder_id: Option<i32>,
+    pub linked_chat_id: Option<i64>,
+    pub location: Option<ChannelLocationUnion>,
+    pub slowmode_seconds: Option<i32>,
+    pub slowmode_next_send_date: Option<i32>,
+    pub stats_dc: Option<i32>,
+    pub pts: i32,
+    pub call: Option<InputGroupCallUnion>,
+    pub ttl_period: Option<i32>,
+    pub pending_suggestions: Option<Vec<Vec<u8>>>,
+    pub groupcall_default_join_as: Option<PeerUnion>,
+    pub theme_emoticon: Option<Vec<u8>>,
+    pub requests_pending: Option<i32>,
+    pub recent_requesters: Option<Vec<i64>>,
+    pub default_send_as: Option<PeerUnion>,
+    pub available_reactions: Option<ChatReactionsUnion>,
+    pub reactions_limit: Option<i32>,
+    pub stories: Option<PeerStories>,
+    pub wallpaper: Option<WallPaperUnion>,
+    pub boosts_applied: Option<i32>,
+    pub boosts_unrestrict: Option<i32>,
+    pub emojiset: Option<StickerSet>,
+    pub bot_verification: Option<BotVerification>,
+    pub stargifts_count: Option<i32>,
+    pub send_paid_messages_stars: Option<i64>,
+    pub main_tab: Option<ProfileTabUnion>,
+    pub guard_bot_id: Option<i64>,
+    pub share_theme: Option<ShareThemeUnion>,
+}
+
+/// Serialize ChannelFull.
+pub fn encode_ChannelFull(x: ChannelFull, mut w: Writer) {
+    w.write_u32(0xc4c4dd40u32)
+    let flags: u32 = 0u32
+    let flags2: u32 = 0u32
+    if x.can_view_participants { flags = flags | (1u32 << 3u32) }
+    if x.can_set_username { flags = flags | (1u32 << 6u32) }
+    if x.can_set_stickers { flags = flags | (1u32 << 7u32) }
+    if x.hidden_prehistory { flags = flags | (1u32 << 10u32) }
+    if x.can_set_location { flags = flags | (1u32 << 16u32) }
+    if x.has_scheduled { flags = flags | (1u32 << 19u32) }
+    if x.can_view_stats { flags = flags | (1u32 << 20u32) }
+    if x.blocked { flags = flags | (1u32 << 22u32) }
+    if x.can_delete_channel { flags2 = flags2 | (1u32 << 0u32) }
+    if x.antispam { flags2 = flags2 | (1u32 << 1u32) }
+    if x.participants_hidden { flags2 = flags2 | (1u32 << 2u32) }
+    if x.translations_disabled { flags2 = flags2 | (1u32 << 3u32) }
+    if x.stories_pinned_available { flags2 = flags2 | (1u32 << 5u32) }
+    if x.view_forum_as_messages { flags2 = flags2 | (1u32 << 6u32) }
+    if x.restricted_sponsored { flags2 = flags2 | (1u32 << 11u32) }
+    if x.can_view_revenue { flags2 = flags2 | (1u32 << 12u32) }
+    if x.paid_media_allowed { flags2 = flags2 | (1u32 << 14u32) }
+    if x.can_view_stars_revenue { flags2 = flags2 | (1u32 << 15u32) }
+    if x.paid_reactions_available { flags2 = flags2 | (1u32 << 16u32) }
+    if x.stargifts_available { flags2 = flags2 | (1u32 << 19u32) }
+    if x.paid_messages_available { flags2 = flags2 | (1u32 << 20u32) }
+    if x.has_welcome_messages { flags2 = flags2 | (1u32 << 24u32) }
+    if x.participants_count is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.admins_count is .Some(_) { flags = flags | (1u32 << 1u32) }
+    if x.kicked_count is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.banned_count is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.online_count is .Some(_) { flags = flags | (1u32 << 13u32) }
+    if x.exported_invite is .Some(_) { flags = flags | (1u32 << 23u32) }
+    if x.migrated_from_chat_id is .Some(_) { flags = flags | (1u32 << 4u32) }
+    if x.migrated_from_max_id is .Some(_) { flags = flags | (1u32 << 4u32) }
+    if x.pinned_msg_id is .Some(_) { flags = flags | (1u32 << 5u32) }
+    if x.stickerset is .Some(_) { flags = flags | (1u32 << 8u32) }
+    if x.available_min_id is .Some(_) { flags = flags | (1u32 << 9u32) }
+    if x.folder_id is .Some(_) { flags = flags | (1u32 << 11u32) }
+    if x.linked_chat_id is .Some(_) { flags = flags | (1u32 << 14u32) }
+    if x.location is .Some(_) { flags = flags | (1u32 << 15u32) }
+    if x.slowmode_seconds is .Some(_) { flags = flags | (1u32 << 17u32) }
+    if x.slowmode_next_send_date is .Some(_) { flags = flags | (1u32 << 18u32) }
+    if x.stats_dc is .Some(_) { flags = flags | (1u32 << 12u32) }
+    if x.call is .Some(_) { flags = flags | (1u32 << 21u32) }
+    if x.ttl_period is .Some(_) { flags = flags | (1u32 << 24u32) }
+    if x.pending_suggestions is .Some(_) { flags = flags | (1u32 << 25u32) }
+    if x.groupcall_default_join_as is .Some(_) { flags = flags | (1u32 << 26u32) }
+    if x.theme_emoticon is .Some(_) { flags = flags | (1u32 << 27u32) }
+    if x.requests_pending is .Some(_) { flags = flags | (1u32 << 28u32) }
+    if x.recent_requesters is .Some(_) { flags = flags | (1u32 << 28u32) }
+    if x.default_send_as is .Some(_) { flags = flags | (1u32 << 29u32) }
+    if x.available_reactions is .Some(_) { flags = flags | (1u32 << 30u32) }
+    if x.reactions_limit is .Some(_) { flags2 = flags2 | (1u32 << 13u32) }
+    if x.stories is .Some(_) { flags2 = flags2 | (1u32 << 4u32) }
+    if x.wallpaper is .Some(_) { flags2 = flags2 | (1u32 << 7u32) }
+    if x.boosts_applied is .Some(_) { flags2 = flags2 | (1u32 << 8u32) }
+    if x.boosts_unrestrict is .Some(_) { flags2 = flags2 | (1u32 << 9u32) }
+    if x.emojiset is .Some(_) { flags2 = flags2 | (1u32 << 10u32) }
+    if x.bot_verification is .Some(_) { flags2 = flags2 | (1u32 << 17u32) }
+    if x.stargifts_count is .Some(_) { flags2 = flags2 | (1u32 << 18u32) }
+    if x.send_paid_messages_stars is .Some(_) { flags2 = flags2 | (1u32 << 21u32) }
+    if x.main_tab is .Some(_) { flags2 = flags2 | (1u32 << 22u32) }
+    if x.guard_bot_id is .Some(_) { flags2 = flags2 | (1u32 << 23u32) }
+    if x.share_theme is .Some(_) { flags2 = flags2 | (1u32 << 25u32) }
+    w.write_u32(flags)
+    w.write_u32(flags2)
+    w.write_i64(x.id)
+    w.write_tl_bytes(x.about)
+    match x.participants_count {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.admins_count {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.kicked_count {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.banned_count {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.online_count {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    w.write_i32(x.read_inbox_max_id)
+    w.write_i32(x.read_outbox_max_id)
+    w.write_i32(x.unread_count)
+    encode_PhotoUnion(x.chat_photo, mut w)
+    encode_PeerNotifySettings(x.notify_settings, mut w)
+    match x.exported_invite {
+        .Some(v) => {
+            encode_ExportedChatInviteUnion(v, mut w)
+        }
+        .None => {}
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.bot_info.len().to_u32())
+    for i0 in 0..x.bot_info.len() {
+        encode_BotInfo(x.bot_info[i0], mut w)
+    }
+    match x.migrated_from_chat_id {
+        .Some(v) => {
+            w.write_i64(v)
+        }
+        .None => {}
+    }
+    match x.migrated_from_max_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.pinned_msg_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.stickerset {
+        .Some(v) => {
+            encode_StickerSet(v, mut w)
+        }
+        .None => {}
+    }
+    match x.available_min_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.folder_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.linked_chat_id {
+        .Some(v) => {
+            w.write_i64(v)
+        }
+        .None => {}
+    }
+    match x.location {
+        .Some(v) => {
+            encode_ChannelLocationUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.slowmode_seconds {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.slowmode_next_send_date {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.stats_dc {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    w.write_i32(x.pts)
+    match x.call {
+        .Some(v) => {
+            encode_InputGroupCallUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.ttl_period {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.pending_suggestions {
+        .Some(v) => {
+            w.write_u32(0x1cb5c415u32)
+            w.write_u32(v.len().to_u32())
+            for i0 in 0..v.len() {
+                w.write_tl_bytes(v[i0])
+            }
+        }
+        .None => {}
+    }
+    match x.groupcall_default_join_as {
+        .Some(v) => {
+            encode_PeerUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.theme_emoticon {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.requests_pending {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.recent_requesters {
+        .Some(v) => {
+            w.write_u32(0x1cb5c415u32)
+            w.write_u32(v.len().to_u32())
+            for i0 in 0..v.len() {
+                w.write_i64(v[i0])
+            }
+        }
+        .None => {}
+    }
+    match x.default_send_as {
+        .Some(v) => {
+            encode_PeerUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.available_reactions {
+        .Some(v) => {
+            encode_ChatReactionsUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.reactions_limit {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.stories {
+        .Some(v) => {
+            encode_PeerStories(v, mut w)
+        }
+        .None => {}
+    }
+    match x.wallpaper {
+        .Some(v) => {
+            encode_WallPaperUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.boosts_applied {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.boosts_unrestrict {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.emojiset {
+        .Some(v) => {
+            encode_StickerSet(v, mut w)
+        }
+        .None => {}
+    }
+    match x.bot_verification {
+        .Some(v) => {
+            encode_BotVerification(v, mut w)
+        }
+        .None => {}
+    }
+    match x.stargifts_count {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.send_paid_messages_stars {
+        .Some(v) => {
+            w.write_i64(v)
+        }
+        .None => {}
+    }
+    match x.main_tab {
+        .Some(v) => {
+            encode_ProfileTabUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.guard_bot_id {
+        .Some(v) => {
+            w.write_i64(v)
+        }
+        .None => {}
+    }
+    match x.share_theme {
+        .Some(v) => {
+            encode_ShareThemeUnion(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize ChannelFull fields after the constructor id.
+pub fn decode_ChannelFull_after_id(mut r: Reader) -> ChannelFull fails { TlError } {
+    let flags = r.read_u32()?
+    let flags2 = r.read_u32()?
+    let can_view_participants = (flags & (1u32 << 3u32)) != 0u32
+    let can_set_username = (flags & (1u32 << 6u32)) != 0u32
+    let can_set_stickers = (flags & (1u32 << 7u32)) != 0u32
+    let hidden_prehistory = (flags & (1u32 << 10u32)) != 0u32
+    let can_set_location = (flags & (1u32 << 16u32)) != 0u32
+    let has_scheduled = (flags & (1u32 << 19u32)) != 0u32
+    let can_view_stats = (flags & (1u32 << 20u32)) != 0u32
+    let blocked = (flags & (1u32 << 22u32)) != 0u32
+    let can_delete_channel = (flags2 & (1u32 << 0u32)) != 0u32
+    let antispam = (flags2 & (1u32 << 1u32)) != 0u32
+    let participants_hidden = (flags2 & (1u32 << 2u32)) != 0u32
+    let translations_disabled = (flags2 & (1u32 << 3u32)) != 0u32
+    let stories_pinned_available = (flags2 & (1u32 << 5u32)) != 0u32
+    let view_forum_as_messages = (flags2 & (1u32 << 6u32)) != 0u32
+    let restricted_sponsored = (flags2 & (1u32 << 11u32)) != 0u32
+    let can_view_revenue = (flags2 & (1u32 << 12u32)) != 0u32
+    let paid_media_allowed = (flags2 & (1u32 << 14u32)) != 0u32
+    let can_view_stars_revenue = (flags2 & (1u32 << 15u32)) != 0u32
+    let paid_reactions_available = (flags2 & (1u32 << 16u32)) != 0u32
+    let stargifts_available = (flags2 & (1u32 << 19u32)) != 0u32
+    let paid_messages_available = (flags2 & (1u32 << 20u32)) != 0u32
+    let has_welcome_messages = (flags2 & (1u32 << 24u32)) != 0u32
+    let id = r.read_i64()?
+    let about = r.read_tl_bytes()?
+    let participants_count: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        participants_count = .Some(fv)
+    }
+    let admins_count: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = r.read_i32()?
+        admins_count = .Some(fv)
+    }
+    let kicked_count: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = r.read_i32()?
+        kicked_count = .Some(fv)
+    }
+    let banned_count: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = r.read_i32()?
+        banned_count = .Some(fv)
+    }
+    let online_count: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 13u32)) != 0u32 {
+        let fv = r.read_i32()?
+        online_count = .Some(fv)
+    }
+    let read_inbox_max_id = r.read_i32()?
+    let read_outbox_max_id = r.read_i32()?
+    let unread_count = r.read_i32()?
+    let chat_photo = decode_PhotoUnion(mut r)?
+    let notify_settings = decode_PeerNotifySettings(mut r)?
+    let exported_invite: Option<ExportedChatInviteUnion> = Option<ExportedChatInviteUnion>.None
+    if (flags & (1u32 << 23u32)) != 0u32 {
+        let fv = decode_ExportedChatInviteUnion(mut r)?
+        exported_invite = .Some(fv)
+    }
+    let bot_info = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<BotInfo>()
+        for i0 in 0..n0 {
+            list0.push(decode_BotInfo(mut r)?)
+        }
+        list0
+    }
+    let migrated_from_chat_id: Option<i64> = Option<i64>.None
+    if (flags & (1u32 << 4u32)) != 0u32 {
+        let fv = r.read_i64()?
+        migrated_from_chat_id = .Some(fv)
+    }
+    let migrated_from_max_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 4u32)) != 0u32 {
+        let fv = r.read_i32()?
+        migrated_from_max_id = .Some(fv)
+    }
+    let pinned_msg_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 5u32)) != 0u32 {
+        let fv = r.read_i32()?
+        pinned_msg_id = .Some(fv)
+    }
+    let stickerset: Option<StickerSet> = Option<StickerSet>.None
+    if (flags & (1u32 << 8u32)) != 0u32 {
+        let fv = decode_StickerSet(mut r)?
+        stickerset = .Some(fv)
+    }
+    let available_min_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 9u32)) != 0u32 {
+        let fv = r.read_i32()?
+        available_min_id = .Some(fv)
+    }
+    let folder_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 11u32)) != 0u32 {
+        let fv = r.read_i32()?
+        folder_id = .Some(fv)
+    }
+    let linked_chat_id: Option<i64> = Option<i64>.None
+    if (flags & (1u32 << 14u32)) != 0u32 {
+        let fv = r.read_i64()?
+        linked_chat_id = .Some(fv)
+    }
+    let location: Option<ChannelLocationUnion> = Option<ChannelLocationUnion>.None
+    if (flags & (1u32 << 15u32)) != 0u32 {
+        let fv = decode_ChannelLocationUnion(mut r)?
+        location = .Some(fv)
+    }
+    let slowmode_seconds: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 17u32)) != 0u32 {
+        let fv = r.read_i32()?
+        slowmode_seconds = .Some(fv)
+    }
+    let slowmode_next_send_date: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 18u32)) != 0u32 {
+        let fv = r.read_i32()?
+        slowmode_next_send_date = .Some(fv)
+    }
+    let stats_dc: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 12u32)) != 0u32 {
+        let fv = r.read_i32()?
+        stats_dc = .Some(fv)
+    }
+    let pts = r.read_i32()?
+    let call: Option<InputGroupCallUnion> = Option<InputGroupCallUnion>.None
+    if (flags & (1u32 << 21u32)) != 0u32 {
+        let fv = decode_InputGroupCallUnion(mut r)?
+        call = .Some(fv)
+    }
+    let ttl_period: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 24u32)) != 0u32 {
+        let fv = r.read_i32()?
+        ttl_period = .Some(fv)
+    }
+    let pending_suggestions: Option<Vec<Vec<u8>>> = Option<Vec<Vec<u8>>>.None
+    if (flags & (1u32 << 25u32)) != 0u32 {
+        let fv = {
+            let vid0 = r.read_u32()?
+            if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+            let n0 = r.read_u32()?.to_u64()
+            if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+            let list0 = Vec.new<Vec<u8>>()
+            for i0 in 0..n0 {
+                list0.push(r.read_tl_bytes()?)
+            }
+            list0
+        }
+        pending_suggestions = .Some(fv)
+    }
+    let groupcall_default_join_as: Option<PeerUnion> = Option<PeerUnion>.None
+    if (flags & (1u32 << 26u32)) != 0u32 {
+        let fv = decode_PeerUnion(mut r)?
+        groupcall_default_join_as = .Some(fv)
+    }
+    let theme_emoticon: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 27u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        theme_emoticon = .Some(fv)
+    }
+    let requests_pending: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 28u32)) != 0u32 {
+        let fv = r.read_i32()?
+        requests_pending = .Some(fv)
+    }
+    let recent_requesters: Option<Vec<i64>> = Option<Vec<i64>>.None
+    if (flags & (1u32 << 28u32)) != 0u32 {
+        let fv = {
+            let vid0 = r.read_u32()?
+            if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+            let n0 = r.read_u32()?.to_u64()
+            if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+            let list0 = Vec.new<i64>()
+            for i0 in 0..n0 {
+                list0.push(r.read_i64()?)
+            }
+            list0
+        }
+        recent_requesters = .Some(fv)
+    }
+    let default_send_as: Option<PeerUnion> = Option<PeerUnion>.None
+    if (flags & (1u32 << 29u32)) != 0u32 {
+        let fv = decode_PeerUnion(mut r)?
+        default_send_as = .Some(fv)
+    }
+    let available_reactions: Option<ChatReactionsUnion> = Option<ChatReactionsUnion>.None
+    if (flags & (1u32 << 30u32)) != 0u32 {
+        let fv = decode_ChatReactionsUnion(mut r)?
+        available_reactions = .Some(fv)
+    }
+    let reactions_limit: Option<i32> = Option<i32>.None
+    if (flags2 & (1u32 << 13u32)) != 0u32 {
+        let fv = r.read_i32()?
+        reactions_limit = .Some(fv)
+    }
+    let stories: Option<PeerStories> = Option<PeerStories>.None
+    if (flags2 & (1u32 << 4u32)) != 0u32 {
+        let fv = decode_PeerStories(mut r)?
+        stories = .Some(fv)
+    }
+    let wallpaper: Option<WallPaperUnion> = Option<WallPaperUnion>.None
+    if (flags2 & (1u32 << 7u32)) != 0u32 {
+        let fv = decode_WallPaperUnion(mut r)?
+        wallpaper = .Some(fv)
+    }
+    let boosts_applied: Option<i32> = Option<i32>.None
+    if (flags2 & (1u32 << 8u32)) != 0u32 {
+        let fv = r.read_i32()?
+        boosts_applied = .Some(fv)
+    }
+    let boosts_unrestrict: Option<i32> = Option<i32>.None
+    if (flags2 & (1u32 << 9u32)) != 0u32 {
+        let fv = r.read_i32()?
+        boosts_unrestrict = .Some(fv)
+    }
+    let emojiset: Option<StickerSet> = Option<StickerSet>.None
+    if (flags2 & (1u32 << 10u32)) != 0u32 {
+        let fv = decode_StickerSet(mut r)?
+        emojiset = .Some(fv)
+    }
+    let bot_verification: Option<BotVerification> = Option<BotVerification>.None
+    if (flags2 & (1u32 << 17u32)) != 0u32 {
+        let fv = decode_BotVerification(mut r)?
+        bot_verification = .Some(fv)
+    }
+    let stargifts_count: Option<i32> = Option<i32>.None
+    if (flags2 & (1u32 << 18u32)) != 0u32 {
+        let fv = r.read_i32()?
+        stargifts_count = .Some(fv)
+    }
+    let send_paid_messages_stars: Option<i64> = Option<i64>.None
+    if (flags2 & (1u32 << 21u32)) != 0u32 {
+        let fv = r.read_i64()?
+        send_paid_messages_stars = .Some(fv)
+    }
+    let main_tab: Option<ProfileTabUnion> = Option<ProfileTabUnion>.None
+    if (flags2 & (1u32 << 22u32)) != 0u32 {
+        let fv = decode_ProfileTabUnion(mut r)?
+        main_tab = .Some(fv)
+    }
+    let guard_bot_id: Option<i64> = Option<i64>.None
+    if (flags2 & (1u32 << 23u32)) != 0u32 {
+        let fv = r.read_i64()?
+        guard_bot_id = .Some(fv)
+    }
+    let share_theme: Option<ShareThemeUnion> = Option<ShareThemeUnion>.None
+    if (flags2 & (1u32 << 25u32)) != 0u32 {
+        let fv = decode_ShareThemeUnion(mut r)?
+        share_theme = .Some(fv)
+    }
+    ChannelFull {
+        can_view_participants,
+        can_set_username,
+        can_set_stickers,
+        hidden_prehistory,
+        can_set_location,
+        has_scheduled,
+        can_view_stats,
+        blocked,
+        can_delete_channel,
+        antispam,
+        participants_hidden,
+        translations_disabled,
+        stories_pinned_available,
+        view_forum_as_messages,
+        restricted_sponsored,
+        can_view_revenue,
+        paid_media_allowed,
+        can_view_stars_revenue,
+        paid_reactions_available,
+        stargifts_available,
+        paid_messages_available,
+        has_welcome_messages,
+        id,
+        about,
+        participants_count,
+        admins_count,
+        kicked_count,
+        banned_count,
+        online_count,
+        read_inbox_max_id,
+        read_outbox_max_id,
+        unread_count,
+        chat_photo,
+        notify_settings,
+        exported_invite,
+        bot_info,
+        migrated_from_chat_id,
+        migrated_from_max_id,
+        pinned_msg_id,
+        stickerset,
+        available_min_id,
+        folder_id,
+        linked_chat_id,
+        location,
+        slowmode_seconds,
+        slowmode_next_send_date,
+        stats_dc,
+        pts,
+        call,
+        ttl_period,
+        pending_suggestions,
+        groupcall_default_join_as,
+        theme_emoticon,
+        requests_pending,
+        recent_requesters,
+        default_send_as,
+        available_reactions,
+        reactions_limit,
+        stories,
+        wallpaper,
+        boosts_applied,
+        boosts_unrestrict,
+        emojiset,
+        bot_verification,
+        stargifts_count,
+        send_paid_messages_stars,
+        main_tab,
+        guard_bot_id,
+        share_theme,
+    }
+}
+
+/// Deserialize ChannelFull including the constructor id.
+pub fn decode_ChannelFull(mut r: Reader) -> ChannelFull fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xc4c4dd40u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelFull_after_id(mut r)?
+}
+
+/// TL constructor `communityFull` (id 0x706702fb).
+@derive(std.Show)
+pub struct CommunityFull {
+    pub id: i64,
+    pub about: Vec<u8>,
+    pub chat_photo: PhotoUnion,
+    pub linked_peers: Vec<CommunityPeer>,
+    pub notify_settings: Option<PeerNotifySettings>,
+    pub admins_count: Option<i32>,
+    pub kicked_count: Option<i32>,
+    pub peer_link_requests_pending: Option<i32>,
+}
+
+/// Serialize CommunityFull.
+pub fn encode_CommunityFull(x: CommunityFull, mut w: Writer) {
+    w.write_u32(0x706702fbu32)
+    let flags: u32 = 0u32
+    if x.notify_settings is .Some(_) { flags = flags | (1u32 << 3u32) }
+    if x.admins_count is .Some(_) { flags = flags | (1u32 << 1u32) }
+    if x.kicked_count is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.peer_link_requests_pending is .Some(_) { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    w.write_i64(x.id)
+    w.write_tl_bytes(x.about)
+    encode_PhotoUnion(x.chat_photo, mut w)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.linked_peers.len().to_u32())
+    for i0 in 0..x.linked_peers.len() {
+        encode_CommunityPeer(x.linked_peers[i0], mut w)
+    }
+    match x.notify_settings {
+        .Some(v) => {
+            encode_PeerNotifySettings(v, mut w)
+        }
+        .None => {}
+    }
+    match x.admins_count {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.kicked_count {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.peer_link_requests_pending {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize CommunityFull fields after the constructor id.
+pub fn decode_CommunityFull_after_id(mut r: Reader) -> CommunityFull fails { TlError } {
+    let flags = r.read_u32()?
+    let id = r.read_i64()?
+    let about = r.read_tl_bytes()?
+    let chat_photo = decode_PhotoUnion(mut r)?
+    let linked_peers = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<CommunityPeer>()
+        for i0 in 0..n0 {
+            list0.push(decode_CommunityPeer(mut r)?)
+        }
+        list0
+    }
+    let notify_settings: Option<PeerNotifySettings> = Option<PeerNotifySettings>.None
+    if (flags & (1u32 << 3u32)) != 0u32 {
+        let fv = decode_PeerNotifySettings(mut r)?
+        notify_settings = .Some(fv)
+    }
+    let admins_count: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = r.read_i32()?
+        admins_count = .Some(fv)
+    }
+    let kicked_count: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = r.read_i32()?
+        kicked_count = .Some(fv)
+    }
+    let peer_link_requests_pending: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        peer_link_requests_pending = .Some(fv)
+    }
+    CommunityFull {
+        id,
+        about,
+        chat_photo,
+        linked_peers,
+        notify_settings,
+        admins_count,
+        kicked_count,
+        peer_link_requests_pending,
+    }
+}
+
+/// Deserialize CommunityFull including the constructor id.
+pub fn decode_CommunityFull(mut r: Reader) -> CommunityFull fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x706702fbu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_CommunityFull_after_id(mut r)?
+}
+
 /// TL constructor `chatParticipant` (id 0x38e79fde).
 @derive(std.Show)
 pub struct ChatParticipant {
@@ -12211,6 +13318,164 @@ pub fn decode_ContactsContacts(mut r: Reader) -> ContactsContacts fails { TlErro
     decode_ContactsContacts_after_id(mut r)?
 }
 
+/// TL constructor `contacts.blocked` (id 0x0ade1591).
+@derive(std.Show)
+pub struct ContactsBlocked {
+    pub blocked: Vec<PeerBlocked>,
+    pub chats: Vec<ChatUnion>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize ContactsBlocked.
+pub fn encode_ContactsBlocked(x: ContactsBlocked, mut w: Writer) {
+    w.write_u32(0x0ade1591u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.blocked.len().to_u32())
+    for i0 in 0..x.blocked.len() {
+        encode_PeerBlocked(x.blocked[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.chats.len().to_u32())
+    for i0 in 0..x.chats.len() {
+        encode_ChatUnion(x.chats[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize ContactsBlocked fields after the constructor id.
+pub fn decode_ContactsBlocked_after_id(mut r: Reader) -> ContactsBlocked fails { TlError } {
+    let blocked = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<PeerBlocked>()
+        for i0 in 0..n0 {
+            list0.push(decode_PeerBlocked(mut r)?)
+        }
+        list0
+    }
+    let chats = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChatUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChatUnion(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    ContactsBlocked {
+        blocked,
+        chats,
+        users,
+    }
+}
+
+/// Deserialize ContactsBlocked including the constructor id.
+pub fn decode_ContactsBlocked(mut r: Reader) -> ContactsBlocked fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x0ade1591u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsBlocked_after_id(mut r)?
+}
+
+/// TL constructor `contacts.blockedSlice` (id 0xe1664194).
+@derive(std.Show)
+pub struct ContactsBlockedSlice {
+    pub count: i32,
+    pub blocked: Vec<PeerBlocked>,
+    pub chats: Vec<ChatUnion>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize ContactsBlockedSlice.
+pub fn encode_ContactsBlockedSlice(x: ContactsBlockedSlice, mut w: Writer) {
+    w.write_u32(0xe1664194u32)
+    w.write_i32(x.count)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.blocked.len().to_u32())
+    for i0 in 0..x.blocked.len() {
+        encode_PeerBlocked(x.blocked[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.chats.len().to_u32())
+    for i0 in 0..x.chats.len() {
+        encode_ChatUnion(x.chats[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize ContactsBlockedSlice fields after the constructor id.
+pub fn decode_ContactsBlockedSlice_after_id(mut r: Reader) -> ContactsBlockedSlice fails { TlError } {
+    let count = r.read_i32()?
+    let blocked = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<PeerBlocked>()
+        for i0 in 0..n0 {
+            list0.push(decode_PeerBlocked(mut r)?)
+        }
+        list0
+    }
+    let chats = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChatUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChatUnion(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    ContactsBlockedSlice {
+        count,
+        blocked,
+        chats,
+        users,
+    }
+}
+
+/// Deserialize ContactsBlockedSlice including the constructor id.
+pub fn decode_ContactsBlockedSlice(mut r: Reader) -> ContactsBlockedSlice fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe1664194u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsBlockedSlice_after_id(mut r)?
+}
+
 /// TL constructor `messages.dialogs` (id 0x2dfdd993).
 @derive(std.Show)
 pub struct MessagesDialogs {
@@ -12972,6 +14237,69 @@ pub fn decode_MessagesChatsSlice(mut r: Reader) -> MessagesChatsSlice fails { Tl
     let id = r.read_u32()?
     if id != 0x9cd81144u32 { fail TlError { at: r.pos - 4u64 } }
     decode_MessagesChatsSlice_after_id(mut r)?
+}
+
+/// TL constructor `messages.chatFull` (id 0xe5d7d19c).
+@derive(std.Show)
+pub struct MessagesChatFull {
+    pub full_chat: ChatFullUnion,
+    pub chats: Vec<ChatUnion>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize MessagesChatFull.
+pub fn encode_MessagesChatFull(x: MessagesChatFull, mut w: Writer) {
+    w.write_u32(0xe5d7d19cu32)
+    encode_ChatFullUnion(x.full_chat, mut w)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.chats.len().to_u32())
+    for i0 in 0..x.chats.len() {
+        encode_ChatUnion(x.chats[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize MessagesChatFull fields after the constructor id.
+pub fn decode_MessagesChatFull_after_id(mut r: Reader) -> MessagesChatFull fails { TlError } {
+    let full_chat = decode_ChatFullUnion(mut r)?
+    let chats = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChatUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChatUnion(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    MessagesChatFull {
+        full_chat,
+        chats,
+        users,
+    }
+}
+
+/// Deserialize MessagesChatFull including the constructor id.
+pub fn decode_MessagesChatFull(mut r: Reader) -> MessagesChatFull fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe5d7d19cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesChatFull_after_id(mut r)?
 }
 
 /// TL constructor `inputMessagesFilterEmpty` (id 0x57e2f66c).
@@ -24050,6 +25378,101 @@ pub fn decode_SendMessageStopDraftAction(mut r: Reader) -> SendMessageStopDraftA
     decode_SendMessageStopDraftAction_after_id(mut r)?
 }
 
+/// TL constructor `contacts.found` (id 0xb3134d9d).
+@derive(std.Show)
+pub struct ContactsFound {
+    pub my_results: Vec<PeerUnion>,
+    pub results: Vec<PeerUnion>,
+    pub chats: Vec<ChatUnion>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize ContactsFound.
+pub fn encode_ContactsFound(x: ContactsFound, mut w: Writer) {
+    w.write_u32(0xb3134d9du32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.my_results.len().to_u32())
+    for i0 in 0..x.my_results.len() {
+        encode_PeerUnion(x.my_results[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.results.len().to_u32())
+    for i0 in 0..x.results.len() {
+        encode_PeerUnion(x.results[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.chats.len().to_u32())
+    for i0 in 0..x.chats.len() {
+        encode_ChatUnion(x.chats[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize ContactsFound fields after the constructor id.
+pub fn decode_ContactsFound_after_id(mut r: Reader) -> ContactsFound fails { TlError } {
+    let my_results = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<PeerUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_PeerUnion(mut r)?)
+        }
+        list0
+    }
+    let results = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<PeerUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_PeerUnion(mut r)?)
+        }
+        list0
+    }
+    let chats = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChatUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChatUnion(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    ContactsFound {
+        my_results,
+        results,
+        chats,
+        users,
+    }
+}
+
+/// Deserialize ContactsFound including the constructor id.
+pub fn decode_ContactsFound(mut r: Reader) -> ContactsFound fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb3134d9du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsFound_after_id(mut r)?
+}
+
 /// TL constructor `privacyKeyStatusTimestamp` (id 0xbc2eab30).
 @derive(std.Show)
 pub struct PrivacyKeyStatusTimestamp {
@@ -25802,6 +27225,60 @@ pub fn decode_AccountPassword(mut r: Reader) -> AccountPassword fails { TlError 
     let id = r.read_u32()?
     if id != 0x957b50fbu32 { fail TlError { at: r.pos - 4u64 } }
     decode_AccountPassword_after_id(mut r)?
+}
+
+/// TL constructor `account.passwordSettings` (id 0x9a5c33e5).
+@derive(std.Show)
+pub struct AccountPasswordSettings {
+    pub email: Option<Vec<u8>>,
+    pub secure_settings: Option<SecureSecretSettings>,
+}
+
+/// Serialize AccountPasswordSettings.
+pub fn encode_AccountPasswordSettings(x: AccountPasswordSettings, mut w: Writer) {
+    w.write_u32(0x9a5c33e5u32)
+    let flags: u32 = 0u32
+    if x.email is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.secure_settings is .Some(_) { flags = flags | (1u32 << 1u32) }
+    w.write_u32(flags)
+    match x.email {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    match x.secure_settings {
+        .Some(v) => {
+            encode_SecureSecretSettings(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize AccountPasswordSettings fields after the constructor id.
+pub fn decode_AccountPasswordSettings_after_id(mut r: Reader) -> AccountPasswordSettings fails { TlError } {
+    let flags = r.read_u32()?
+    let email: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        email = .Some(fv)
+    }
+    let secure_settings: Option<SecureSecretSettings> = Option<SecureSecretSettings>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = decode_SecureSecretSettings(mut r)?
+        secure_settings = .Some(fv)
+    }
+    AccountPasswordSettings {
+        email,
+        secure_settings,
+    }
+}
+
+/// Deserialize AccountPasswordSettings including the constructor id.
+pub fn decode_AccountPasswordSettings(mut r: Reader) -> AccountPasswordSettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9a5c33e5u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountPasswordSettings_after_id(mut r)?
 }
 
 /// TL constructor `account.passwordInputSettings` (id 0xc23727c9).
@@ -37606,6 +39083,60 @@ pub fn decode_FolderPeer(mut r: Reader) -> FolderPeer fails { TlError } {
     decode_FolderPeer_after_id(mut r)?
 }
 
+/// TL constructor `channelLocationEmpty` (id 0xbfb5ad8b).
+@derive(std.Show)
+pub struct ChannelLocationEmpty {
+}
+
+/// Serialize ChannelLocationEmpty.
+pub fn encode_ChannelLocationEmpty(x: ChannelLocationEmpty, mut w: Writer) {
+    w.write_u32(0xbfb5ad8bu32)
+}
+
+/// Deserialize ChannelLocationEmpty fields after the constructor id.
+pub fn decode_ChannelLocationEmpty_after_id(mut r: Reader) -> ChannelLocationEmpty fails { TlError } {
+    ChannelLocationEmpty {
+    }
+}
+
+/// Deserialize ChannelLocationEmpty including the constructor id.
+pub fn decode_ChannelLocationEmpty(mut r: Reader) -> ChannelLocationEmpty fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xbfb5ad8bu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelLocationEmpty_after_id(mut r)?
+}
+
+/// TL constructor `channelLocation` (id 0x209b82db).
+@derive(std.Show)
+pub struct ChannelLocation {
+    pub geo_point: GeoPointUnion,
+    pub address: Vec<u8>,
+}
+
+/// Serialize ChannelLocation.
+pub fn encode_ChannelLocation(x: ChannelLocation, mut w: Writer) {
+    w.write_u32(0x209b82dbu32)
+    encode_GeoPointUnion(x.geo_point, mut w)
+    w.write_tl_bytes(x.address)
+}
+
+/// Deserialize ChannelLocation fields after the constructor id.
+pub fn decode_ChannelLocation_after_id(mut r: Reader) -> ChannelLocation fails { TlError } {
+    let geo_point = decode_GeoPointUnion(mut r)?
+    let address = r.read_tl_bytes()?
+    ChannelLocation {
+        geo_point,
+        address,
+    }
+}
+
+/// Deserialize ChannelLocation including the constructor id.
+pub fn decode_ChannelLocation(mut r: Reader) -> ChannelLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x209b82dbu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelLocation_after_id(mut r)?
+}
+
 /// TL constructor `peerLocated` (id 0xca461b5d).
 @derive(std.Show)
 pub struct PeerLocated {
@@ -39213,6 +40744,37 @@ pub fn decode_MessageReplies(mut r: Reader) -> MessageReplies fails { TlError } 
     decode_MessageReplies_after_id(mut r)?
 }
 
+/// TL constructor `peerBlocked` (id 0xe8fd8014).
+@derive(std.Show)
+pub struct PeerBlocked {
+    pub peer_id: PeerUnion,
+    pub date: i32,
+}
+
+/// Serialize PeerBlocked.
+pub fn encode_PeerBlocked(x: PeerBlocked, mut w: Writer) {
+    w.write_u32(0xe8fd8014u32)
+    encode_PeerUnion(x.peer_id, mut w)
+    w.write_i32(x.date)
+}
+
+/// Deserialize PeerBlocked fields after the constructor id.
+pub fn decode_PeerBlocked_after_id(mut r: Reader) -> PeerBlocked fails { TlError } {
+    let peer_id = decode_PeerUnion(mut r)?
+    let date = r.read_i32()?
+    PeerBlocked {
+        peer_id,
+        date,
+    }
+}
+
+/// Deserialize PeerBlocked including the constructor id.
+pub fn decode_PeerBlocked(mut r: Reader) -> PeerBlocked fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe8fd8014u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_PeerBlocked_after_id(mut r)?
+}
+
 /// TL constructor `groupCallDiscarded` (id 0x7780bcb4).
 @derive(std.Show)
 pub struct GroupCallDiscarded {
@@ -40103,6 +41665,69 @@ pub fn decode_UsersUserFull(mut r: Reader) -> UsersUserFull fails { TlError } {
     decode_UsersUserFull_after_id(mut r)?
 }
 
+/// TL constructor `messages.peerSettings` (id 0x6880b94d).
+@derive(std.Show)
+pub struct MessagesPeerSettings {
+    pub settings: PeerSettings,
+    pub chats: Vec<ChatUnion>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize MessagesPeerSettings.
+pub fn encode_MessagesPeerSettings(x: MessagesPeerSettings, mut w: Writer) {
+    w.write_u32(0x6880b94du32)
+    encode_PeerSettings(x.settings, mut w)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.chats.len().to_u32())
+    for i0 in 0..x.chats.len() {
+        encode_ChatUnion(x.chats[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize MessagesPeerSettings fields after the constructor id.
+pub fn decode_MessagesPeerSettings_after_id(mut r: Reader) -> MessagesPeerSettings fails { TlError } {
+    let settings = decode_PeerSettings(mut r)?
+    let chats = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChatUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChatUnion(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    MessagesPeerSettings {
+        settings,
+        chats,
+        users,
+    }
+}
+
+/// Deserialize MessagesPeerSettings including the constructor id.
+pub fn decode_MessagesPeerSettings(mut r: Reader) -> MessagesPeerSettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x6880b94du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesPeerSettings_after_id(mut r)?
+}
+
 /// TL constructor `auth.loggedOut` (id 0xc3a2835f).
 @derive(std.Show)
 pub struct AuthLoggedOut {
@@ -40819,6 +42444,100 @@ pub fn decode_ReactionPaid(mut r: Reader) -> ReactionPaid fails { TlError } {
     let id = r.read_u32()?
     if id != 0x523da4ebu32 { fail TlError { at: r.pos - 4u64 } }
     decode_ReactionPaid_after_id(mut r)?
+}
+
+/// TL constructor `chatReactionsNone` (id 0xeafc32bc).
+@derive(std.Show)
+pub struct ChatReactionsNone {
+}
+
+/// Serialize ChatReactionsNone.
+pub fn encode_ChatReactionsNone(x: ChatReactionsNone, mut w: Writer) {
+    w.write_u32(0xeafc32bcu32)
+}
+
+/// Deserialize ChatReactionsNone fields after the constructor id.
+pub fn decode_ChatReactionsNone_after_id(mut r: Reader) -> ChatReactionsNone fails { TlError } {
+    ChatReactionsNone {
+    }
+}
+
+/// Deserialize ChatReactionsNone including the constructor id.
+pub fn decode_ChatReactionsNone(mut r: Reader) -> ChatReactionsNone fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xeafc32bcu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChatReactionsNone_after_id(mut r)?
+}
+
+/// TL constructor `chatReactionsAll` (id 0x52928bca).
+@derive(std.Show)
+pub struct ChatReactionsAll {
+    pub allow_custom: bool,
+}
+
+/// Serialize ChatReactionsAll.
+pub fn encode_ChatReactionsAll(x: ChatReactionsAll, mut w: Writer) {
+    w.write_u32(0x52928bcau32)
+    let flags: u32 = 0u32
+    if x.allow_custom { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+}
+
+/// Deserialize ChatReactionsAll fields after the constructor id.
+pub fn decode_ChatReactionsAll_after_id(mut r: Reader) -> ChatReactionsAll fails { TlError } {
+    let flags = r.read_u32()?
+    let allow_custom = (flags & (1u32 << 0u32)) != 0u32
+    ChatReactionsAll {
+        allow_custom,
+    }
+}
+
+/// Deserialize ChatReactionsAll including the constructor id.
+pub fn decode_ChatReactionsAll(mut r: Reader) -> ChatReactionsAll fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x52928bcau32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChatReactionsAll_after_id(mut r)?
+}
+
+/// TL constructor `chatReactionsSome` (id 0x661d4037).
+@derive(std.Show)
+pub struct ChatReactionsSome {
+    pub reactions: Vec<ReactionUnion>,
+}
+
+/// Serialize ChatReactionsSome.
+pub fn encode_ChatReactionsSome(x: ChatReactionsSome, mut w: Writer) {
+    w.write_u32(0x661d4037u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.reactions.len().to_u32())
+    for i0 in 0..x.reactions.len() {
+        encode_ReactionUnion(x.reactions[i0], mut w)
+    }
+}
+
+/// Deserialize ChatReactionsSome fields after the constructor id.
+pub fn decode_ChatReactionsSome_after_id(mut r: Reader) -> ChatReactionsSome fails { TlError } {
+    let reactions = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ReactionUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ReactionUnion(mut r)?)
+        }
+        list0
+    }
+    ChatReactionsSome {
+        reactions,
+    }
+}
+
+/// Deserialize ChatReactionsSome including the constructor id.
+pub fn decode_ChatReactionsSome(mut r: Reader) -> ChatReactionsSome fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x661d4037u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChatReactionsSome_after_id(mut r)?
 }
 
 /// TL constructor `emailVerificationCode` (id 0x922e55a9).
@@ -48011,6 +49730,54 @@ pub fn decode_RichMessage(mut r: Reader) -> RichMessage fails { TlError } {
     decode_RichMessage_after_id(mut r)?
 }
 
+/// TL constructor `communityPeer` (id 0x76141ebd).
+@derive(std.Show)
+pub struct CommunityPeer {
+    pub can_view_history: bool,
+    pub visible: Option<bool>,
+    pub peer: PeerUnion,
+}
+
+/// Serialize CommunityPeer.
+pub fn encode_CommunityPeer(x: CommunityPeer, mut w: Writer) {
+    w.write_u32(0x76141ebdu32)
+    let flags: u32 = 0u32
+    if x.can_view_history { flags = flags | (1u32 << 2u32) }
+    if x.visible is .Some(_) { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    match x.visible {
+        .Some(v) => {
+            w.write_u32(if v { 0x997275b5u32 } else { 0xbc799737u32 })
+        }
+        .None => {}
+    }
+    encode_PeerUnion(x.peer, mut w)
+}
+
+/// Deserialize CommunityPeer fields after the constructor id.
+pub fn decode_CommunityPeer_after_id(mut r: Reader) -> CommunityPeer fails { TlError } {
+    let flags = r.read_u32()?
+    let can_view_history = (flags & (1u32 << 2u32)) != 0u32
+    let visible: Option<bool> = Option<bool>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+        visible = .Some(fv)
+    }
+    let peer = decode_PeerUnion(mut r)?
+    CommunityPeer {
+        can_view_history,
+        visible,
+        peer,
+    }
+}
+
+/// Deserialize CommunityPeer including the constructor id.
+pub fn decode_CommunityPeer(mut r: Reader) -> CommunityPeer fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x76141ebdu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_CommunityPeer_after_id(mut r)?
+}
+
 /// TL constructor `ephemeralMessage` (id 0xdd27bee9).
 @derive(std.Show)
 pub struct EphemeralMessage {
@@ -51636,6 +53403,33 @@ pub fn decode_AccountUpdateStatus(mut r: Reader) -> AccountUpdateStatus fails { 
     decode_AccountUpdateStatus_after_id(mut r)?
 }
 
+/// TL constructor `account.updateUsername` (id 0x3e0bdd7c).
+@derive(std.Show)
+pub struct AccountUpdateUsername {
+    pub username: Vec<u8>,
+}
+
+/// Serialize AccountUpdateUsername.
+pub fn encode_AccountUpdateUsername(x: AccountUpdateUsername, mut w: Writer) {
+    w.write_u32(0x3e0bdd7cu32)
+    w.write_tl_bytes(x.username)
+}
+
+/// Deserialize AccountUpdateUsername fields after the constructor id.
+pub fn decode_AccountUpdateUsername_after_id(mut r: Reader) -> AccountUpdateUsername fails { TlError } {
+    let username = r.read_tl_bytes()?
+    AccountUpdateUsername {
+        username,
+    }
+}
+
+/// Deserialize AccountUpdateUsername including the constructor id.
+pub fn decode_AccountUpdateUsername(mut r: Reader) -> AccountUpdateUsername fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x3e0bdd7cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountUpdateUsername_after_id(mut r)?
+}
+
 /// TL constructor `account.getPassword` (id 0x548a30f5).
 @derive(std.Show)
 pub struct AccountGetPassword {
@@ -51657,6 +53451,33 @@ pub fn decode_AccountGetPassword(mut r: Reader) -> AccountGetPassword fails { Tl
     let id = r.read_u32()?
     if id != 0x548a30f5u32 { fail TlError { at: r.pos - 4u64 } }
     decode_AccountGetPassword_after_id(mut r)?
+}
+
+/// TL constructor `account.getPasswordSettings` (id 0x9cd4eaf9).
+@derive(std.Show)
+pub struct AccountGetPasswordSettings {
+    pub password: InputCheckPasswordSRPUnion,
+}
+
+/// Serialize AccountGetPasswordSettings.
+pub fn encode_AccountGetPasswordSettings(x: AccountGetPasswordSettings, mut w: Writer) {
+    w.write_u32(0x9cd4eaf9u32)
+    encode_InputCheckPasswordSRPUnion(x.password, mut w)
+}
+
+/// Deserialize AccountGetPasswordSettings fields after the constructor id.
+pub fn decode_AccountGetPasswordSettings_after_id(mut r: Reader) -> AccountGetPasswordSettings fails { TlError } {
+    let password = decode_InputCheckPasswordSRPUnion(mut r)?
+    AccountGetPasswordSettings {
+        password,
+    }
+}
+
+/// Deserialize AccountGetPasswordSettings including the constructor id.
+pub fn decode_AccountGetPasswordSettings(mut r: Reader) -> AccountGetPasswordSettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9cd4eaf9u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountGetPasswordSettings_after_id(mut r)?
 }
 
 /// TL constructor `users.getUsers` (id 0x0d91a548).
@@ -51752,6 +53573,127 @@ pub fn decode_ContactsGetContacts(mut r: Reader) -> ContactsGetContacts fails { 
     let id = r.read_u32()?
     if id != 0x5dd69e12u32 { fail TlError { at: r.pos - 4u64 } }
     decode_ContactsGetContacts_after_id(mut r)?
+}
+
+/// TL constructor `contacts.deleteContacts` (id 0x096a0e00).
+@derive(std.Show)
+pub struct ContactsDeleteContacts {
+    pub id: Vec<InputUserUnion>,
+}
+
+/// Serialize ContactsDeleteContacts.
+pub fn encode_ContactsDeleteContacts(x: ContactsDeleteContacts, mut w: Writer) {
+    w.write_u32(0x096a0e00u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.id.len().to_u32())
+    for i0 in 0..x.id.len() {
+        encode_InputUserUnion(x.id[i0], mut w)
+    }
+}
+
+/// Deserialize ContactsDeleteContacts fields after the constructor id.
+pub fn decode_ContactsDeleteContacts_after_id(mut r: Reader) -> ContactsDeleteContacts fails { TlError } {
+    let id = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<InputUserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_InputUserUnion(mut r)?)
+        }
+        list0
+    }
+    ContactsDeleteContacts {
+        id,
+    }
+}
+
+/// Deserialize ContactsDeleteContacts including the constructor id.
+pub fn decode_ContactsDeleteContacts(mut r: Reader) -> ContactsDeleteContacts fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x096a0e00u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsDeleteContacts_after_id(mut r)?
+}
+
+/// TL constructor `contacts.getBlocked` (id 0x9a868f80).
+@derive(std.Show)
+pub struct ContactsGetBlocked {
+    pub my_stories_from: bool,
+    pub offset: i32,
+    pub limit: i32,
+}
+
+/// Serialize ContactsGetBlocked.
+pub fn encode_ContactsGetBlocked(x: ContactsGetBlocked, mut w: Writer) {
+    w.write_u32(0x9a868f80u32)
+    let flags: u32 = 0u32
+    if x.my_stories_from { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    w.write_i32(x.offset)
+    w.write_i32(x.limit)
+}
+
+/// Deserialize ContactsGetBlocked fields after the constructor id.
+pub fn decode_ContactsGetBlocked_after_id(mut r: Reader) -> ContactsGetBlocked fails { TlError } {
+    let flags = r.read_u32()?
+    let my_stories_from = (flags & (1u32 << 0u32)) != 0u32
+    let offset = r.read_i32()?
+    let limit = r.read_i32()?
+    ContactsGetBlocked {
+        my_stories_from,
+        offset,
+        limit,
+    }
+}
+
+/// Deserialize ContactsGetBlocked including the constructor id.
+pub fn decode_ContactsGetBlocked(mut r: Reader) -> ContactsGetBlocked fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9a868f80u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsGetBlocked_after_id(mut r)?
+}
+
+/// TL constructor `contacts.search` (id 0x05f58d0f).
+@derive(std.Show)
+pub struct ContactsSearch {
+    pub broadcasts: bool,
+    pub bots: bool,
+    pub q: Vec<u8>,
+    pub limit: i32,
+}
+
+/// Serialize ContactsSearch.
+pub fn encode_ContactsSearch(x: ContactsSearch, mut w: Writer) {
+    w.write_u32(0x05f58d0fu32)
+    let flags: u32 = 0u32
+    if x.broadcasts { flags = flags | (1u32 << 0u32) }
+    if x.bots { flags = flags | (1u32 << 1u32) }
+    w.write_u32(flags)
+    w.write_tl_bytes(x.q)
+    w.write_i32(x.limit)
+}
+
+/// Deserialize ContactsSearch fields after the constructor id.
+pub fn decode_ContactsSearch_after_id(mut r: Reader) -> ContactsSearch fails { TlError } {
+    let flags = r.read_u32()?
+    let broadcasts = (flags & (1u32 << 0u32)) != 0u32
+    let bots = (flags & (1u32 << 1u32)) != 0u32
+    let q = r.read_tl_bytes()?
+    let limit = r.read_i32()?
+    ContactsSearch {
+        broadcasts,
+        bots,
+        q,
+        limit,
+    }
+}
+
+/// Deserialize ContactsSearch including the constructor id.
+pub fn decode_ContactsSearch(mut r: Reader) -> ContactsSearch fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x05f58d0fu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsSearch_after_id(mut r)?
 }
 
 /// TL constructor `contacts.resolveUsername` (id 0x725afbbc).
@@ -52929,6 +54871,101 @@ pub fn decode_MessagesForwardMessages(mut r: Reader) -> MessagesForwardMessages 
     decode_MessagesForwardMessages_after_id(mut r)?
 }
 
+/// TL constructor `messages.getPeerSettings` (id 0xefd9a6a2).
+@derive(std.Show)
+pub struct MessagesGetPeerSettings {
+    pub peer: InputPeerUnion,
+}
+
+/// Serialize MessagesGetPeerSettings.
+pub fn encode_MessagesGetPeerSettings(x: MessagesGetPeerSettings, mut w: Writer) {
+    w.write_u32(0xefd9a6a2u32)
+    encode_InputPeerUnion(x.peer, mut w)
+}
+
+/// Deserialize MessagesGetPeerSettings fields after the constructor id.
+pub fn decode_MessagesGetPeerSettings_after_id(mut r: Reader) -> MessagesGetPeerSettings fails { TlError } {
+    let peer = decode_InputPeerUnion(mut r)?
+    MessagesGetPeerSettings {
+        peer,
+    }
+}
+
+/// Deserialize MessagesGetPeerSettings including the constructor id.
+pub fn decode_MessagesGetPeerSettings(mut r: Reader) -> MessagesGetPeerSettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xefd9a6a2u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetPeerSettings_after_id(mut r)?
+}
+
+/// TL constructor `messages.getChats` (id 0x49e9528f).
+@derive(std.Show)
+pub struct MessagesGetChats {
+    pub id: Vec<i64>,
+}
+
+/// Serialize MessagesGetChats.
+pub fn encode_MessagesGetChats(x: MessagesGetChats, mut w: Writer) {
+    w.write_u32(0x49e9528fu32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.id.len().to_u32())
+    for i0 in 0..x.id.len() {
+        w.write_i64(x.id[i0])
+    }
+}
+
+/// Deserialize MessagesGetChats fields after the constructor id.
+pub fn decode_MessagesGetChats_after_id(mut r: Reader) -> MessagesGetChats fails { TlError } {
+    let id = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i64>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i64()?)
+        }
+        list0
+    }
+    MessagesGetChats {
+        id,
+    }
+}
+
+/// Deserialize MessagesGetChats including the constructor id.
+pub fn decode_MessagesGetChats(mut r: Reader) -> MessagesGetChats fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x49e9528fu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetChats_after_id(mut r)?
+}
+
+/// TL constructor `messages.getFullChat` (id 0xaeb00b34).
+@derive(std.Show)
+pub struct MessagesGetFullChat {
+    pub chat_id: i64,
+}
+
+/// Serialize MessagesGetFullChat.
+pub fn encode_MessagesGetFullChat(x: MessagesGetFullChat, mut w: Writer) {
+    w.write_u32(0xaeb00b34u32)
+    w.write_i64(x.chat_id)
+}
+
+/// Deserialize MessagesGetFullChat fields after the constructor id.
+pub fn decode_MessagesGetFullChat_after_id(mut r: Reader) -> MessagesGetFullChat fails { TlError } {
+    let chat_id = r.read_i64()?
+    MessagesGetFullChat {
+        chat_id,
+    }
+}
+
+/// Deserialize MessagesGetFullChat including the constructor id.
+pub fn decode_MessagesGetFullChat(mut r: Reader) -> MessagesGetFullChat fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xaeb00b34u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetFullChat_after_id(mut r)?
+}
+
 /// TL constructor `messages.editMessage` (id 0xb106e66c).
 @derive(std.Show)
 pub struct MessagesEditMessage {
@@ -53136,6 +55173,132 @@ pub fn decode_MessagesGetPeerDialogs(mut r: Reader) -> MessagesGetPeerDialogs fa
     let id = r.read_u32()?
     if id != 0xe470bcfdu32 { fail TlError { at: r.pos - 4u64 } }
     decode_MessagesGetPeerDialogs_after_id(mut r)?
+}
+
+/// TL constructor `messages.getCommonChats` (id 0xe40ca104).
+@derive(std.Show)
+pub struct MessagesGetCommonChats {
+    pub user_id: InputUserUnion,
+    pub max_id: i64,
+    pub limit: i32,
+}
+
+/// Serialize MessagesGetCommonChats.
+pub fn encode_MessagesGetCommonChats(x: MessagesGetCommonChats, mut w: Writer) {
+    w.write_u32(0xe40ca104u32)
+    encode_InputUserUnion(x.user_id, mut w)
+    w.write_i64(x.max_id)
+    w.write_i32(x.limit)
+}
+
+/// Deserialize MessagesGetCommonChats fields after the constructor id.
+pub fn decode_MessagesGetCommonChats_after_id(mut r: Reader) -> MessagesGetCommonChats fails { TlError } {
+    let user_id = decode_InputUserUnion(mut r)?
+    let max_id = r.read_i64()?
+    let limit = r.read_i32()?
+    MessagesGetCommonChats {
+        user_id,
+        max_id,
+        limit,
+    }
+}
+
+/// Deserialize MessagesGetCommonChats including the constructor id.
+pub fn decode_MessagesGetCommonChats(mut r: Reader) -> MessagesGetCommonChats fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe40ca104u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetCommonChats_after_id(mut r)?
+}
+
+/// TL constructor `messages.getPinnedDialogs` (id 0xd6b94df2).
+@derive(std.Show)
+pub struct MessagesGetPinnedDialogs {
+    pub folder_id: i32,
+}
+
+/// Serialize MessagesGetPinnedDialogs.
+pub fn encode_MessagesGetPinnedDialogs(x: MessagesGetPinnedDialogs, mut w: Writer) {
+    w.write_u32(0xd6b94df2u32)
+    w.write_i32(x.folder_id)
+}
+
+/// Deserialize MessagesGetPinnedDialogs fields after the constructor id.
+pub fn decode_MessagesGetPinnedDialogs_after_id(mut r: Reader) -> MessagesGetPinnedDialogs fails { TlError } {
+    let folder_id = r.read_i32()?
+    MessagesGetPinnedDialogs {
+        folder_id,
+    }
+}
+
+/// Deserialize MessagesGetPinnedDialogs including the constructor id.
+pub fn decode_MessagesGetPinnedDialogs(mut r: Reader) -> MessagesGetPinnedDialogs fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd6b94df2u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetPinnedDialogs_after_id(mut r)?
+}
+
+/// TL constructor `messages.getUnreadMentions` (id 0xf107e790).
+@derive(std.Show)
+pub struct MessagesGetUnreadMentions {
+    pub peer: InputPeerUnion,
+    pub top_msg_id: Option<i32>,
+    pub offset_id: i32,
+    pub add_offset: i32,
+    pub limit: i32,
+    pub max_id: i32,
+    pub min_id: i32,
+}
+
+/// Serialize MessagesGetUnreadMentions.
+pub fn encode_MessagesGetUnreadMentions(x: MessagesGetUnreadMentions, mut w: Writer) {
+    w.write_u32(0xf107e790u32)
+    let flags: u32 = 0u32
+    if x.top_msg_id is .Some(_) { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_InputPeerUnion(x.peer, mut w)
+    match x.top_msg_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    w.write_i32(x.offset_id)
+    w.write_i32(x.add_offset)
+    w.write_i32(x.limit)
+    w.write_i32(x.max_id)
+    w.write_i32(x.min_id)
+}
+
+/// Deserialize MessagesGetUnreadMentions fields after the constructor id.
+pub fn decode_MessagesGetUnreadMentions_after_id(mut r: Reader) -> MessagesGetUnreadMentions fails { TlError } {
+    let flags = r.read_u32()?
+    let peer = decode_InputPeerUnion(mut r)?
+    let top_msg_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        top_msg_id = .Some(fv)
+    }
+    let offset_id = r.read_i32()?
+    let add_offset = r.read_i32()?
+    let limit = r.read_i32()?
+    let max_id = r.read_i32()?
+    let min_id = r.read_i32()?
+    MessagesGetUnreadMentions {
+        peer,
+        top_msg_id,
+        offset_id,
+        add_offset,
+        limit,
+        max_id,
+        min_id,
+    }
+}
+
+/// Deserialize MessagesGetUnreadMentions including the constructor id.
+pub fn decode_MessagesGetUnreadMentions(mut r: Reader) -> MessagesGetUnreadMentions fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf107e790u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetUnreadMentions_after_id(mut r)?
 }
 
 /// TL constructor `updates.getState` (id 0xedd4882a).
@@ -53695,6 +55858,37 @@ pub fn decode_ChannelsCreateChannel(mut r: Reader) -> ChannelsCreateChannel fail
     decode_ChannelsCreateChannel_after_id(mut r)?
 }
 
+/// TL constructor `channels.editTitle` (id 0x566decd0).
+@derive(std.Show)
+pub struct ChannelsEditTitle {
+    pub channel: InputChannelUnion,
+    pub title: Vec<u8>,
+}
+
+/// Serialize ChannelsEditTitle.
+pub fn encode_ChannelsEditTitle(x: ChannelsEditTitle, mut w: Writer) {
+    w.write_u32(0x566decd0u32)
+    encode_InputChannelUnion(x.channel, mut w)
+    w.write_tl_bytes(x.title)
+}
+
+/// Deserialize ChannelsEditTitle fields after the constructor id.
+pub fn decode_ChannelsEditTitle_after_id(mut r: Reader) -> ChannelsEditTitle fails { TlError } {
+    let channel = decode_InputChannelUnion(mut r)?
+    let title = r.read_tl_bytes()?
+    ChannelsEditTitle {
+        channel,
+        title,
+    }
+}
+
+/// Deserialize ChannelsEditTitle including the constructor id.
+pub fn decode_ChannelsEditTitle(mut r: Reader) -> ChannelsEditTitle fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x566decd0u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsEditTitle_after_id(mut r)?
+}
+
 /// TL constructor `channels.joinChannel` (id 0x416cb50c).
 @derive(std.Show)
 pub struct ChannelsJoinChannel {
@@ -54233,6 +56427,30 @@ pub fn decode_ChatUnion(mut r: Reader) -> ChatUnion fails { TlError } {
     if id == 0x17d493d5u32 { return .ChannelForbidden(decode_ChannelForbidden_after_id(mut r)?) }
     if id == 0xfd3cdab8u32 { return .CommunityForbidden(decode_CommunityForbidden_after_id(mut r)?) }
     if id == 0x65efe954u32 { return .Community(decode_Community_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type ChatFull.
+@derive(std.Show)
+pub enum ChatFullUnion {
+    ChatFull(ChatFull),
+    ChannelFull(ChannelFull),
+    CommunityFull(CommunityFull),
+}
+
+pub fn encode_ChatFullUnion(x: ChatFullUnion, mut w: Writer) {
+    match x {
+        .ChatFull(v) => encode_ChatFull(v, mut w),
+        .ChannelFull(v) => encode_ChannelFull(v, mut w),
+        .CommunityFull(v) => encode_CommunityFull(v, mut w),
+    }
+}
+
+pub fn decode_ChatFullUnion(mut r: Reader) -> ChatFullUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x2633421bu32 { return .ChatFull(decode_ChatFull_after_id(mut r)?) }
+    if id == 0xc4c4dd40u32 { return .ChannelFull(decode_ChannelFull_after_id(mut r)?) }
+    if id == 0x706702fbu32 { return .CommunityFull(decode_CommunityFull_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 
@@ -54821,6 +57039,27 @@ pub fn decode_ContactsContactsUnion(mut r: Reader) -> ContactsContactsUnion fail
     let id = r.read_u32()?
     if id == 0xb74ba9d2u32 { return .ContactsContactsNotModified(decode_ContactsContactsNotModified_after_id(mut r)?) }
     if id == 0xeae87e42u32 { return .ContactsContacts(decode_ContactsContacts_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type contacts.Blocked.
+@derive(std.Show)
+pub enum ContactsBlockedUnion {
+    ContactsBlocked(ContactsBlocked),
+    ContactsBlockedSlice(ContactsBlockedSlice),
+}
+
+pub fn encode_ContactsBlockedUnion(x: ContactsBlockedUnion, mut w: Writer) {
+    match x {
+        .ContactsBlocked(v) => encode_ContactsBlocked(v, mut w),
+        .ContactsBlockedSlice(v) => encode_ContactsBlockedSlice(v, mut w),
+    }
+}
+
+pub fn decode_ContactsBlockedUnion(mut r: Reader) -> ContactsBlockedUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x0ade1591u32 { return .ContactsBlocked(decode_ContactsBlocked_after_id(mut r)?) }
+    if id == 0xe1664194u32 { return .ContactsBlockedSlice(decode_ContactsBlockedSlice_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 
@@ -57227,6 +59466,27 @@ pub fn decode_PollAnswerUnion(mut r: Reader) -> PollAnswerUnion fails { TlError 
     fail TlError { at: r.pos - 4u64 }
 }
 
+/// TL union for result type ChannelLocation.
+@derive(std.Show)
+pub enum ChannelLocationUnion {
+    ChannelLocationEmpty(ChannelLocationEmpty),
+    ChannelLocation(ChannelLocation),
+}
+
+pub fn encode_ChannelLocationUnion(x: ChannelLocationUnion, mut w: Writer) {
+    match x {
+        .ChannelLocationEmpty(v) => encode_ChannelLocationEmpty(v, mut w),
+        .ChannelLocation(v) => encode_ChannelLocation(v, mut w),
+    }
+}
+
+pub fn decode_ChannelLocationUnion(mut r: Reader) -> ChannelLocationUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xbfb5ad8bu32 { return .ChannelLocationEmpty(decode_ChannelLocationEmpty_after_id(mut r)?) }
+    if id == 0x209b82dbu32 { return .ChannelLocation(decode_ChannelLocation_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
 /// TL union for result type PeerLocated.
 @derive(std.Show)
 pub enum PeerLocatedUnion {
@@ -57608,6 +59868,30 @@ pub fn decode_ReactionUnion(mut r: Reader) -> ReactionUnion fails { TlError } {
     if id == 0x1b2286b8u32 { return .ReactionEmoji(decode_ReactionEmoji_after_id(mut r)?) }
     if id == 0x8935fc73u32 { return .ReactionCustomEmoji(decode_ReactionCustomEmoji_after_id(mut r)?) }
     if id == 0x523da4ebu32 { return .ReactionPaid(decode_ReactionPaid_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type ChatReactions.
+@derive(std.Show)
+pub enum ChatReactionsUnion {
+    ChatReactionsNone(ChatReactionsNone),
+    ChatReactionsAll(ChatReactionsAll),
+    ChatReactionsSome(ChatReactionsSome),
+}
+
+pub fn encode_ChatReactionsUnion(x: ChatReactionsUnion, mut w: Writer) {
+    match x {
+        .ChatReactionsNone(v) => encode_ChatReactionsNone(v, mut w),
+        .ChatReactionsAll(v) => encode_ChatReactionsAll(v, mut w),
+        .ChatReactionsSome(v) => encode_ChatReactionsSome(v, mut w),
+    }
+}
+
+pub fn decode_ChatReactionsUnion(mut r: Reader) -> ChatReactionsUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xeafc32bcu32 { return .ChatReactionsNone(decode_ChatReactionsNone_after_id(mut r)?) }
+    if id == 0x52928bcau32 { return .ChatReactionsAll(decode_ChatReactionsAll_after_id(mut r)?) }
+    if id == 0x661d4037u32 { return .ChatReactionsSome(decode_ChatReactionsSome_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 

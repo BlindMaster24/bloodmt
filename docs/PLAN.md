@@ -4,7 +4,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 
 ## Done
 
-- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,151 structs, 141 unions/enums).
+- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,179 structs, 145 unions/enums).
 - [x] Crypto: AES-256 ECB/IGE/CTR + continuous `CtrStream`, MTProto 2.0 KDF/encrypt/decrypt, RSA/PKCS#1 v1.5/fingerprint, BigInt mod_pow/GCD/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
 - [x] Auth: `req_pq_multi`/DH handshake state machine + simulated server vectors, exchange helpers, auth request builders (sendCode/signIn/signUp/resendCode/cancelCode/importBotAuthorization/importAuthorization/exportAuthorization/logOut/resetAuthorizations).
 - [x] Transport: abridged/intermediate/full framing with CRC and incremental stream, `TcpTransport`, obfuscated2 header/streams/`ObfuscatedTransport`, loopback and fault tests.
@@ -25,6 +25,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Test coverage for login-token/recovery builders, decoders and sanitizer; 166 tests passing.
 - [x] Audit hardening and CDN hash verification; 182 tests passing.
 - [x] Blocking reconnect/multi-DC runtime helpers: `ReconnectPolicy`, `DcEndpoint`, `DcPool` (connect main/download/upload, endpoint table, pooled reconnect) and `Client.reconnect`/`reconnect_with_policy` preserving session state.
+- [x] TL API closure expansion #4: added `messages.getChats`/`getFullChat`/`getCommonChats`/`getUnreadMentions`/`getPinnedDialogs`/`getPeerSettings`, `channels.editTitle`, `contacts.getBlocked`/`search`/`deleteContacts`, `account.updateUsername`/`getPasswordSettings` roots with deterministic regeneration, typed builders and typed RPC/decoder wrappers; 234 tests passing.
 - [x] Typed RPC result helpers over `Client`: shared `TypedRpcError` (`NoResponse`/`RpcError`/`MalformedResult`/`TrailingBytes`), strict result decoders and methods covering messages (send/sendMedia/forward/edit/delete/readHistory/history/dialogs/getMessages/getPeerDialogs/search), channels (create/invite/getParticipants/join/leave), contacts (getContacts/resolveUsername), users (getFullUser/getUsers) and account (getPassword/updateProfile/updateStatus); FakeDc positive and failure tests; 231 tests passing.
 - [x] Per-channel updates state persistence: `ChannelUpdatesState`, deterministic sorted channel-state table codec (`encode_channel_states`/`decode_channel_states` + atomic file helpers), `UpdatesRuntime.channels` with `channel_state`/`set_channel_state`/`merge_channel_state`, combined runtime file with legacy fallback, and `run_channel_difference` tracking/saving per-channel pts after each batch with stale/duplicate rejection; 228 tests passing.
 - [x] Deterministic audit/fuzz for v2 orchestration: SRP server verification/tamper checks, random auth payload decoder fuzz, random pts progression/duplicate/gap invariants, fuzzed updates/channel/state decoders and malformed Bool/trailing-byte guards; 224 tests passing.

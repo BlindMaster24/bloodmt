@@ -1,0 +1,161 @@
+namespace bloodmt.tests
+
+priv fn ax2_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 33i64 })
+}
+
+priv fn ax2_user(user_id: i64) -> bloodmt.tl.InputUserUnion {
+    bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id, access_hash: 44i64 })
+}
+
+priv fn ax2_channel(channel_id: i64) -> bloodmt.tl.InputChannelUnion {
+    bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id, access_hash: 55i64 })
+}
+
+priv fn ax2_bytes_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn ax2_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+test "messages chat full chat common chats unread mentions pinned and peer settings builders encode" {
+    let chats_raw = bloodmt.messages.get_chats([111i64, 222i64])
+    let rc = bloodmt.tl.Reader.new(chats_raw)
+    let creq = bloodmt.tl.decode_MessagesGetChats(mut rc)?
+    assert rc.remaining() == 0u64 && creq.id.len() == 2u64 && creq.id[0u64] == 111i64 && creq.id[1u64] == 222i64
+    let fc_raw = bloodmt.messages.get_full_chat(333i64)
+    let rfc = bloodmt.tl.Reader.new(fc_raw)
+    let fcreq = bloodmt.tl.decode_MessagesGetFullChat(mut rfc)?
+    assert rfc.remaining() == 0u64 && fcreq.chat_id == 333i64
+    let common_raw = bloodmt.messages.get_common_chats(ax2_user(7i64), 99i64, 20i32)
+    let rcm = bloodmt.tl.Reader.new(common_raw)
+    let common = bloodmt.tl.decode_MessagesGetCommonChats(mut rcm)?
+    assert rcm.remaining() == 0u64 && common.max_id == 99i64 && common.limit == 20i32
+    let mentions_raw = bloodmt.messages.get_unread_mentions(ax2_peer(8i64), 10i32, 1i32, 30i32, 50i32, 5i32, Option.Some(12i32))
+    let rm = bloodmt.tl.Reader.new(mentions_raw)
+    let mentions = bloodmt.tl.decode_MessagesGetUnreadMentions(mut rm)?
+    assert rm.remaining() == 0u64 && mentions.top_msg_id == Option.Some(12i32) && mentions.limit == 30i32
+    let mentions_default = bloodmt.messages.get_unread_mentions(ax2_peer(8i64), 0i32, 0i32, 10i32, 0i32, 0i32)
+    let rmd = bloodmt.tl.Reader.new(mentions_default)
+    let md = bloodmt.tl.decode_MessagesGetUnreadMentions(mut rmd)?
+    assert md.top_msg_id is .None
+    let pinned_raw = bloodmt.messages.get_pinned_dialogs(2i32)
+    let rp = bloodmt.tl.Reader.new(pinned_raw)
+    let pinned = bloodmt.tl.decode_MessagesGetPinnedDialogs(mut rp)?
+    assert rp.remaining() == 0u64 && pinned.folder_id == 2i32
+    let pinned_default = bloodmt.messages.get_pinned_dialogs()
+    let rpd = bloodmt.tl.Reader.new(pinned_default)
+    let pd = bloodmt.tl.decode_MessagesGetPinnedDialogs(mut rpd)?
+    assert pd.folder_id == 0i32
+    let settings_raw = bloodmt.messages.get_peer_settings(ax2_peer(9i64))
+    let rs = bloodmt.tl.Reader.new(settings_raw)
+    let settings = bloodmt.tl.decode_MessagesGetPeerSettings(mut rs)?
+    assert rs.remaining() == 0u64
+    let peer_ok = match settings.peer {
+        .InputPeerUser(u) => u.user_id == 9i64 && u.access_hash == 33i64,
+        _ => false,
+    }
+    assert peer_ok
+}
+
+test "channel title contacts blocked search delete and account builders encode" {
+    let edit_raw = bloodmt.channels.edit_title(ax2_channel(111i64), "New Title")
+    let re = bloodmt.tl.Reader.new(edit_raw)
+    let edit = bloodmt.tl.decode_ChannelsEditTitle(mut re)?
+    assert re.remaining() == 0u64 && ax2_bytes_eq(edit.title.view_of(), ax2_str("New Title").view_of())
+    let block_raw = bloodmt.contacts.get_blocked(5i32, 50i32, true)
+    let rb = bloodmt.tl.Reader.new(block_raw)
+    let blocked = bloodmt.tl.decode_ContactsGetBlocked(mut rb)?
+    assert rb.remaining() == 0u64 && blocked.my_stories_from && blocked.offset == 5i32 && blocked.limit == 50i32
+    let block_def = bloodmt.contacts.get_blocked(0i32, 10i32)
+    let rbd = bloodmt.tl.Reader.new(block_def)
+    let blocked_def = bloodmt.tl.decode_ContactsGetBlocked(mut rbd)?
+    assert !blocked_def.my_stories_from
+    let search_raw = bloodmt.contacts.search("ann", 25i32, false, true)
+    let rse = bloodmt.tl.Reader.new(search_raw)
+    let search = bloodmt.tl.decode_ContactsSearch(mut rse)?
+    assert rse.remaining() == 0u64 && !search.broadcasts && search.bots && search.limit == 25i32
+    assert ax2_bytes_eq(search.q.view_of(), ax2_str("ann").view_of())
+    let users: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+    users.push(ax2_user(1i64))
+    users.push(ax2_user(2i64))
+    let del_raw = bloodmt.contacts.delete_contacts(users)
+    let rdel = bloodmt.tl.Reader.new(del_raw)
+    let del = bloodmt.tl.decode_ContactsDeleteContacts(mut rdel)?
+    assert rdel.remaining() == 0u64 && del.id.len() == 2u64
+    let username_raw = bloodmt.account.update_username("ann_user")
+    let ru = bloodmt.tl.Reader.new(username_raw)
+    let uname = bloodmt.tl.decode_AccountUpdateUsername(mut ru)?
+    assert ru.remaining() == 0u64 && ax2_bytes_eq(uname.username.view_of(), ax2_str("ann_user").view_of())
+    let pw = bloodmt.tl.InputCheckPasswordSRPUnion.InputCheckPasswordEmpty(bloodmt.tl.InputCheckPasswordEmpty {})
+    let pws_raw = bloodmt.account.get_password_settings(pw)
+    let rp = bloodmt.tl.Reader.new(pws_raw)
+    let pws = bloodmt.tl.decode_AccountGetPasswordSettings(mut rp)?
+    assert rp.remaining() == 0u64
+    match pws.password {
+        .InputCheckPasswordEmpty(_) => assert true,
+        _ => assert false,
+    }
+}
+
+test "typed RPC decoders for chat blocked search and password settings validate strictly" {
+    let chats_w = bloodmt.tl.Writer.new()
+    let empty_chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    bloodmt.tl.encode_MessagesChatsUnion(bloodmt.tl.MessagesChatsUnion.MessagesChats(bloodmt.tl.MessagesChats { chats: empty_chats }), mut chats_w)
+    assert bloodmt.decode_rpc_messages_chats(chats_w.buf.view_of()) is .Ok { value: .MessagesChats { .. } }
+    let mut_chats_trail = chats_w.buf.clone()
+    mut_chats_trail.push(0u8)
+    assert bloodmt.decode_rpc_messages_chats(mut_chats_trail.view_of()) is .Err(.TrailingBytes { .. })
+    assert bloodmt.decode_rpc_messages_chats([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_messages_chat_full([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_messages_peer_settings([]) is .Err(.MalformedResult)
+    let blocked_w = bloodmt.tl.Writer.new()
+    let no_blocked: Vec<bloodmt.tl.PeerBlocked> = Vec.new()
+    let no_chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let no_users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    bloodmt.tl.encode_ContactsBlockedUnion(bloodmt.tl.ContactsBlockedUnion.ContactsBlocked(bloodmt.tl.ContactsBlocked {
+        blocked: no_blocked,
+        chats: no_chats,
+        users: no_users,
+    }), mut blocked_w)
+    assert bloodmt.decode_rpc_contacts_blocked(blocked_w.buf.view_of()) is .Ok { value: .ContactsBlocked { .. } }
+    assert bloodmt.decode_rpc_contacts_blocked([]) is .Err(.MalformedResult)
+    let found_w = bloodmt.tl.Writer.new()
+    let no_peers: Vec<bloodmt.tl.PeerUnion> = Vec.new()
+    let no_chats2: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let no_users2: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    bloodmt.tl.encode_ContactsFound(bloodmt.tl.ContactsFound {
+        my_results: no_peers,
+        results: Vec.new<bloodmt.tl.PeerUnion>(),
+        chats: no_chats2,
+        users: no_users2,
+    }, mut found_w)
+    match bloodmt.decode_rpc_contacts_found(found_w.buf.view_of()) {
+        .Ok(v) => assert v.results.len() == 0u64 && v.chats.len() == 0u64 && v.users.len() == 0u64,
+        .Err(_) => assert false,
+    }
+    assert bloodmt.decode_rpc_contacts_found([]) is .Err(.MalformedResult)
+    let pws_w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountPasswordSettings(bloodmt.tl.AccountPasswordSettings { email: Option.Some(ax2_str("a@b")), secure_settings: Option.None }, mut pws_w)
+    match bloodmt.decode_rpc_account_password_settings(pws_w.buf.view_of()) {
+        .Ok(v) => match v.email {
+            .Some(e) => assert ax2_bytes_eq(e.view_of(), ax2_str("a@b").view_of()),
+            .None => assert false,
+        },
+        .Err(_) => assert false,
+    }
+    let mut_pws_trail = pws_w.buf.clone()
+    mut_pws_trail.push(1u8)
+    assert bloodmt.decode_rpc_account_password_settings(mut_pws_trail.view_of()) is .Err(.TrailingBytes { .. })
+    assert bloodmt.decode_rpc_account_password_settings([]) is .Err(.MalformedResult)
+}

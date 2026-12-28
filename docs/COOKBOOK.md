@@ -415,3 +415,20 @@ match client.rpc_messages_get_history(timestamp_ns, body.view_of())? {
 ```
 
 The same pattern applies to all `rpc_messages_*`, `rpc_channels_*`, `rpc_contacts_*`, `rpc_users_*` and `rpc_account_*` helpers.
+
+## Chats, contact search and account settings
+
+```blood
+let chats_body = bloodmt.messages.get_chats([111i64, 222i64])
+let full_chat_body = bloodmt.messages.get_full_chat(111i64)
+let common_body = bloodmt.messages.get_common_chats(user, 0i64, 20i32)
+let mentions_body = bloodmt.messages.get_unread_mentions(peer, 0i32, 0i32, 20i32, 0i32, 0i32)
+let pinned_body = bloodmt.messages.get_pinned_dialogs(0i32)
+let settings_body = bloodmt.messages.get_peer_settings(peer)
+let title_body = bloodmt.channels.edit_title(channel, "New title")
+let blocked_body = bloodmt.contacts.get_blocked(0i32, 50i32)
+let search_body = bloodmt.contacts.search("ann", 20i32)
+let delete_body = bloodmt.contacts.delete_contacts(users)
+let username_body = bloodmt.account.update_username("ann_user")
+let pws_body = bloodmt.account.get_password_settings(check_password_srp)
+```

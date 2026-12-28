@@ -33,3 +33,17 @@ pub fn update_status(offline: bool) -> Vec<u8> {
     bloodmt.tl.encode_AccountUpdateStatus(bloodmt.tl.AccountUpdateStatus { offline }, mut w)
     w.buf
 }
+
+/// Build account.updateUsername request bytes.
+pub fn update_username(username: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountUpdateUsername(bloodmt.tl.AccountUpdateUsername { username: account_bytes(username) }, mut w)
+    w.buf
+}
+
+/// Build account.getPasswordSettings request bytes with an SRP password proof.
+pub fn get_password_settings(password: bloodmt.tl.InputCheckPasswordSRPUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountGetPasswordSettings(bloodmt.tl.AccountGetPasswordSettings { password: password.clone() }, mut w)
+    w.buf
+}

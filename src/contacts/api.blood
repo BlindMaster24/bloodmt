@@ -25,3 +25,24 @@ pub fn resolve_username(username: str, referer: Option<str> = Option.None) -> Ve
     bloodmt.tl.encode_ContactsResolveUsername(req, mut w)
     w.buf
 }
+
+/// Build contacts.getBlocked request bytes.
+pub fn get_blocked(offset: i32, limit: i32, my_stories_from: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsGetBlocked(bloodmt.tl.ContactsGetBlocked { my_stories_from, offset, limit }, mut w)
+    w.buf
+}
+
+/// Build contacts.search request bytes.
+pub fn search(query: str, limit: i32, broadcasts: bool = false, bots: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsSearch(bloodmt.tl.ContactsSearch { broadcasts, bots, q: contact_bytes(query), limit }, mut w)
+    w.buf
+}
+
+/// Build contacts.deleteContacts request bytes.
+pub fn delete_contacts(users: Vec<bloodmt.tl.InputUserUnion>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsDeleteContacts(bloodmt.tl.ContactsDeleteContacts { id: users.clone() }, mut w)
+    w.buf
+}

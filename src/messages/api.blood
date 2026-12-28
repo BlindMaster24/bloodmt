@@ -312,3 +312,55 @@ pub fn set_typing(peer: bloodmt.tl.InputPeerUnion, action: bloodmt.tl.SendMessag
     bloodmt.tl.encode_MessagesSetTyping(req, mut w)
     w.buf
 }
+
+/// Build messages.getChats request bytes.
+pub fn get_chats(ids: [i64]) -> Vec<u8> {
+    let out: Vec<i64> = Vec.new()
+    for i in 0..ids.len { out.push(ids[i]) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetChats(bloodmt.tl.MessagesGetChats { id: out }, mut w)
+    w.buf
+}
+
+/// Build messages.getFullChat request bytes.
+pub fn get_full_chat(chat_id: i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetFullChat(bloodmt.tl.MessagesGetFullChat { chat_id }, mut w)
+    w.buf
+}
+
+/// Build messages.getCommonChats request bytes.
+pub fn get_common_chats(user_id: bloodmt.tl.InputUserUnion, max_id: i64, limit: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetCommonChats(bloodmt.tl.MessagesGetCommonChats { user_id: user_id.clone(), max_id, limit }, mut w)
+    w.buf
+}
+
+/// Build messages.getUnreadMentions request bytes.
+pub fn get_unread_mentions(peer: bloodmt.tl.InputPeerUnion, offset_id: i32, add_offset: i32, limit: i32, max_id: i32, min_id: i32, top_msg_id: Option<i32> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetUnreadMentions(bloodmt.tl.MessagesGetUnreadMentions {
+        peer: peer.clone(),
+        top_msg_id,
+        offset_id,
+        add_offset,
+        limit,
+        max_id,
+        min_id,
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.getPinnedDialogs request bytes.
+pub fn get_pinned_dialogs(folder_id: i32 = 0i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetPinnedDialogs(bloodmt.tl.MessagesGetPinnedDialogs { folder_id }, mut w)
+    w.buf
+}
+
+/// Build messages.getPeerSettings request bytes.
+pub fn get_peer_settings(peer: bloodmt.tl.InputPeerUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetPeerSettings(bloodmt.tl.MessagesGetPeerSettings { peer: peer.clone() }, mut w)
+    w.buf
+}
