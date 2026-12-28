@@ -2,9 +2,9 @@
   "$schema": "https://raw.githubusercontent.com/hashgraph-online/awesome-blood/main/schema/blood-resource-v1.1.0.schema.json",
   "specVersion": "1.1.0",
   "name": "bloodmt",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "kind": "package",
-  "summary": "MTProto client framework for the Blood programming language, pinned to Telegram API layer 237.",
+  "summary": "MTProto 2.0 client framework for Blood, pinned to Telegram API layer 237.",
   "url": "https://github.com/BlindMaster24/bloodmt",
   "repository": {
     "type": "git",
@@ -13,11 +13,11 @@
   "license": "MIT",
   "blood": {
     "testedVersions": [
-      "0.0.23"
+      "0.0.25"
     ],
-    "notes": "Work in progress toward v0.1.0 on the pinned Blood 0.0.23 pre-alpha compiler."
+    "notes": "Tested on the pinned Blood 0.0.25 toolchain (workspace.blood)."
   },
-  "maturity": "experimental",
+  "maturity": "beta",
   "topics": [
     "telegram",
     "mtproto",
@@ -32,7 +32,16 @@
   ],
   "safety": {
     "notes": [
-      "Pre-alpha software; cryptography and network transports are unaudited; do not use with production accounts yet."
+      "Stable core API; cryptography and network transports are unaudited and depend on Blood's pre-alpha packages. See SECURITY.md."
+    ]
+  },
+  "usage": {
+    "summary": "Add the library from Git, then use bloodmt.tl, bloodmt.crypto, bloodmt.mtproto.Session, bloodmt.Client and bloodmt.ObfuscatedClient as shown in README and docs/GUIDE.md.",
+    "commands": [
+      {
+        "label": "Add dependency",
+        "command": "blood pkg add github:BlindMaster24/bloodmt@v1.1.0"
+      }
     ]
   }
 }

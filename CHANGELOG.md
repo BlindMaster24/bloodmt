@@ -1,15 +1,68 @@
 # Changelog
 
-All notable changes to this project.
+All notable changes to `bloodmt` are documented in this file.
 
-## [1.0.0] - 2026-12-28
-
-First stable release on Blood 0.0.25 (126 tests, green CI): TL generator/codecs, MTProto 2.0 crypto, auth handshake + builders, abridged/intermediate/full/obfuscated2 transports, sessions (RPC/acks/errors/salts/containers/ping/pong/persistence), SessionPool + DC options, UpdatesState persistence, high-level plain and obfuscated clients. See docs/ROADMAP.md for the post-1.0 additive backlog.
-
-## [1.1.0] - 2026-12-28
-
-Additive release (128 tests): high-level bloodmt.Client (plain TCP) and ObfuscatedClient, expanded generated TL API closure (help.getConfig, auth.sendCode/signIn/logOut, updates/messages roots), new_session_created/pong parsing, SessionPool/UpdatesState file persistence, auth signUp/cancelCode/resendCode/resetAuthorizations builders.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-- Pre-release development on Blood 0.0.25: crypto/session/transport/updates/auth helpers, tests and docs.
+_Nothing yet._
+
+## [1.1.0] - 2026-12-28
+
+Additive release on Blood 0.0.25. Suite: **128 tests**.
+
+### Added
+- File persistence helpers `save_pool_file`/`load_pool_file` for `SessionPool` and `save_state_file`/`load_state_file` for `UpdatesState`.
+- Test covering `SessionPool` and `UpdatesState` binary/file roundtrips in a temporary directory.
+- Generated TL API coverage test for `AuthLogOut` encoding/decoding; expanded generator roots for `help.getConfig`, `auth.sendCode`, `auth.signIn` and related auth/updates/messages methods.
+
+### Changed
+- `package.blood` and `blood-resource.json` declare version `1.1.0`; install command references `@v1.1.0`; toolchain metadata references Blood `0.0.25`.
+- Expanded documentation set with getting-started, API guide, cookbook, testing guide, security policy and consolidated release notes.
+
+### Fixed
+- Aligned generated count references and roadmap/plan status with the expanded API closure.
+- Corrected changelog ordering and removed the stale duplicate release summary.
+
+## [1.0.0] - 2026-12-28
+
+First stable release on Blood 0.0.25, pinned to TL layer 237. Suite: **126 tests**.
+
+### Added
+
+#### TL layer and generator
+- Pinned `schema/api.tl` and `schema/mtproto.tl` snapshots with provenance and deterministic TL parser/generator supporting flags, flags2, vectors and bare/boxed constructors.
+- Generated codecs for the core MTProto layer and API closure (`src/generated/mtproto.blood`, `src/generated/api.blood`).
+
+#### Cryptography
+- AES-256 ECB block operations, IGE encrypt/decrypt, CTR mode and continuous `CtrStream`.
+- MTProto 2.0 message key, AES key/IV derivation, payload encryption/decryption and auth-key ids.
+- RSA PKCS#1 v1.5, Telegram padding and key fingerprints.
+- BigInt modular exponentiation, GCD, Miller-Rabin probable prime test, Pollard rho factoring, modular inverse, big-endian conversions.
+- Constant-time equality helper.
+
+#### Authentication
+- `req_pq_multi`/DH handshake state machine and exchange helpers with simulated server vectors.
+- Request builders for `auth.sendCode`, `signIn`, `signUp`, `resendCode`, `cancelCode`, `importBotAuthorization`, `importAuthorization`, `exportAuthorization`, `logOut` and `resetAuthorizations`.
+
+#### Transports
+- Abridged, intermediate and full (CRC32) framing with incremental `FrameStream`.
+- Blocking `TcpTransport` over `std.sys.Net`, including loopback and fault tests.
+- Obfuscated2 header bootstrap, continuous streams and `ObfuscatedTransport`.
+
+#### Session and MTProto
+- Encrypted RPC requests, results and errors; containers, acknowledgements, bad server salt, bad message notifications, future salts, time-offset adjustment, ping/pong, `new_session_created` and server packet encoding.
+- Binary session persistence and file helpers; `SessionPool` with binary persistence; production/test DC option tables.
+- `RpcCallError` helpers for flood-wait inspection.
+
+#### Updates and clients
+- `UpdatesState` pts/qts/seq/date helpers with binary persistence and `getState`/`getDifference` request builders.
+- High-level blocking `bloodmt.Client` (plain TCP) and `bloodmt.ObfuscatedClient` with RPC support over loopback.
+
+#### Tooling, tests and docs
+- Deterministic generators in `tools/`, comprehensive deterministic and loopback tests, CI pinned to Blood 0.0.25, smoke `hello` example, README, design notes, roadmap, plan and development log.
+
+[Unreleased]: https://github.com/BlindMaster24/bloodmt/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/BlindMaster24/bloodmt/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/BlindMaster24/bloodmt/releases/tag/v1.0.0

@@ -1,19 +1,37 @@
-# bloodmt roadmap
+# bloodmt development plan
 
-Status: active development on Blood 0.0.25; pinned TL layer 237 (tdesktop 0828b3c1). [x] done, [~] partial, [ ] pending.
+Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 237 (tdesktop `0828b3c1`). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
 
 ## Done
-- TL parser/generator (flags/flags2) core mtproto + API subset (966 structs, 113 unions) codecs.
-- Crypto: AES-256 ECB/IGE/CTR, BigInt mod_pow/RSA/fingerprint/gcd/Miller-Rabin/Pollard rho/mod_inverse, MTProto 2.0 SHA-256 key/IV/msg_key/encrypt/decrypt, auth-key hashes/DH validation.
-- Auth: req_pq/DH exchange/handshake + simulated server handshake; sendCode/importBotAuthorization/importAuthorization/logOut/exportAuthorization builders.
-- Transport: abridged/intermediate/full framing + CRC, TcpTransport, loopback/fault tests.
-- Session: encrypted RPC/result/error, containers + next_container, bad_server_salt, acks queue/drain, future_salts codec/selection/apply, time offset, persistence encode/decode/files, DC option tables, SessionPool keys.
-- Updates: UpdatesState helpers + persistence, getState/getDifference builders.
-- 100+ tests; CI pinned to Blood v0.0.25.
 
-## Next
-- [~] Obfuscated2 header/streams and ObfuscatedTransport (loopback test done); WSS pending.
-- [ ] SRP-6a (2FA) and full auth/sign-in flows.
-- [~] SessionPool binary persistence done, high-level bloodmt.Client plain RPC done; obfuscated/WSS client and DC migration pending.
-- [ ] Updates getDifference/getChannelDifference loop integration.
-- [ ] Offline fake DC, opt-in live tests, examples, release v0.1.0.
+- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,018 structs, 122 unions/enums).
+- [x] Crypto: AES-256 ECB/IGE/CTR + continuous `CtrStream`, MTProto 2.0 KDF/encrypt/decrypt, RSA/PKCS#1 v1.5/fingerprint, BigInt mod_pow/GCD/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
+- [x] Auth: `req_pq_multi`/DH handshake state machine + simulated server vectors, exchange helpers, auth request builders (sendCode/signIn/signUp/resendCode/cancelCode/importBotAuthorization/importAuthorization/exportAuthorization/logOut/resetAuthorizations).
+- [x] Transport: abridged/intermediate/full framing with CRC and incremental stream, `TcpTransport`, obfuscated2 header/streams/`ObfuscatedTransport`, loopback and fault tests.
+- [x] Session: encrypted RPC/result/error, containers + `next_container`, acks, bad_server_salt, bad_msg_notification, future_salts codec/selection/apply, time offset, `new_session_created`, ping/pong, binary persistence + files, `SessionPool`, DC option tables.
+- [x] Updates: `UpdatesState` helpers + binary/file persistence, `getState`/`getDifference` builders.
+- [x] High-level blocking `bloodmt.Client` (plain TCP) and `ObfuscatedClient`; file persistence helpers for pool/state.
+- [x] Examples, CI pinned to Blood 0.0.25, documentation suite (README, getting started, API guide, cookbook, testing, design, roadmap, plan, changelog, security policy, devlog).
+
+## In progress
+
+- [~] Prepare next feature batch (SRP-6a / 2FA, update difference loop).
+
+## Pending (post-1.1 backlog)
+
+- [ ] SRP-6a (2FA) with `account.getPassword` + `auth.checkPassword` and PBKDF2/HMAC helpers.
+- [ ] WSS transport.
+- [ ] Full TL API closure beyond current roots.
+- [ ] `getDifference`/`getChannelDifference` loop integration.
+- [ ] Media upload/download chunking and reassembly.
+- [ ] Fake-DC harness and opt-in live test-DC suite.
+- [ ] Non-blocking client runtime and reconnect policy.
+
+## Gate for every batch
+
+1. `blood check`
+2. `blood test` (all tests green)
+3. `blood lint --format=compact` (no warnings/errors)
+4. `blood build bloodmt.examples.hello.main -o .tmp_build.exe` and remove binary
+5. Update `CHANGELOG.md` (Unreleased or version section), docs and `docs/DEVLOG.md`
+6. Commit and push; CI green

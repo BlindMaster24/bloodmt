@@ -1,0 +1,109 @@
+# bloodmt guide
+
+Complete public API walkthrough for `bloodmt` on Blood 0.0.25 (TL layer 237). See [GETTING_STARTED.md](GETTING_STARTED.md), [COOKBOOK.md](COOKBOOK.md) and [TESTING.md](TESTING.md) for companion guides.
+
+## 1. TL codecs
+
+`bloodmt.tl` provides binary `Reader` and `Writer` and generated codecs for the pinned schemas.
+
+```blood
+let w = bloodmt.tl.Writer.new()
+w.write_u32(0x7abe77ecu32)
+w.write_i64(42i64)
+let r = bloodmt.tl.Reader.new(w.buf)
+let ctor = r.read_u32()?
+let value = r.read_i64()?
+```
+
+- Writers: `write_u8`, `write_u32`, `write_i32`, `write_u64`, `write_i64`, `write_bytes16`, `write_bytes32`, `write_tl_bytes`, `write_tl_string`, `write_fixed`.
+- Readers: `read_u8`, `read_u32`, `read_i32`, `read_u64`, `read_i64`, `read_bytes16`, `read_bytes32`, `read_tl_bytes`, `read_tl_string`, `read_fixed` and `remaining`.
+- Failures are reported as `bloodmt.tl.TlError { at }`.
+- Generated code per constructor: a struct, `encode_<Name>`, `decode_<Name>_after_id` and `decode_<Name>`.
+- Codec functions take `mut w: Writer` / `mut r: Reader` and fail with `TlError` on truncated or malformed input.
+
+## 2. Cryptography
+
+### AES
+- `bloodmt.crypto.Aes256.new(key)` builds an expanded AES-256 key schedule; `encrypt_block`/`decrypt_block` operate on 16-byte blocks.
+- `ige_encrypt(key, iv, data)` / `ige_decrypt(key, iv, data)` implement AES-256-IGE for MTProto payloads.
+- `ctr_crypt(key, iv, data)` implements one-shot AES-256-CTR.
+- `CtrStream.new(key, iv)` + `CtrStream.apply(data)` provide continuous streaming CTR encryption for obfuscated2.
+
+### MTProto 2.0
+- `calc_key_iv(auth_key, msg_key, client)` derives `MessageKeyIv` (AES key and IV) from the 256-byte auth key.
+- `msg_key(auth_key, plaintext)` computes the 16-byte message key.
+- `encrypt_payload(auth_key, plaintext, client)` returns `EncryptedPayload { msg_key, data }`.
+- `decrypt_payload(auth_key, msg_key, ciphertext, client)` reverses it.
+
+### RSA and BigInt
+- `mod_pow(base, exp, modulus)` modular exponentiation; `gcd`, `is_probable_prime`, `pollard_rho`, `factor_semiprime`, `mod_inverse`.
+- `bigint_from_be`, `bigint_to_be`, `bigint_to_minimal_be` conversions.
+- `rsa_encrypt_pkcs1_v15(n, e, width, data, padding)`, `rsa_encrypt_telegram`, `rsa_fingerprint(n_be, e_be)`.
+- `constant_time_eq(a, b)` compares byte slices without early exit.
+
+## 3. Auth
+
+### Handshake
+- `HandshakeConfig`, `HandshakeClient`, `HandshakeOutcome`, `HandshakeResult`.
+- `handshake_start(config)` creates the client and first `req_pq_multi` message.
+- `handshake_step(client, response)` advances the state machine through `ResPQ`, server DH params, client DH params and `DhGenOk`.
+- `perform_handshake(tcp_transport, config)` runs the handshake over a `TcpTransport` and returns `Option<HandshakeResult>` containing the auth key.
+- Exchange helpers: `encode_req_pq_multi`, `decode_res_pq`, `build_pq_inner_data`, `decode_server_dh_params`, `decrypt_server_dh_answer`, `build_client_dh_encrypted`, `encode_set_client_dh_params`, `decode_dh_gen`, `verify_dh_gen`.
+
+### Auth request builders
+All return encoded TL payloads ready for wrapping in a session request:
+- `send_code(phone_number, api_id, api_hash)`
+- `sign_in(phone_number, phone_code_hash, phone_code)`
+- `sign_up(phone_number, phone_code_hash, first_name, last_name)`
+- `resend_code`, `cancel_code`
+- `import_bot_authorization(api_id, api_hash, bot_token)`
+- `import_authorization(id, bytes)`, `export_authorization(dc_id)`
+- `log_out()`, `reset_authorizations()`
+
+## 4. Transports
+
+- `TransportKind`: `Abridged`, `Intermediate`, `Full`.
+- Framing functions: `encode_abridged`/`decode_abridged`, `encode_intermediate`/`decode_intermediate`, `encode_full`/`decode_full`, `crc32`.
+- `new_stream(kind)`, `push_bytes`, `take_frame` provide incremental parsing with `DecodeStatus` (`Frame`, `NeedMore`, `Invalid`, ...).
+- `TcpTransport.connect(addr, port, kind)` opens a blocking TCP connection; `send_packet` frames and sends; `recv_packet` returns `RecvStatus` (`Frame`, `Eof`, `Invalid`); `close` closes the socket.
+- Obfuscated2: `init_obfuscated2(random, tag)` derives the header and CTR streams; `ObfuscatedTransport.connect(addr, port, random)` sends the header and uses abridged framing inside encrypted streams; `send_packet`/`recv_packet`/`close` mirror `TcpTransport`.
+
+## 5. Session and MTProto messages
+
+- `Session.new(auth_key, session_id, salt, time_offset_seconds)` creates session state.
+- `next_request(session, timestamp_ns, body)` assigns message id/seq no, encrypts the body and returns `SentRequest { msg_id, packet }`.
+- `next_request_kind(..., content_related)` lets callers control content-relatedness; `next_container` batches multiple bodies inside a container envelope.
+- `drain_acks(session, timestamp_ns)` emits a `msgs_ack` for acknowledged server messages.
+- `receive_packet(session, packet)` decrypts a server packet and returns `Vec<IncomingEvent>`: `RpcResult`, `RpcError`, `NewSessionCreated`, `Pong`, `BadMsgNotification`, `BadServerSalt`, `MsgsAck`, `FutureSalts`, `Container`, `Other`.
+- `call_over_tcp(tcp, session, timestamp_ns, body)` sends one RPC and waits for its result/error; `Client.rpc` provides the same over a high-level client.
+- Helpers: `encode_rpc_result`, `decode_rpc_result`, `encode_rpc_error`, `decode_rpc_error`, `encode_msgs_ack`, `encode_ping`, `encode_pong`, `encode_new_session_created`, `encode_get_future_salts`, `encode_future_salts`, `decode_future_salts`, `pick_salt`, `Session.apply_future_salts`, `encode_server_packet`.
+- Message ids and timing: `MsgState`, `next_msg_id`, `next_seq_no`, `adjust_time_offset`, `is_content_related`, `msg_id_seconds`, `msg_id_nanos`.
+- Auth key helpers: `auth_key_id`, `aux_hash`, `calc_new_nonce_hash`, `derive_key_iv`, `dh_validate`, `dh_mod_pow`.
+- Errors: `RpcCallError` with `flood_wait_seconds` and `is_flood_wait`.
+
+## 6. Persistence and DC options
+
+- `encode_session`/`decode_session`, `save_session_file`/`load_session_file`.
+- `SessionPool.new(main_dc, media_dc)`, `set_key`, `auth_key`, `has_key`, `download_dc`, `upload_dc`; binary `encode_pool`/`decode_pool` and file helpers `save_pool_file`/`load_pool_file`.
+- DC tables: `production_dc(dc_id)`, `test_dc(dc_id)`, `default_dc(dc_id, test_mode)`, `all_production()` returning `DcOption`.
+
+## 7. Updates
+
+- `UpdatesState { pts, qts, seq, date }`, `new_updates_state()`.
+- Ordering checks: `check_pts(state, pts, pts_count)` returns `PtsCheck`; `check_seq(state, seq)` returns `SeqCheck`; `advance_pts`, `advance_seq`, `advance_date` update state.
+- Persistence: `encode_state`/`decode_state` and `save_state_file`/`load_state_file`.
+- Request builders: `bloodmt.updates.get_state()` and `get_difference(pts, date, qts)`.
+
+## 8. High-level clients
+
+```blood
+let client = bloodmt.Client.connect(addr, port, auth_key, session_id, salt, time_offset_seconds)?
+let sent = client.send_body(timestamp_ns, body)?
+let events = client.receive_events()?
+client.close()
+```
+
+- `bloodmt.Client` uses `TcpTransport` with abridged framing.
+- `bloodmt.ObfuscatedClient` uses `ObfuscatedTransport` (connect takes a 64-byte `random` array).
+- Both expose `send_body`, `receive_events` and `close`; `Client.rpc(timestamp_ns, body)` waits for the matching `RpcResult`/`RpcError` (up to 32 packets) and returns `Option<Result<Vec<u8>, RpcCallError>>`.
+- `bloodmt.tl_layer()` returns the pinned layer (`237`).

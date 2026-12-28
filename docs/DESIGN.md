@@ -1,12 +1,92 @@
 # bloodmt design
 
-- API layer pinned to 237 from telegramdesktop/tdesktop commit 0828b3c12.
-- Generated TL code lives in `src/generated/` and is reproducible from `schema/api.tl` and `schema/mtproto.tl`.
-- Crypto uses std.crypto primitives where complete and validated; missing modes (AES-IGE/CTR, RSA, SRP) are implemented in Blood with published test vectors.
-- All auth/session state is explicit; secrets are wiped where feasible and never logged.
+## Scope
 
-## References
-- Telethon: https://github.com/LonamiWebs/Telethon (docs https://docs.telethon.dev/)
-- Grammers: https://github.com/LonamiWebs/grammers
-- Telegram Desktop TL schemes: https://github.com/telegramdesktop/tdesktop
-- MTProto docs: https://core.telegram.org/mtproto
+`bloodmt` implements the MTProto 2.0 protocol layer for Telegram in pure Blood on top of `std`:
+
+- TL schema parsing and deterministic code generation.
+- Cryptography required by MTProto (AES-256 modes, MTProto 2.0 KDF, RSA/PKCS#1, BigInt operations).
+- Plain DH authorization handshake and auth request builders.
+- Transport framing (abridged, intermediate, full/CRC) over TCP and obfuscated2.
+- Encrypted session layer (message ids, sequence numbers, acks, errors, salts, containers).
+- Updates state persistence and difference request builders.
+- Blocking high-level clients using `std.sys.Net` and `std.sys.Fs`.
+
+## Protocol layer boundaries
+
+```
+schema/*.tl -> tools/tl_codegen -> src/generated/{mtproto,api}.blood
+                                      ^
+src/tl/codec -------------------------+  pure TL scalar I/O
+src/crypto/*                            pure crypto transforms
+src/auth/exchange, handshake           auth state machines
+src/transport/framing, tcp, obfuscated transport I/O + framing
+src/mtproto/envelope, session, ...     protocol state + encryption
+src/updates/*                          updates state + persistence
+src/client*.blood                      transport + session convenience clients
+```
+
+- Pure transforms (codecs, crypto, framing, builders) are separated from I/O (`TcpTransport`, `ObfuscatedTransport`, `Client`, file persistence).
+- All fallible APIs declare `fails`; all I/O declares `needs`.
+- No `std.Unsafe` is used.
+
+## TL generation
+
+- Generator parses TL definitions with `flags` and `flags2` bit fields and emits structs, encode/decode functions and union enums for bare/boxed constructors.
+- `src/generated/mtproto.blood` covers the core MTProto types; `src/generated/api.blood` covers the configured API root closure (currently including auth, users, help, updates, messages and account methods).
+- Generated counts at v1.1.0: 1,018 structs and 122 unions/enums across both files.
+- Generation is deterministic from the pinned schema; never edit generated files by hand.
+
+## Cryptography
+
+- AES-256 is implemented in Blood (S-box/tables, key expansion, block ops) and wrapped into IGE, CTR and `CtrStream` for streaming obfuscated2 traffic.
+- MTProto 2.0 encryption derives `msg_key` from SHA-256(auth_key[88..120] + plaintext) and AES key/IV from auth-key segments and `msg_key`; decryption mirrors this.
+- RSA uses PKCS#1 v1.5 with Telegram padding and computes key fingerprints via SHA-1 of the DER key.
+- BigInt operations support modular exponentiation, GCD, Miller-Rabin primality, Pollard rho factoring and extended-Euclidean modular inverse.
+- Constant-time comparison avoids early-exit leaks.
+- All cryptographic operations validate input lengths and return `Option` rather than panicking.
+
+## Authentication
+
+- The DH handshake is an explicit state machine (`HandshakeClient` + `handshake_step`) driven by decoded server responses, enabling deterministic tests without sockets.
+- `perform_handshake` wires the state machine to `TcpTransport`.
+- Auth request builders return TL-encoded payloads; callers wrap them in a session request or send them during login flows.
+
+## Transports
+
+- Framing is incremental: `FrameStream` buffers bytes, `push_bytes` appends and `take_frame` extracts one frame at a time. Malformed/oversized frames return `Invalid`.
+- `TcpTransport` maps framing to `std.sys.Net` reads/writes with `RecvStatus`.
+- Obfuscated2 derives two AES-CTR streams from 64 random bytes and a tag per Telegram's spec; `ObfuscatedTransport` sends the 64-byte header once and then runs abridged framing through the encrypted streams.
+
+## Session
+
+- `Session` tracks auth key, session id, salt, `MsgState`, padding seed and pending acks.
+- `next_request` builds an encrypted envelope: assigns message id and seq no, serializes the inner payload, pads to a multiple of 16, encrypts with MTProto 2.0 and frames auth-key id/message id/salt/seq no.
+- `receive_packet` decrypts using the embedded message id/key, verifies padding and updates salt from `new_session_created`; it returns typed `IncomingEvent` values including RPC results/errors and needs-ack markers.
+- Containers batch multiple inner messages; `drain_acks` emits `msgs_ack` for pending content-related server messages.
+- `persist` encodes/decodes session state in a versioned binary format; `SessionPool` tracks per-DC auth keys with deterministic binary layout and atomic file helpers.
+
+## Updates
+
+- `UpdatesState` tracks pts/qts/seq/date with ordering checks and advancement functions.
+- State persistence uses a fixed little-endian binary layout matching session persistence style.
+- `bloodmt.updates` builders create TL-encoded `updates.getState` and `updates.getDifference` requests.
+
+## Clients
+
+- `bloodmt.Client` pairs a `Session` with a `TcpTransport` (abridged). `send_body` calls `next_request` and sends the packet; `receive_events` reads one transport frame and decodes it; `rpc` loops up to 32 packets waiting for the matching result/error.
+- `bloodmt.ObfuscatedClient` does the same over `ObfuscatedTransport`.
+- Clients are blocking and single-threaded by design; callers own connection lifecycle and reconnection policy.
+
+## Design decisions
+
+- **No runtime reflection**: TL types are compile-time structs/unions generated from schemas.
+- **Explicit state**: session, handshake, msg state and updates state are plain structs that can be serialized and tested.
+- **Fail-soft parsing**: decoders return `Option`/`TlError` instead of panicking; callers decide how to handle malformed input.
+- **Fake DC testing**: `encode_server_packet`, `encode_new_session_created`, `encode_pong` and other builders allow a loopback fake server to exercise clients without network access.
+
+## Security considerations
+
+- Crypto and networking are built on Blood's pre-alpha stack and have not undergone external auditing.
+- Secrets (auth keys, session state, message keys) must never be logged; persistence helpers write files atomically.
+- The library does not yet implement 2FA/SRP-6a or WSS; do not assume those protections until they are implemented and reviewed (tracked in the roadmap).

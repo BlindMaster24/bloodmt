@@ -2,5 +2,5 @@
 /// The library package lives at the repository root; runnable programs live in `examples`.
 Package {
     name: "bloodmt"
-    version: "0.1.0"
+    version: "1.1.0"
 }

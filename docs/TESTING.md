@@ -1,0 +1,53 @@
+# Testing bloodmt
+
+All tests are deterministic and offline. The suite in `tests/` covers vectors, protocol state machines, loopback sockets and temporary-file persistence.
+
+## Running the suite
+
+```sh
+blood check
+blood test
+blood test tests/session_tests.blood
+blood lint
+```
+
+`blood test` discovers tests in `tests/` and inline `test "..."` blocks. Each test is a sentence and asserts concrete facts.
+
+## Test categories
+
+- **Crypto vectors**: AES-256 ECB/IGE/CTR vectors, MTProto 2.0 KDF/encrypt/decrypt roundtrips, RSA PKCS#1 v1.5/fingerprint, BigInt math/factorization, constant-time equality.
+- **TL codecs**: generated encode/decode roundtrips for constructors and vectors, auth request builders, malformed/truncated input failures.
+- **Transports**: abridged/intermediate/full framing, CRC corruption, partial byte-wise streams, oversized frames, `TcpTransport` loopback, obfuscated2 header and stream roundtrips.
+- **Auth**: handshake state machine with simulated server responses, DH validation/derivation helpers, nonce hashes.
+- **Session**: message ids/seq numbers, padding, request encryption, server packet decoding, RPC result/error, containers, acks, bad salt/message notifications, future salts, ping/pong, `new_session_created`, persistence.
+- **Updates/pool**: state transitions/checks, binary and file persistence, DC option tables.
+- **High-level clients**: `Client.rpc` and `ObfuscatedClient` over loopback listeners.
+
+## Capabilities and fixtures
+
+- **Loopback networking**: wrap in `provide { std.sys.Net.Live }`. Bind a listener on `std.sys.SocketAddr.localhost(0u16)`, accept a socket, and connect the client to `0x7f000001u32` + port. Close listeners with `defer std.sys.Net.close_quiet(move listener)`.
+- **Filesystem tests**: wrap in `provide { std.sys.SystemFs, std.sys.SystemEnv }`, create `std.r#test.TempDir.with_prefix("bloodmt_")?`, and `defer std.r#test.TempDir.close_quiet(move dir)`.
+- **Deterministic auth keys**: build 256-byte keys by pushing `i.to_u8()` for `i in 0..256u64`; never use real credentials.
+- **Fake server packets**: `encode_server_packet(auth_key, salt, session_id, message_id, seq_no, payload, padding_seed)` creates encrypted server envelopes that `Session.receive_packet` can decode.
+
+## Conventions learned in the suite
+
+- `assert` each fact separately; tests must be able to fail.
+- Avoid conditional assertions that may skip checks; assert the branch too.
+- Prefix intentionally unused bindings with `_`; avoid `.clone()` on string literals.
+- For types with `Option` fields, annotate `Option<T>.None` when inference is ambiguous.
+- `Result` matching on `std` values requires qualified variants in tuple contexts; use `match` for structured values.
+- In tests, `?` fails the test with the produced error without an explicit `fails` row.
+
+## CI gates
+
+`.github/workflows/ci.yml` runs on pushes and pull requests:
+
+1. `blood pkg fetch`
+2. `blood pkg lock --frozen`
+3. `blood check`
+4. `blood test`
+5. `blood lint`
+6. Build and run the `hello` example, checking `hello from bloodmt (MTProto layer 237)`.
+
+Caches are pruned daily to the newest three entries.

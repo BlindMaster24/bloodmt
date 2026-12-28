@@ -1,21 +1,47 @@
 # bloodmt roadmap
 
-## 1.0.0 — released 2026-12-28
+## Release status
 
-Stable public API for the core MTProto 2.0 layer and high-level blocking clients:
+### 1.1.0 — 2026-12-28
 
-- TL parser/generator (flags/flags2, core mtproto + API subset closure, codecs; pinned layer 237) and deterministic regeneration tools.
-- Crypto: AES-256 ECB/IGE/CTR (cold one-shot + continuous CtrStream), MTProto 2.0 SHA-256 KDF, AES-IGE encrypt/decrypt, RSA PKCS#1 v1.5 + fingerprint, BigInt mod_pow/gcd/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
-- Auth: req_pq/DH handshake state machine + simulated server vectors, auth builders (sendCode/importBotAuthorization/signIn/signUp/resendCode/cancelCode/importAuthorization/logOut/exportAuthorization/resetAuthorizations).
-- Transport: abridged, intermediate, full (CRC) framing; TcpTransport; Obfuscated2 header + CtrStream + ObfuscatedTransport (loopback tested); high-level bloodmt.Client (plain TCP) and ObfuscatedClient.
-- Session: encrypted RPC requests/results/errors, containers, acks, bad_server_salt, bad_msg_notification, future_salts, new_session_created, ping/pong, time offset, binary persistence + files, SessionPool persistence, DC option tables.
-- Updates: UpdatesState pts/qts/seq/date helpers + binary persistence, getState/getDifference request builders.
-- Examples, CI pinned to Blood 0.0.25, 127 meaningful tests.
+Current stable core release, 128 tests on Blood 0.0.25:
 
-Policy: Semantic Versioning. 1.x releases add backward-compatible features or fixes; breaking changes require 2.0.0.
+- Everything shipped in 1.0.0.
+- File persistence helpers for `SessionPool` and `UpdatesState`.
+- Expanded generated API closure coverage (`AuthLogOut` codec test, additional auth/help/updates/messages roots).
+- Synchronized documentation, guides, metadata and package version.
 
-## Post-1.0 backlog (additive, 1.x)
+### 1.0.0 — 2026-12-28
 
-- WSS transport and SRP-6a (2FA) flows.
-- Expanded TL API closure (help.getConfig, auth.sendCode, auth.signIn added in 1.1 work); full API coverage, update difference loops, media upload/download remain.
-- Opt-in live test-DC suite and fake-DC harness.
+First stable release, 126 tests on Blood 0.0.25, pinned TL layer 237:
+
+- TL parser/generator (flags/flags2, vectors, bare/boxed constructors) and generated codecs for core MTProto and API closure.
+- Crypto: AES-256 ECB/IGE/CTR + `CtrStream`, MTProto 2.0 KDF/encrypt/decrypt, RSA PKCS#1 v1.5 + fingerprint, BigInt mod_pow/GCD/Miller-Rabin/Pollard rho/mod_inverse, constant-time equality.
+- Auth: `req_pq_multi`/DH handshake state machine and exchange helpers; auth builders for sendCode/signIn/signUp/resendCode/cancelCode/importBotAuthorization/importAuthorization/exportAuthorization/logOut/resetAuthorizations.
+- Transport: abridged, intermediate full/CRC framing, `TcpTransport`, obfuscated2 header/streams/`ObfuscatedTransport`.
+- Session: encrypted requests/results/errors, containers, acks, bad salt/bad msg notifications, future salts, time offset, `new_session_created`, ping/pong, binary persistence, `SessionPool`, DC option tables.
+- Updates: `UpdatesState` helpers and binary persistence, `getState`/`getDifference` builders.
+- High-level blocking `bloodmt.Client` and `ObfuscatedClient`.
+- Examples, CI pinned to Blood 0.0.25, smoke example.
+
+## Versioning policy
+
+`bloodmt` follows Semantic Versioning:
+
+- **Patch (1.1.x)** — backward-compatible bug fixes and documentation corrections.
+- **Minor (1.x.0)** — backward-compatible additions.
+- **Major (x.0.0)** — breaking changes.
+
+Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, README status and this roadmap.
+
+## Post-1.1 backlog (additive, 1.x)
+
+- [ ] SRP-6a (2FA) password flow: `account.getPassword`, SRP computations and `auth.checkPassword`.
+- [ ] WSS transport (`pkg/http` WebSocket/TLS layer).
+- [ ] Full TL API closure beyond the current root subset.
+- [ ] `getDifference`/`getChannelDifference` update loop integration.
+- [ ] Media upload/download (chunked `savePart`/`saveBigFilePart`, `getFile` reassembly).
+- [ ] Fake-DC harness and opt-in live test-DC suite.
+- [ ] Multi-threaded/non-blocking client runtime and reconnect policy.
+
+Items move into `docs/PLAN.md` when actively scheduled.

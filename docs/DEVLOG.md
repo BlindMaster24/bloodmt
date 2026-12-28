@@ -49,7 +49,7 @@
 - Added binary UpdatesState persistence (updates/persist.blood); 1 test (104 total).
 - Added is_content_related and used it in session ack queueing; 1 test (105 total).
 - Added full-framing TcpTransport loopback test; 1 test (106 total).
-- - Pre-release development on Blood 0.0.25: crypto/session/transport/updates/auth helpers, tests and docs.
+- Pre-release development on Blood 0.0.25: crypto/session/transport/updates/auth helpers, tests and docs.
 - Added msg_id_seconds/msg_id_nanos timestamp helpers; 1 test (108 total).
 - Added constant_time_eq crypto helper; 1 test (109 total).
 - Session decodes bad_msg_notification events; 1 test (110 total).
@@ -69,3 +69,4 @@
 - Expanded/verified TL API closure (help.getConfig, auth.sendCode/signIn/logOut, updates, messages) and added generated AuthLogOut codec test (127 total).
 - Added file persistence helpers for SessionPool and UpdatesState with temp-dir test (128 total).
 - Prepared additive v1.1.0 release notes and README status update.
+- Consolidated documentation before further feature work: rewrote README, CHANGELOG (Keep a Changelog categories, Unreleased + 1.1.0/1.0.0), DESIGN, ROADMAP, PLAN, added GETTING_STARTED/GUIDE/COOKBOOK/TESTING guides and SECURITY.md; updated AGENTS.md, package.blood and blood-resource.json to v1.1.0 on Blood 0.0.25.

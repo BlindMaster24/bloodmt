@@ -1,17 +1,26 @@
 # bloodmt agent guide
 
-MTProto client framework for the Blood programming language, pinned to Telegram API layer 237. The root package is the `bloodmt` library, `examples/` is the runnable member, and `tools/` holds generators.
+MTProto 2.0 client framework for the Blood programming language, pinned to Telegram API layer 237. The root package is the `bloodmt` library, `examples/` is the runnable member, and `tools/` holds generators.
 
 ## Layout
-- `src/` — hand-written library sources: `tl/`, `crypto/`, `transport/`, `mtproto/`, `updates/`, `auth/`, `client/`.
-- `src/generated/` — generated TL types and functions (never edit by hand).
+- `src/` — hand-written library sources: `tl/`, `crypto/`, `auth/`, `transport/`, `mtproto/`, `updates/`, plus high-level `client.blood`, `obfuscated_client.blood` and `lib.blood`.
+- `src/generated/` — generated TL codecs (`mtproto.blood`, `api.blood`); never edit by hand.
 - `schema/` — pinned `api.tl`, `mtproto.tl` and `PROVENANCE.md`.
-- `tools/` — TL parser and generator.
-- `tests/`, `docs/`, `examples/`.
+- `tools/` — TL parser and generators (`tl_codegen.blood`, `tl_gen.blood`).
+- `tests/` — deterministic unit, vector and loopback tests.
+- `examples/` — runnable examples (`hello`).
+- `docs/` — guide, getting started, cookbook, testing, design notes, roadmap, plan and development log.
+
+## Workflow
+- Inner loop: `blood test` (or a single file). Finish gate: `blood check`, `blood test`, `blood lint --format=compact`, then `blood build bloodmt.examples.hello.main -o .tmp_build.exe` and delete the binary.
+- Regenerate codecs: `blood build bloodmt.tlgen.codegen.main -o .tlgen.exe`, run it, then `blood build bloodmt.tlgen.codegenapi.main -o .tlgenapi.exe` and run it; delete binaries.
+- The compiler is pinned to `0.0.25` in `workspace.blood`. In non-interactive shells set `BLOOD_TOOLCHAIN_AUTO=1` so Blood can download the pinned toolchain without prompting.
+- Do not commit build outputs; `.blood/`, `target/`, `outputs/` and built binaries are ignored.
 
 ## Conventions
-- No simplifications: implement the complete, correct design; never trade correctness, safety, or coverage for brevity. Defer only with an entry in `docs/PLAN.md`.
-- Zero `std.Unsafe`; explicit `needs`/`fails`; pure transforms and IO at edges.
+- No simplifications: implement the complete, correct design; never trade correctness, safety or coverage for brevity. Defer only with an entry in `docs/PLAN.md`.
+- Zero `std.Unsafe`; declare `needs`/`fails` explicitly; keep transforms pure and I/O at the edges.
 - Write `pub` on exported items and fields, `priv` on hidden ones.
-- Write all source, docs and test titles in English.
-- Small commits after green `blood check`, `blood test`, `blood lint`; keep `docs/DEVLOG.md`.
+- Write all source, comments, docs and test titles in English.
+- Small commits after green `blood check`, `blood test`, `blood lint`; keep `docs/DEVLOG.md` and `CHANGELOG.md` current.
+- Telethon/grammers are design references only: follow Blood idioms and record intentional deviations in `docs/DESIGN.md`.

@@ -1,15 +1,65 @@
 # bloodmt
 
-Status: v1.0.0 (see CHANGELOG.md).
+MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood) programming language, pinned to Telegram API layer **237** and built on **Blood 0.0.25**.
 
-MTProto client framework for the Blood programming language, targeting Telegram API layer 237.
+`bloodmt` provides deterministic Telegram TL codecs, MTProto cryptography, authentication handshakes, TCP transports (including obfuscated2), an encrypted session layer, updates state persistence and high-level blocking clients.
 
-Work in progress toward `v0.1.0`. See [docs/PLAN.md](docs/PLAN.md).
+## Status
 
-## Layout
-- `src/` library sources, `src/generated/` generated TL code, `schema/` pinned TL schemes, `tools/` generator, `tests/`, `docs/`, `examples/`.
+`v1.1.0` — stable core, **128 tests** passing on Blood `0.0.25`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+
+The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
+
+## Features
+
+### TL layer and generator
+- Pinned `schema/api.tl` and `schema/mtproto.tl` with provenance.
+- Deterministic Blood TL parser/generator (`tools/tl_codegen.blood`) supporting flags, flags2, vectors and bare/boxed constructors.
+- Generated codecs for the core MTProto layer and API closure: 1,018 structs and 122 unions/enums under `src/generated/`.
+
+### Cryptography
+- AES-256 ECB block ops, IGE encrypt/decrypt and CTR mode with one-shot helpers and a continuous `CtrStream`.
+- MTProto 2.0: message key, AES key/IV derivation from auth key, payload encrypt/decrypt and auth-key id.
+- RSA PKCS#1 v1.5 encryption, Telegram padded variant and key fingerprint.
+- BigInt helpers: modular exponentiation, GCD, Miller-Rabin, Pollard rho factoring, modular inverse, big-endian conversions.
+- Constant-time equality helper.
+
+### Authentication
+- `req_pq_multi` / DH handshake state machine (`handshake_start`, `handshake_step`, `perform_handshake`) with simulated server vectors.
+- DH exchange helpers (`build_pq_inner_data`, `decrypt_server_dh_answer`, `build_client_dh_encrypted`, `verify_dh_gen`).
+- Auth request builders: `send_code`, `sign_in`, `sign_up`, `resend_code`, `cancel_code`, `import_bot_authorization`, `import_authorization`, `export_authorization`, `log_out`, `reset_authorizations`.
+
+### Transports
+- Framing for abridged, intermediate and full (CRC32) MTProto transports with incremental `FrameStream`.
+- Blocking `TcpTransport` over `std.sys.Net`.
+- Obfuscated2 header bootstrap with continuous AES-CTR streams and `ObfuscatedTransport`.
+
+### Session and MTProto messages
+- Encrypted RPC requests/decoding, RPC results and errors, containers (`encode_container`, `next_container`), acknowledgements (`msgs_ack`), bad server salt, bad message notifications, future salts, time-offset adjustment.
+- Ping/pong, `new_session_created` events and server packet encoding for fake servers/tests.
+- Binary persistence for sessions, `SessionPool` (with file helpers) and production/test DC option tables.
+
+### Updates and clients
+- `UpdatesState` helpers (`check_pts`, `advance_pts`, `check_seq`, `advance_seq`, `advance_date`) with binary and file persistence.
+- `getState` / `getDifference` request builders.
+- High-level blocking `bloodmt.Client` (plain TCP) and `bloodmt.ObfuscatedClient` with `connect`, `send_body`, `receive_events`, `rpc` and `close`.
+
+### Tooling and CI
+- CI pinned to Blood `0.0.25`: `blood check`, `blood test`, `blood lint`, smoke example build and cache pruning.
+
+## Requirements
+
+- Blood `0.0.25` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells)
+- Clang 16+ for native binaries
+
+## Install
+
+```sh
+blood pkg add github:BlindMaster24/bloodmt@v1.1.0
+```
 
 ## Quick start
+
 ```sh
 blood check
 blood test
@@ -18,8 +68,83 @@ blood build bloodmt.examples.hello.main -o hello
 ./hello
 ```
 
-## Inspiration
-Inspired by Telethon. Implementation in idiomatic Blood with no `std.Unsafe`.
+Expected output:
+
+```text
+hello from bloodmt (MTProto layer 237)
+```
+
+A minimal TL codec roundtrip:
+
+```blood
+let w = bloodmt.tl.Writer.new()
+w.write_u32(0x7abe77ecu32)
+w.write_i64(42i64)
+let r = bloodmt.tl.Reader.new(w.buf)
+let ctor = r.read_u32()?
+let value = r.read_i64()?
+```
+
+## Examples
+
+| Example | Demonstrates |
+|---|---|
+| `hello` | Smoke program that prints the pinned TL layer and tests `bloodmt.tl_layer()` |
+
+## Repository layout
+
+| Path | Description |
+|---|---|
+| `src/tl/` | TL `Reader`/`Writer` and scalar codec helpers |
+| `src/generated/` | Generated TL codecs (`api.blood`, `mtproto.blood`) — never edit by hand |
+| `src/crypto/` | AES modes, MTProto 2.0 crypto, RSA, BigInt math, constant-time helpers |
+| `src/transport/` | Framing, `TcpTransport`, obfuscated2 streams and transport |
+| `src/mtproto/` | Session, envelopes, containers, salts, msg ids, errors, DC options, pool, persistence |
+| `src/auth/` | DH handshake, exchange helpers, auth request builders |
+| `src/updates/` | Updates state, persistence and difference builders |
+| `src/client.blood`, `src/obfuscated_client.blood` | High-level blocking clients |
+| `schema/` | Pinned `api.tl`, `mtproto.tl` and provenance |
+| `tools/` | TL parser and code generators |
+| `tests/` | Deterministic unit and loopback integration tests |
+| `docs/` | Guides, design, roadmap, plan, testing notes and development log |
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) | Toolchain setup, build, code layout and first steps |
+| [docs/GUIDE.md](docs/GUIDE.md) | Complete API guide: TL, crypto, transports, auth, session, updates, clients |
+| [docs/COOKBOOK.md](docs/COOKBOOK.md) | Recipes for TL encoding, RPC, persistence, crypto vectors and auth builders |
+| [docs/TESTING.md](docs/TESTING.md) | Deterministic tests, loopback integration, vectors and CI gates |
+| [docs/DESIGN.md](docs/DESIGN.md) | Architecture, protocol boundaries and security design |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Released scope, versioning policy and post-1.1 backlog |
+| [docs/PLAN.md](docs/PLAN.md) | Current development status and checklist |
+| [docs/DEVLOG.md](docs/DEVLOG.md) | Chronological development log |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes in Keep a Changelog format |
+| [SECURITY.md](SECURITY.md) | Security policy and cryptographic caveats |
+
+## Development
+
+Regenerate code from the pinned schemas:
+
+```sh
+# Core MTProto layer codecs -> src/generated/mtproto.blood
+blood build bloodmt.tlgen.codegen.main -o .tlgen.exe
+./.tlgen.exe
+rm .tlgen.exe
+
+# API subset codecs -> src/generated/api.blood
+blood build bloodmt.tlgen.codegenapi.main -o .tlgenapi.exe
+./.tlgenapi.exe
+rm .tlgenapi.exe
+```
+
+Generation is deterministic from `schema/api.tl` and `schema/mtproto.tl`.
+
+## Inspiration and design
+
+Inspired by [Telethon](https://github.com/LonamiWebs/Telethon) and [Grammers](https://github.com/LonamiWebs/grammers). The implementation is idiomatic Blood with explicit `needs`/`fails`, explicit state and no `std.Unsafe`. Design decisions are recorded in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
-MIT.
+
+MIT — see [LICENSE](LICENSE).
