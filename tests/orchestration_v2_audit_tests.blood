@@ -1,0 +1,265 @@
+namespace bloodmt.tests
+
+priv struct Ov2Rng {
+    state: u64
+}
+
+priv fn ov2_rng(seed: u64) -> Ov2Rng {
+    Ov2Rng { state: std.u64.wrapping_add(seed, 0x9E3779B97F4A7C15u64) }
+}
+
+priv fn Ov2Rng.next(mut r: Ov2Rng) -> u64 {
+    let x = r.state
+    let a = x ^ (x >> 12u64)
+    let b = a ^ (a << 25u64)
+    let c = b ^ (b >> 27u64)
+    r.state = c
+    std.u64.wrapping_mul(c, 2685821657736338717u64)
+}
+
+priv fn ov2_below(mut r: Ov2Rng, n: u64) -> u64 {
+    if n == 0u64 { return 0u64 }
+    r.next() % n
+}
+
+priv fn ov2_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+priv fn ov2_rand32(seed: u8) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let rng = ov2_rng(seed.to_u64() + 17u64)
+    for i in 0..32u64 {
+        out.push((rng.next() % 251u64).to_u8())
+        let _ = i
+    }
+    out
+}
+
+priv fn ov2_equals(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+test "SRP server verification accepts matching proof and rejects tampering" {
+    let p: Vec<u8> = Vec.new()
+    p.push(23u8)
+    let s1 = ov2_str("audit-salt-1")
+    let s2 = ov2_str("audit-salt-2")
+    let password = "audit-password"
+    let random_a = ov2_rand32(1u8)
+    let random_b = ov2_rand32(2u8)
+    let verifier = bloodmt.crypto.srp_verifier(password, s1.view_of(), s2.view_of(), 2i32, p.view_of()) ?? return
+    let b_pub = bloodmt.crypto.srp_compute_b(p.view_of(), 2i32, verifier.view_of(), random_b.view_of()) ?? return
+    let b_pub2 = bloodmt.crypto.srp_compute_b(p.view_of(), 2i32, verifier.view_of(), random_b.view_of()) ?? return
+    assert ov2_equals(b_pub.view_of(), b_pub2.view_of())
+    let proof = bloodmt.crypto.srp_compute_proof(password, s1.view_of(), s2.view_of(), 2i32, p.view_of(), b_pub.view_of(), random_a.view_of()) ?? return
+    assert bloodmt.crypto.srp_server_verify(s1.view_of(), s2.view_of(), 2i32, p.view_of(), random_b.view_of(), proof.A.view_of(), proof.M1.view_of(), verifier.view_of())
+    let bad_m1 = proof.M1.clone()
+    bad_m1[0u64] ^= 1u8
+    assert !bloodmt.crypto.srp_server_verify(s1.view_of(), s2.view_of(), 2i32, p.view_of(), random_b.view_of(), proof.A.view_of(), bad_m1.view_of(), verifier.view_of())
+    assert !bloodmt.crypto.srp_server_verify(s1.view_of(), s2.view_of(), 2i32, p.view_of(), random_b.view_of(), proof.A.view_of(), proof.M1.view_of(), ov2_str("short"))
+    let empty_a: Vec<u8> = Vec.new()
+    assert !bloodmt.crypto.srp_server_verify(s1.view_of(), s2.view_of(), 2i32, p.view_of(), random_b.view_of(), empty_a.view_of(), proof.M1.view_of(), verifier.view_of())
+    let wrong_b = ov2_rand32(3u8)
+    assert !bloodmt.crypto.srp_server_verify(s1.view_of(), s2.view_of(), 2i32, p.view_of(), wrong_b.view_of(), proof.A.view_of(), proof.M1.view_of(), verifier.view_of())
+    assert bloodmt.crypto.srp_compute_b(empty_a.view_of(), 2i32, verifier.view_of(), random_b.view_of()) is .None
+    assert bloodmt.crypto.srp_server_expected_m1(s1.view_of(), s2.view_of(), 9i32, p.view_of(), random_b.view_of(), proof.A.view_of(), verifier.view_of()) is .None
+}
+
+test "auth flow decoders reject random truncated and trailing payloads" {
+    let rng = ov2_rng(0xA17u64)
+    let done = 0u64
+    for iter in 0..80u64 {
+        let n = ov2_below(mut rng, 48u64)
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..n { bytes.push(rng.next().to_u8()) }
+        let _ = bloodmt.auth.decode_sent_code(bytes.view_of())
+        let _ = bloodmt.auth.decode_authorization(bytes.view_of())
+        let _ = bloodmt.auth.classify_sent_code(bytes.view_of())
+        done += 1u64
+        let _ = iter
+    }
+    assert done == 80u64
+    let sent_type = bloodmt.tl.AuthSentCodeTypeUnion.AuthSentCodeTypeApp(bloodmt.tl.AuthSentCodeTypeApp { length: 5i32 })
+    let sent = bloodmt.tl.AuthSentCode { type: sent_type, phone_code_hash: ov2_str("h"), next_type: Option.None, timeout: Option.None }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthSentCode(sent, mut w)
+    let valid = w.buf.clone()
+    assert bloodmt.auth.decode_sent_code(valid.view_of()) is .Some { .. }
+    let mut_trailing = valid.clone()
+    mut_trailing.push(0u8)
+    assert bloodmt.auth.decode_sent_code(mut_trailing.view_of()) is .None
+    assert bloodmt.auth.classify_sent_code(mut_trailing.view_of()) is .Failed { error: .Malformed { stage: .SendCode } }
+    assert bloodmt.auth.decode_sent_code([]) is .None
+    let auth_union = bloodmt.tl.AuthAuthorizationUnion.AuthAuthorization(bloodmt.tl.AuthAuthorization {
+        setup_password_required: false,
+        otherwise_relogin_days: Option.None,
+        tmp_sessions: Option.None,
+        future_auth_token: Option.None,
+        user: bloodmt.tl.UserUnion.UserEmpty(bloodmt.tl.UserEmpty { id: 5i64 }),
+    })
+    let aw = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthAuthorizationUnion(auth_union, mut aw)
+    assert bloodmt.auth.decode_authorization(aw.buf.view_of()) is .Some { .. }
+    let mut_auth_trail = aw.buf.clone()
+    mut_auth_trail.push(1u8)
+    assert bloodmt.auth.decode_authorization(mut_auth_trail.view_of()) is .None
+    let status_bad = bloodmt.tl.Writer.new()
+    status_bad.write_u32(0x6628562cu32)
+    status_bad.write_u32(0x11111111u32)
+    let rs = bloodmt.tl.Reader.new(status_bad.buf)
+    let rejected = try { let _ = bloodmt.tl.decode_AccountUpdateStatus(mut rs)?; false } catch { bloodmt.tl.TlError { .. } => true }
+    assert rejected
+    let account_trunc = bloodmt.tl.Writer.new()
+    account_trunc.write_u32(0x957b50fbu32)
+    assert bloodmt.auth.parse_account_password(account_trunc.buf.view_of()) is .None
+}
+
+priv fn ov2_update_new_bytes(id: i32, pts: i32, pts_count: i32) -> Vec<u8> {
+    let u = bloodmt.tl.UpdateUnion.UpdateNewMessage(bloodmt.tl.UpdateNewMessage {
+        message: bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id, peer_id: Option.None }),
+        pts,
+        pts_count,
+    })
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdateUnion(u, mut w)
+    w.buf
+}
+
+priv fn ov2_tl_state(pts: i32, qts: i32, date: i32, seq: i32) -> bloodmt.tl.UpdatesState {
+    bloodmt.tl.UpdatesState { pts, qts, date, seq, unread_count: 0i32 }
+}
+
+priv fn ov2_slice_payload(pts: i32, qts: i32, date: i32, seq: i32, updates: Vec<bloodmt.tl.UpdateUnion>) -> Vec<u8> {
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let enc: Vec<bloodmt.tl.EncryptedMessageUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceSlice(bloodmt.tl.UpdatesDifferenceSlice {
+        topics: Option.None,
+        new_messages: msgs,
+        new_encrypted_messages: enc,
+        other_updates: updates.clone(),
+        chats,
+        users,
+        intermediate_state: ov2_tl_state(pts, qts, date, seq),
+    }, mut w)
+    w.buf
+}
+
+test "updates runtime maintain pts invariants over random sequences and reject fuzz" {
+    let rng = ov2_rng(0x07D5u64)
+    for iter in 0..25u64 {
+        let start_pts = ov2_below(mut rng, 500u64).to_i32()
+        let state = bloodmt.updates.UpdatesState { pts: start_pts, qts: 1i32, seq: 2i32, date: 100i32 }
+        let count = 1u64 + ov2_below(mut rng, 6u64)
+        let before_pts = state.pts
+        let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+        let applied_state = state
+        let step = 0u64
+        while step < count {
+            let pts_count = 1u32 + ov2_below(mut rng, 5u64).to_u32()
+            let next_pts = applied_state.pts + pts_count.to_i32()
+            let bytes = ov2_update_new_bytes((step + 10u64).to_i32(), next_pts, pts_count.to_i32())
+            match bloodmt.updates.apply_update(applied_state, bytes.view_of()) {
+                .Applied { state: ns, .. } => {
+                    assert ns.pts == next_pts
+                    assert bloodmt.updates.apply_update(ns, bytes.view_of()) is .Duplicate { .. }
+                    let gap_pts = next_pts + pts_count.to_i32() + 2i32
+                    let gap = ov2_update_new_bytes(99i32, gap_pts, 1i32)
+                    assert bloodmt.updates.apply_update(ns, gap.view_of()) is .Gap { .. }
+                    applied_state.pts = ns.pts
+                }
+                _ => assert false,
+            }
+            let u = bloodmt.tl.UpdateUnion.UpdateNewMessage(bloodmt.tl.UpdateNewMessage {
+                message: bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id: step.to_i32(), peer_id: Option.None }),
+                pts: next_pts,
+                pts_count: pts_count.to_i32(),
+            })
+            updates.push(u)
+            step += 1u64
+        }
+        assert applied_state.pts > before_pts
+        let final_pts = applied_state.pts
+        let payload = ov2_slice_payload(final_pts, 3i32, 200i32, 4i32, updates)
+        match bloodmt.updates.apply_difference_batch(state, payload.view_of()) {
+            .Slice { state: ns, events } => {
+                assert ns.pts == final_pts && ns.qts == 3i32 && ns.date == 200i32 && ns.seq == 4i32
+                assert events.len() == count
+            }
+            _ => assert false,
+        }
+        let _ = iter
+    }
+    let frng = ov2_rng(0xF00Du64)
+    let done = 0u64
+    for iter in 0..80u64 {
+        let n = ov2_below(mut frng, 64u64)
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..n { bytes.push(frng.next().to_u8()) }
+        let _ = bloodmt.updates.decode_update_payload(bytes.view_of())
+        let _ = bloodmt.updates.process_update_payload(bytes.view_of())
+        let _ = bloodmt.updates.apply_update(bloodmt.updates.UpdatesState { pts: 5i32, qts: 0i32, seq: 0i32, date: 0i32 }, bytes.view_of())
+        let _ = bloodmt.updates.apply_difference_batch(bloodmt.updates.UpdatesState { pts: 5i32, qts: 0i32, seq: 0i32, date: 0i32 }, bytes.view_of())
+        let _ = bloodmt.updates.decode_state_snapshot(bytes.view_of())
+        done += 1u64
+        let _ = iter
+    }
+    assert done == 80u64
+    let mut_trail_upd = ov2_update_new_bytes(1i32, 6i32, 1i32)
+    mut_trail_upd.push(0u8)
+    assert bloodmt.updates.decode_update_payload(mut_trail_upd.view_of()) is .None
+}
+
+test "updates runtime channel and state snapshot decoders enforce structure" {
+    let rng = ov2_rng(0xC4A4u64)
+    let done = 0u64
+    for iter in 0..70u64 {
+        let n = ov2_below(mut rng, 64u64)
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..n { bytes.push(rng.next().to_u8()) }
+        let _ = bloodmt.updates.apply_channel_difference_batch(bytes.view_of())
+        let _ = bloodmt.updates.decode_state_unread(bytes.view_of())
+        done += 1u64
+        let _ = iter
+    }
+    assert done == 70u64
+    for iter in 0..30u64 {
+        let pts = ov2_below(mut rng, 1000u64).to_i32()
+        let qts = ov2_below(mut rng, 100u64).to_i32()
+        let date = ov2_below(mut rng, 200u64).to_i32()
+        let seq = ov2_below(mut rng, 100u64).to_i32()
+        let unread = ov2_below(mut rng, 50u64).to_i32()
+        let w = bloodmt.tl.Writer.new()
+        bloodmt.tl.encode_UpdatesState(ov2_tl_state(pts, qts, date, seq), mut w) // unread=0 then overwrite test below
+        let snap = bloodmt.updates.decode_state_snapshot(w.buf.view_of()) ?? return
+        assert snap.pts == pts && snap.qts == qts && snap.date == date && snap.seq == seq
+        let w2 = bloodmt.tl.Writer.new()
+        bloodmt.tl.encode_UpdatesState(bloodmt.tl.UpdatesState { pts, qts, date, seq, unread_count: unread }, mut w2)
+        let un = bloodmt.updates.decode_state_unread(w2.buf.view_of()) ?? return
+        assert un == unread
+        let mut_trailing = w2.buf.clone()
+        mut_trailing.push(9u8)
+        assert bloodmt.updates.decode_state_snapshot(mut_trailing.view_of()) is .None
+        let cw = bloodmt.tl.Writer.new()
+        bloodmt.tl.encode_UpdatesChannelDifferenceEmpty(bloodmt.tl.UpdatesChannelDifferenceEmpty { final: true, pts, timeout: Option.Some(unread) }, mut cw)
+        match bloodmt.updates.apply_channel_difference_batch(cw.buf.view_of()) {
+            .Empty { final: fin, pts: cpts, timeout } => assert fin && cpts == pts && timeout == Option.Some(unread),
+            _ => assert false,
+        }
+        let mut_ctrail = cw.buf.clone()
+        mut_ctrail.push(4u8)
+        assert bloodmt.updates.apply_channel_difference_batch(mut_ctrail.view_of()) is .Invalid
+        let _ = iter
+    }
+}
