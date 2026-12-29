@@ -191,3 +191,64 @@ pub fn get_admined_public_channels(options: AdminedPublicChannelsOptions = Admin
     }, mut w)
     w.buf
 }
+
+/// Build channels.getMessages request bytes.
+pub fn get_messages(channel: bloodmt.tl.InputChannelUnion, ids: Vec<bloodmt.tl.InputMessageUnion>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsGetMessages(bloodmt.tl.ChannelsGetMessages { channel: channel.clone(), id: ids.clone() }, mut w)
+    w.buf
+}
+
+/// Build channels.readHistory request bytes.
+pub fn read_history(channel: bloodmt.tl.InputChannelUnion, max_id: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsReadHistory(bloodmt.tl.ChannelsReadHistory { channel: channel.clone(), max_id }, mut w)
+    w.buf
+}
+
+/// Build channels.getParticipant request bytes.
+pub fn get_participant(channel: bloodmt.tl.InputChannelUnion, participant: bloodmt.tl.InputPeerUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsGetParticipant(bloodmt.tl.ChannelsGetParticipant { channel: channel.clone(), participant: participant.clone() }, mut w)
+    w.buf
+}
+
+/// Build channels.checkUsername request bytes.
+pub fn check_username(channel: bloodmt.tl.InputChannelUnion, username: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsCheckUsername(bloodmt.tl.ChannelsCheckUsername { channel: channel.clone(), username: channel_bytes(username) }, mut w)
+    w.buf
+}
+
+/// Build channels.updateUsername request bytes; empty username removes it.
+pub fn update_username(channel: bloodmt.tl.InputChannelUnion, username: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsUpdateUsername(bloodmt.tl.ChannelsUpdateUsername { channel: channel.clone(), username: channel_bytes(username) }, mut w)
+    w.buf
+}
+
+/// Build channels.exportMessageLink request bytes.
+pub fn export_message_link(channel: bloodmt.tl.InputChannelUnion, id: i32, grouped: bool = false, thread: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsExportMessageLink(bloodmt.tl.ChannelsExportMessageLink {
+        grouped,
+        thread,
+        channel: channel.clone(),
+        id,
+    }, mut w)
+    w.buf
+}
+
+/// Build channels.deleteHistory request bytes.
+pub fn delete_history(channel: bloodmt.tl.InputChannelUnion, max_id: i32, for_everyone: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsDeleteHistory(bloodmt.tl.ChannelsDeleteHistory { for_everyone, channel: channel.clone(), max_id }, mut w)
+    w.buf
+}
+
+/// Build channels.toggleSlowMode request bytes; seconds=0 disables slow mode.
+pub fn toggle_slow_mode(channel: bloodmt.tl.InputChannelUnion, seconds: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsToggleSlowMode(bloodmt.tl.ChannelsToggleSlowMode { channel: channel.clone(), seconds }, mut w)
+    w.buf
+}

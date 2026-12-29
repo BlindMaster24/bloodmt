@@ -641,7 +641,7 @@ priv fn emit_union(mut b: std.bytes.Bytes, result_name: str, ctors: Vec<TlCombin
     b.push_str("    fail TlError { at: r.pos - 4u64 }\n}\n\n")
 }
 
-/// Generate src/generated/api.blood for the initial auth/account subset.
+/// Generate src/generated/api.blood as the dependency closure of the roots below.
 pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let api_text = std.sys.Fs.read_text("schema/api.tl")?
     let roots: Vec<str> = Vec.new()
@@ -668,8 +668,6 @@ pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.Io
     roots.push("upload.getFileHashes")
     roots.push("upload.getCdnFileHashes")
     roots.push("updates.getChannelDifference")
-    roots.push("auth.sendCode")
-    roots.push("auth.signIn")
     roots.push("updates.getState")
     roots.push("account.getPassword")
     roots.push("account.updateProfile")
@@ -739,6 +737,29 @@ pub fn codegen_api_main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.Io
     roots.push("channels.joinChannel")
     roots.push("channels.leaveChannel")
     roots.push("updates.getDifference")
+    roots.push("messages.sendMultiMedia")
+    roots.push("messages.sendReaction")
+    roots.push("messages.getMessagesViews")
+    roots.push("messages.getMessageReactionsList")
+    roots.push("messages.readMessageContents")
+    roots.push("messages.readMentions")
+    roots.push("messages.getReplies")
+    roots.push("messages.getDiscussionMessage")
+    roots.push("messages.updatePinnedMessage")
+    roots.push("messages.unpinAllMessages")
+    roots.push("messages.deleteHistory")
+    roots.push("channels.getMessages")
+    roots.push("channels.readHistory")
+    roots.push("channels.getParticipant")
+    roots.push("channels.checkUsername")
+    roots.push("channels.updateUsername")
+    roots.push("channels.exportMessageLink")
+    roots.push("channels.deleteHistory")
+    roots.push("channels.toggleSlowMode")
+    roots.push("help.getCdnConfig")
+    roots.push("help.getSupport")
+    roots.push("help.getTermsOfServiceUpdate")
+    roots.push("help.getAppUpdate")
     let code = generate_api_subset(api_text, roots)
     std.sys.write_text("src/generated/api.blood", code)?
     std.sys.Stdio.write_out("tl_codegen_api: ok\n")?

@@ -521,3 +521,166 @@ pub fn get_document_by_hash(sha256: [u8], size: i64, mime_type: str) -> Vec<u8> 
     }, mut w)
     w.buf
 }
+
+/// Optional flags and fields for messages.sendMultiMedia.
+@derive(std.Show)
+pub struct SendMultiMediaOptions {
+    pub silent: bool = false
+    pub background: bool = false
+    pub clear_draft: bool = false
+    pub noforwards: bool = false
+    pub update_stickersets_order: bool = false
+    pub invert_media: bool = false
+    pub allow_paid_floodskip: bool = false
+    pub reply_to: Option<bloodmt.tl.InputReplyToUnion> = Option.None
+    pub schedule_date: Option<i32> = Option.None
+    pub send_as: Option<bloodmt.tl.InputPeerUnion> = Option.None
+    pub quick_reply_shortcut: Option<bloodmt.tl.InputQuickReplyShortcutUnion> = Option.None
+    pub effect: Option<i64> = Option.None
+    pub allow_paid_stars: Option<i64> = Option.None
+}
+
+/// Build messages.sendMultiMedia request bytes (album of InputSingleMedia items).
+pub fn send_multi_media(peer: bloodmt.tl.InputPeerUnion, multi_media: Vec<bloodmt.tl.InputSingleMedia>, options: SendMultiMediaOptions = SendMultiMediaOptions {}) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSendMultiMedia(bloodmt.tl.MessagesSendMultiMedia {
+        silent: options.silent,
+        background: options.background,
+        clear_draft: options.clear_draft,
+        noforwards: options.noforwards,
+        update_stickersets_order: options.update_stickersets_order,
+        invert_media: options.invert_media,
+        allow_paid_floodskip: options.allow_paid_floodskip,
+        peer: peer.clone(),
+        reply_to: options.reply_to.clone(),
+        multi_media: multi_media.clone(),
+        schedule_date: options.schedule_date,
+        send_as: options.send_as.clone(),
+        quick_reply_shortcut: options.quick_reply_shortcut.clone(),
+        effect: options.effect,
+        allow_paid_stars: options.allow_paid_stars,
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.sendReaction request bytes; empty reaction list clears reactions.
+pub fn send_reaction(peer: bloodmt.tl.InputPeerUnion, msg_id: i32, reaction: Option<Vec<bloodmt.tl.ReactionUnion>> = Option.None, big: bool = false, add_to_recent: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSendReaction(bloodmt.tl.MessagesSendReaction {
+        big,
+        add_to_recent,
+        peer: peer.clone(),
+        msg_id,
+        reaction: reaction.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.getMessagesViews request bytes.
+pub fn get_messages_views(peer: bloodmt.tl.InputPeerUnion, ids: [i32], increment: bool = false) -> Vec<u8> {
+    let id: Vec<i32> = Vec.new()
+    for i in 0..ids.len { id.push(ids[i]) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetMessagesViews(bloodmt.tl.MessagesGetMessagesViews { peer: peer.clone(), id, increment }, mut w)
+    w.buf
+}
+
+/// Build messages.getMessageReactionsList request bytes.
+pub fn get_message_reactions_list(peer: bloodmt.tl.InputPeerUnion, id: i32, limit: i32, reaction: Option<bloodmt.tl.ReactionUnion> = Option.None, offset: Option<str> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetMessageReactionsList(bloodmt.tl.MessagesGetMessageReactionsList {
+        peer: peer.clone(),
+        id,
+        reaction: reaction.clone(),
+        offset: match offset { .None => Option.None, .Some(s) => Option.Some(msg_bytes(s)) },
+        limit,
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.readMessageContents request bytes.
+pub fn read_message_contents(ids: [i32]) -> Vec<u8> {
+    let id: Vec<i32> = Vec.new()
+    for i in 0..ids.len { id.push(ids[i]) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesReadMessageContents(bloodmt.tl.MessagesReadMessageContents { id }, mut w)
+    w.buf
+}
+
+/// Build messages.readMentions request bytes.
+pub fn read_mentions(peer: bloodmt.tl.InputPeerUnion, top_msg_id: Option<i32> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesReadMentions(bloodmt.tl.MessagesReadMentions { peer: peer.clone(), top_msg_id }, mut w)
+    w.buf
+}
+
+/// Build messages.getReplies request bytes (discussion thread history).
+pub fn get_replies(peer: bloodmt.tl.InputPeerUnion, msg_id: i32, offset_id: i32, offset_date: i32, add_offset: i32, limit: i32, max_id: i32, min_id: i32, hash: i64 = 0i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetReplies(bloodmt.tl.MessagesGetReplies {
+        peer: peer.clone(),
+        msg_id,
+        offset_id,
+        offset_date,
+        add_offset,
+        limit,
+        max_id,
+        min_id,
+        hash,
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.getDiscussionMessage request bytes.
+pub fn get_discussion_message(peer: bloodmt.tl.InputPeerUnion, msg_id: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetDiscussionMessage(bloodmt.tl.MessagesGetDiscussionMessage { peer: peer.clone(), msg_id }, mut w)
+    w.buf
+}
+
+/// Build messages.updatePinnedMessage request bytes; unpin=true removes the pin.
+pub fn update_pinned_message(peer: bloodmt.tl.InputPeerUnion, id: i32, silent: bool = false, unpin: bool = false, pm_oneside: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesUpdatePinnedMessage(bloodmt.tl.MessagesUpdatePinnedMessage {
+        silent,
+        unpin,
+        pm_oneside,
+        peer: peer.clone(),
+        id,
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.unpinAllMessages request bytes.
+pub fn unpin_all_messages(peer: bloodmt.tl.InputPeerUnion, top_msg_id: Option<i32> = Option.None, saved_peer_id: Option<bloodmt.tl.InputPeerUnion> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesUnpinAllMessages(bloodmt.tl.MessagesUnpinAllMessages {
+        peer: peer.clone(),
+        top_msg_id,
+        saved_peer_id: saved_peer_id.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Optional flags and fields for messages.deleteHistory.
+@derive(std.Show)
+pub struct DeleteHistoryOptions {
+    pub just_clear: bool = false
+    pub revoke: bool = false
+    pub min_date: Option<i32> = Option.None
+    pub max_date: Option<i32> = Option.None
+}
+
+/// Build messages.deleteHistory request bytes.
+pub fn delete_history(peer: bloodmt.tl.InputPeerUnion, max_id: i32, options: DeleteHistoryOptions = DeleteHistoryOptions {}) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesDeleteHistory(bloodmt.tl.MessagesDeleteHistory {
+        just_clear: options.just_clear,
+        revoke: options.revoke,
+        peer: peer.clone(),
+        max_id,
+        min_date: options.min_date,
+        max_date: options.max_date,
+    }, mut w)
+    w.buf
+}

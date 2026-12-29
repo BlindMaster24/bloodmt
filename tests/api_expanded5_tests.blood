@@ -1,0 +1,200 @@
+namespace bloodmt.tests
+
+priv fn ax5_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 11i64 })
+}
+
+priv fn ax5_channel(channel_id: i64) -> bloodmt.tl.InputChannelUnion {
+    bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id, access_hash: 22i64 })
+}
+
+priv fn ax5_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+priv fn ax5_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+test "message interaction builders encode fields and flags" {
+    let peer = ax5_peer(42i64)
+    let media: Vec<bloodmt.tl.InputSingleMedia> = Vec.new()
+    media.push(bloodmt.tl.InputSingleMedia {
+        media: bloodmt.tl.InputMediaUnion.InputMediaEmpty(bloodmt.tl.InputMediaEmpty {}),
+        random_id: 9001i64,
+        message: ax5_str("one"),
+        entities: Option.None,
+    })
+    media.push(bloodmt.tl.InputSingleMedia {
+        media: bloodmt.tl.InputMediaUnion.InputMediaEmpty(bloodmt.tl.InputMediaEmpty {}),
+        random_id: 9002i64,
+        message: ax5_str("two"),
+        entities: Option.None,
+    })
+    let opts = bloodmt.messages.SendMultiMediaOptions { silent: true, background: false, clear_draft: true, noforwards: false, update_stickersets_order: false, invert_media: false, allow_paid_floodskip: false, reply_to: Option.None, schedule_date: Option.Some(1700000100i32), send_as: Option.None, quick_reply_shortcut: Option.None, effect: Option.None, allow_paid_stars: Option.None }
+    let raw_mm = bloodmt.messages.send_multi_media(peer, media, opts)
+    let rmm = bloodmt.tl.Reader.new(raw_mm)
+    let qmm = bloodmt.tl.decode_MessagesSendMultiMedia(mut rmm)?
+    assert rmm.remaining() == 0u64 && qmm.silent && qmm.clear_draft && !qmm.background
+    assert qmm.multi_media.len() == 2u64 && qmm.multi_media[1].random_id == 9002i64
+    assert qmm.schedule_date == Option.Some(1700000100i32)
+    let reactions: Vec<bloodmt.tl.ReactionUnion> = Vec.new()
+    reactions.push(bloodmt.tl.ReactionUnion.ReactionEmoji(bloodmt.tl.ReactionEmoji { emoticon: ax5_str("👍") }))
+    let raw_re = bloodmt.messages.send_reaction(peer, 77i32, Option.Some(reactions), true, false)
+    let rre = bloodmt.tl.Reader.new(raw_re)
+    let qre = bloodmt.tl.decode_MessagesSendReaction(mut rre)?
+    assert qre.msg_id == 77i32 && qre.big && !qre.add_to_recent && qre.reaction is .Some { .. }
+    let raw_clear = bloodmt.messages.send_reaction(peer, 77i32)
+    let rcl = bloodmt.tl.Reader.new(raw_clear)
+    let qcl = bloodmt.tl.decode_MessagesSendReaction(mut rcl)?
+    assert qcl.reaction is .None
+    let raw_views = bloodmt.messages.get_messages_views(peer, [10i32, 11i32], true)
+    let rv = bloodmt.tl.Reader.new(raw_views)
+    let qv = bloodmt.tl.decode_MessagesGetMessagesViews(mut rv)?
+    assert qv.increment && qv.id.len() == 2u64 && qv.id[0] == 10i32
+    let raw_list = bloodmt.messages.get_message_reactions_list(peer, 77i32, 50i32, Option.None, Option.Some("next"))
+    let rl = bloodmt.tl.Reader.new(raw_list)
+    let ql = bloodmt.tl.decode_MessagesGetMessageReactionsList(mut rl)?
+    assert ql.id == 77i32 && ql.limit == 50i32 && ql.reaction is .None
+    match ql.offset {
+        .Some(v) => assert ax5_eq(v.view_of(), ax5_str("next").view_of()),
+        .None => assert false,
+    }
+    let raw_contents = bloodmt.messages.read_message_contents([5i32, 6i32, 7i32])
+    let rc = bloodmt.tl.Reader.new(raw_contents)
+    let qc = bloodmt.tl.decode_MessagesReadMessageContents(mut rc)?
+    assert qc.id.len() == 3u64 && qc.id[2] == 7i32
+    let raw_mentions = bloodmt.messages.read_mentions(peer, Option.Some(300i32))
+    let rm = bloodmt.tl.Reader.new(raw_mentions)
+    let qm = bloodmt.tl.decode_MessagesReadMentions(mut rm)?
+    assert qm.top_msg_id == Option.Some(300i32)
+    let raw_replies = bloodmt.messages.get_replies(peer, 77i32, 0i32, 0i32, 0i32, 20i32, 0i32, 0i32)
+    let rr = bloodmt.tl.Reader.new(raw_replies)
+    let qr = bloodmt.tl.decode_MessagesGetReplies(mut rr)?
+    assert qr.msg_id == 77i32 && qr.limit == 20i32 && qr.hash == 0i64
+    let raw_disc = bloodmt.messages.get_discussion_message(peer, 77i32)
+    let rd = bloodmt.tl.Reader.new(raw_disc)
+    let qd = bloodmt.tl.decode_MessagesGetDiscussionMessage(mut rd)?
+    assert qd.msg_id == 77i32 && rd.remaining() == 0u64
+    let raw_pin = bloodmt.messages.update_pinned_message(peer, 77i32, true, false, true)
+    let rp = bloodmt.tl.Reader.new(raw_pin)
+    let qp = bloodmt.tl.decode_MessagesUpdatePinnedMessage(mut rp)?
+    assert qp.silent && !qp.unpin && qp.pm_oneside && qp.id == 77i32
+    let raw_unpin = bloodmt.messages.unpin_all_messages(peer, Option.Some(300i32))
+    let ru = bloodmt.tl.Reader.new(raw_unpin)
+    let qu = bloodmt.tl.decode_MessagesUnpinAllMessages(mut ru)?
+    assert qu.top_msg_id == Option.Some(300i32) && qu.saved_peer_id is .None
+    let del_opts = bloodmt.messages.DeleteHistoryOptions { just_clear: false, revoke: true, min_date: Option.None, max_date: Option.Some(1700000200i32) }
+    let raw_del = bloodmt.messages.delete_history(peer, 999i32, del_opts)
+    let rdel = bloodmt.tl.Reader.new(raw_del)
+    let qdel = bloodmt.tl.decode_MessagesDeleteHistory(mut rdel)?
+    assert qdel.max_id == 999i32 && qdel.revoke && !qdel.just_clear && qdel.max_date == Option.Some(1700000200i32) && qdel.min_date is .None
+}
+
+test "channel and help builders encode fields and flags" {
+    let ch = ax5_channel(100i64)
+    let ids: Vec<bloodmt.tl.InputMessageUnion> = Vec.new()
+    ids.push(bloodmt.tl.InputMessageUnion.InputMessageID(bloodmt.tl.InputMessageID { id: 55i32 }))
+    let raw_gm = bloodmt.channels.get_messages(ch, ids)
+    let rgm = bloodmt.tl.Reader.new(raw_gm)
+    let qgm = bloodmt.tl.decode_ChannelsGetMessages(mut rgm)?
+    assert qgm.id.len() == 1u64 && rgm.remaining() == 0u64
+    let raw_rh = bloodmt.channels.read_history(ch, 1234i32)
+    let rrh = bloodmt.tl.Reader.new(raw_rh)
+    let qrh = bloodmt.tl.decode_ChannelsReadHistory(mut rrh)?
+    assert qrh.max_id == 1234i32
+    let raw_gp = bloodmt.channels.get_participant(ch, ax5_peer(42i64))
+    let rgp = bloodmt.tl.Reader.new(raw_gp)
+    let qgp = bloodmt.tl.decode_ChannelsGetParticipant(mut rgp)?
+    assert qgp.participant is .InputPeerUser { .. }
+    let raw_cu = bloodmt.channels.check_username(ch, "bloodmt")
+    let rcu = bloodmt.tl.Reader.new(raw_cu)
+    let qcu = bloodmt.tl.decode_ChannelsCheckUsername(mut rcu)?
+    assert ax5_eq(qcu.username.view_of(), ax5_str("bloodmt").view_of())
+    let raw_uu = bloodmt.channels.update_username(ch, "")
+    let ruu = bloodmt.tl.Reader.new(raw_uu)
+    let quu = bloodmt.tl.decode_ChannelsUpdateUsername(mut ruu)?
+    assert quu.username.len() == 0u64
+    let raw_link = bloodmt.channels.export_message_link(ch, 55i32, true, true)
+    let rlink = bloodmt.tl.Reader.new(raw_link)
+    let qlink = bloodmt.tl.decode_ChannelsExportMessageLink(mut rlink)?
+    assert qlink.id == 55i32 && qlink.grouped && qlink.thread
+    let raw_del = bloodmt.channels.delete_history(ch, 999i32, true)
+    let rdel = bloodmt.tl.Reader.new(raw_del)
+    let qdel = bloodmt.tl.decode_ChannelsDeleteHistory(mut rdel)?
+    assert qdel.max_id == 999i32 && qdel.for_everyone
+    let raw_slow = bloodmt.channels.toggle_slow_mode(ch, 60i32)
+    let rslow = bloodmt.tl.Reader.new(raw_slow)
+    let qslow = bloodmt.tl.decode_ChannelsToggleSlowMode(mut rslow)?
+    assert qslow.seconds == 60i32
+    let raw_dc = bloodmt.help.get_nearest_dc()
+    let rdc = bloodmt.tl.Reader.new(raw_dc)
+    let _ = bloodmt.tl.decode_HelpGetNearestDc(mut rdc)?
+    assert rdc.remaining() == 0u64
+    let raw_cfg = bloodmt.help.get_config()
+    let rcfg = bloodmt.tl.Reader.new(raw_cfg)
+    let _ = bloodmt.tl.decode_HelpGetConfig(mut rcfg)?
+    assert rcfg.remaining() == 0u64
+    let raw_cdn = bloodmt.help.get_cdn_config()
+    let rcdn = bloodmt.tl.Reader.new(raw_cdn)
+    let _ = bloodmt.tl.decode_HelpGetCdnConfig(mut rcdn)?
+    assert rcdn.remaining() == 0u64
+    let raw_sup = bloodmt.help.get_support()
+    let rsup = bloodmt.tl.Reader.new(raw_sup)
+    let _ = bloodmt.tl.decode_HelpGetSupport(mut rsup)?
+    assert rsup.remaining() == 0u64
+    let raw_tos = bloodmt.help.get_terms_of_service_update()
+    let rtos = bloodmt.tl.Reader.new(raw_tos)
+    let _ = bloodmt.tl.decode_HelpGetTermsOfServiceUpdate(mut rtos)?
+    assert rtos.remaining() == 0u64
+    let raw_upd = bloodmt.help.get_app_update("android")
+    let rupd = bloodmt.tl.Reader.new(raw_upd)
+    let qupd = bloodmt.tl.decode_HelpGetAppUpdate(mut rupd)?
+    assert ax5_eq(qupd.source.view_of(), ax5_str("android").view_of())
+}
+
+test "typed decoders for closure expansion seven validate strictly" {
+    let hist = bloodmt.tl.MessagesAffectedHistory { pts: 100i32, pts_count: 3i32, offset: 0i32 }
+    let w1 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesAffectedHistory(hist, mut w1)
+    match bloodmt.decode_rpc_messages_affected_history(w1.buf.view_of()) {
+        .Ok(v) => assert v.pts == 100i32 && v.pts_count == 3i32,
+        .Err(_) => assert false,
+    }
+    let trailing = w1.buf.clone()
+    trailing.push(0u8)
+    assert bloodmt.decode_rpc_messages_affected_history(trailing.view_of()) is .Err { .. }
+    let nearest = bloodmt.tl.NearestDc { country: ax5_str("BY"), this_dc: 2i32, nearest_dc: 4i32 }
+    let w2 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_NearestDc(nearest, mut w2)
+    match bloodmt.decode_rpc_nearest_dc(w2.buf.view_of()) {
+        .Ok(v) => assert v.this_dc == 2i32 && v.nearest_dc == 4i32,
+        .Err(_) => assert false,
+    }
+    let link = bloodmt.tl.ExportedMessageLink { link: ax5_str("https://t.me/c/1/55"), html: ax5_str("<a>55</a>") }
+    let w3 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ExportedMessageLink(link, mut w3)
+    match bloodmt.decode_rpc_exported_message_link(w3.buf.view_of()) {
+        .Ok(v) => assert ax5_eq(v.link.view_of(), ax5_str("https://t.me/c/1/55").view_of()),
+        .Err(_) => assert false,
+    }
+    assert bloodmt.decode_rpc_nearest_dc(w3.buf.view_of()) is .Err { .. }
+    let empty_views = bloodmt.tl.MessagesMessageViews { views: Vec.new(), chats: Vec.new(), users: Vec.new() }
+    let w4 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesMessageViews(empty_views, mut w4)
+    match bloodmt.decode_rpc_messages_message_views(w4.buf.view_of()) {
+        .Ok(v) => assert v.views.len() == 0u64,
+        .Err(_) => assert false,
+    }
+    let truncated = w4.buf.clone()
+    truncated.pop() ?? return
+    assert bloodmt.decode_rpc_messages_message_views(truncated.view_of()) is .Err { .. }
+}
