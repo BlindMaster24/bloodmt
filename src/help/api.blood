@@ -55,3 +55,52 @@ pub fn get_app_update(source: str) -> Vec<u8> {
     bloodmt.tl.encode_HelpGetAppUpdate(bloodmt.tl.HelpGetAppUpdate { source: help_bytes(source) }, mut w)
     w.buf
 }
+
+/// Build help.getInviteText request bytes.
+pub fn get_invite_text() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpGetInviteText(bloodmt.tl.HelpGetInviteText {}, mut w)
+    w.buf
+}
+
+/// Build help.getRecentMeUrls request bytes.
+pub fn get_recent_me_urls(referer: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpGetRecentMeUrls(bloodmt.tl.HelpGetRecentMeUrls { referer: help_bytes(referer) }, mut w)
+    w.buf
+}
+
+/// Build help.acceptTermsOfService request bytes.
+pub fn accept_terms_of_service(id: bloodmt.tl.DataJSON) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpAcceptTermsOfService(bloodmt.tl.HelpAcceptTermsOfService { id: id.clone() }, mut w)
+    w.buf
+}
+
+/// Build help.getDeepLinkInfo request bytes.
+pub fn get_deep_link_info(path: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpGetDeepLinkInfo(bloodmt.tl.HelpGetDeepLinkInfo { path: help_bytes(path) }, mut w)
+    w.buf
+}
+
+/// Build help.getSupportName request bytes.
+pub fn get_support_name() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpGetSupportName(bloodmt.tl.HelpGetSupportName {}, mut w)
+    w.buf
+}
+
+/// Build help.getCountriesList request bytes.
+pub fn get_countries_list(lang_code: str, hash: i32 = 0i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpGetCountriesList(bloodmt.tl.HelpGetCountriesList { lang_code: help_bytes(lang_code), hash }, mut w)
+    w.buf
+}
+
+/// Build help.getTimezonesList request bytes.
+pub fn get_timezones_list(hash: i32 = 0i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpGetTimezonesList(bloodmt.tl.HelpGetTimezonesList { hash }, mut w)
+    w.buf
+}

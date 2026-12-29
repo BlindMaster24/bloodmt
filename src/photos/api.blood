@@ -1,0 +1,74 @@
+/// TL request builders for photos.* profile-photo methods.
+namespace bloodmt.photos
+
+/// Build photos.updateProfilePhoto request bytes.
+pub fn update_profile_photo(id: bloodmt.tl.InputPhotoUnion, fallback: bool = false, bot: Option<bloodmt.tl.InputUserUnion> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_PhotosUpdateProfilePhoto(bloodmt.tl.PhotosUpdateProfilePhoto { fallback, bot: bot.clone(), id: id.clone() }, mut w)
+    w.buf
+}
+
+/// Optional fields for photos.uploadProfilePhoto.
+@derive(std.Show)
+pub struct UploadProfilePhotoOptions {
+    pub fallback: bool = false
+    pub bot: Option<bloodmt.tl.InputUserUnion> = Option.None
+    pub file: Option<bloodmt.tl.InputFileUnion> = Option.None
+    pub video: Option<bloodmt.tl.InputFileUnion> = Option.None
+    pub video_start_ts: Option<f64> = Option.None
+    pub video_emoji_markup: Option<bloodmt.tl.VideoSizeUnion> = Option.None
+}
+
+/// Build photos.uploadProfilePhoto request bytes.
+pub fn upload_profile_photo(options: UploadProfilePhotoOptions = UploadProfilePhotoOptions {}) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_PhotosUploadProfilePhoto(bloodmt.tl.PhotosUploadProfilePhoto {
+        fallback: options.fallback,
+        bot: options.bot.clone(),
+        file: options.file.clone(),
+        video: options.video.clone(),
+        video_start_ts: options.video_start_ts,
+        video_emoji_markup: options.video_emoji_markup.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Build photos.deletePhotos request bytes.
+pub fn delete_photos(id: Vec<bloodmt.tl.InputPhotoUnion>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_PhotosDeletePhotos(bloodmt.tl.PhotosDeletePhotos { id: id.clone() }, mut w)
+    w.buf
+}
+
+/// Build photos.getUserPhotos request bytes.
+pub fn get_user_photos(user_id: bloodmt.tl.InputUserUnion, offset: i32 = 0i32, max_id: i64 = 0i64, limit: i32 = 100i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_PhotosGetUserPhotos(bloodmt.tl.PhotosGetUserPhotos { user_id: user_id.clone(), offset, max_id, limit }, mut w)
+    w.buf
+}
+
+/// Optional fields for photos.uploadContactProfilePhoto.
+@derive(std.Show)
+pub struct UploadContactProfilePhotoOptions {
+    pub suggest: bool = false
+    pub save: bool = false
+    pub file: Option<bloodmt.tl.InputFileUnion> = Option.None
+    pub video: Option<bloodmt.tl.InputFileUnion> = Option.None
+    pub video_start_ts: Option<f64> = Option.None
+    pub video_emoji_markup: Option<bloodmt.tl.VideoSizeUnion> = Option.None
+}
+
+/// Build photos.uploadContactProfilePhoto request bytes.
+pub fn upload_contact_profile_photo(user_id: bloodmt.tl.InputUserUnion, options: UploadContactProfilePhotoOptions = UploadContactProfilePhotoOptions {}) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_PhotosUploadContactProfilePhoto(bloodmt.tl.PhotosUploadContactProfilePhoto {
+        suggest: options.suggest,
+        save: options.save,
+        user_id: user_id.clone(),
+        file: options.file.clone(),
+        video: options.video.clone(),
+        video_start_ts: options.video_start_ts,
+        video_emoji_markup: options.video_emoji_markup.clone(),
+    }, mut w)
+    w.buf
+}

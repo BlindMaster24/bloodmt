@@ -684,3 +684,100 @@ pub fn delete_history(peer: bloodmt.tl.InputPeerUnion, max_id: i32, options: Del
     }, mut w)
     w.buf
 }
+
+/// Build messages.createChat request bytes.
+pub fn create_chat(users: Vec<bloodmt.tl.InputUserUnion>, title: str, ttl_period: Option<i32> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesCreateChat(bloodmt.tl.MessagesCreateChat { users: users.clone(), title: msg_bytes(title), ttl_period }, mut w)
+    w.buf
+}
+
+/// Build messages.editChatTitle request bytes.
+pub fn edit_chat_title(chat_id: i64, title: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesEditChatTitle(bloodmt.tl.MessagesEditChatTitle { chat_id, title: msg_bytes(title) }, mut w)
+    w.buf
+}
+
+/// Build messages.editChatPhoto request bytes.
+pub fn edit_chat_photo(chat_id: i64, photo: bloodmt.tl.InputChatPhotoUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesEditChatPhoto(bloodmt.tl.MessagesEditChatPhoto { chat_id, photo: photo.clone() }, mut w)
+    w.buf
+}
+
+/// Build messages.addChatUser request bytes.
+pub fn add_chat_user(chat_id: i64, user_id: bloodmt.tl.InputUserUnion, fwd_limit: i32 = 0i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesAddChatUser(bloodmt.tl.MessagesAddChatUser { chat_id, user_id: user_id.clone(), fwd_limit }, mut w)
+    w.buf
+}
+
+/// Build messages.deleteChatUser request bytes.
+pub fn delete_chat_user(chat_id: i64, user_id: bloodmt.tl.InputUserUnion, revoke_history: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesDeleteChatUser(bloodmt.tl.MessagesDeleteChatUser { revoke_history, chat_id, user_id: user_id.clone() }, mut w)
+    w.buf
+}
+
+/// Optional flags and fields for messages.exportChatInvite.
+@derive(std.Show)
+pub struct ExportChatInviteOptions {
+    pub legacy_revoke_permanent: bool = false
+    pub request_needed: bool = false
+    pub expire_date: Option<i32> = Option.None
+    pub usage_limit: Option<i32> = Option.None
+    pub title: Option<str> = Option.None
+    pub subscription_pricing: Option<bloodmt.tl.StarsSubscriptionPricing> = Option.None
+}
+
+/// Build messages.exportChatInvite request bytes.
+pub fn export_chat_invite(peer: bloodmt.tl.InputPeerUnion, options: ExportChatInviteOptions = ExportChatInviteOptions {}) -> Vec<u8> {
+    let title: Option<Vec<u8>> = match options.title { .Some(s) => Option.Some(msg_bytes(s)), .None => Option.None }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesExportChatInvite(bloodmt.tl.MessagesExportChatInvite {
+        legacy_revoke_permanent: options.legacy_revoke_permanent,
+        request_needed: options.request_needed,
+        peer: peer.clone(),
+        expire_date: options.expire_date,
+        usage_limit: options.usage_limit,
+        title,
+        subscription_pricing: options.subscription_pricing.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.checkChatInvite request bytes.
+pub fn check_chat_invite(hash: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesCheckChatInvite(bloodmt.tl.MessagesCheckChatInvite { hash: msg_bytes(hash) }, mut w)
+    w.buf
+}
+
+/// Build messages.importChatInvite request bytes.
+pub fn import_chat_invite(hash: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesImportChatInvite(bloodmt.tl.MessagesImportChatInvite { hash: msg_bytes(hash) }, mut w)
+    w.buf
+}
+
+/// Build messages.migrateChat request bytes.
+pub fn migrate_chat(chat_id: i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesMigrateChat(bloodmt.tl.MessagesMigrateChat { chat_id }, mut w)
+    w.buf
+}
+
+/// Build messages.startBot request bytes.
+pub fn start_bot(bot: bloodmt.tl.InputUserUnion, peer: bloodmt.tl.InputPeerUnion, random_id: i64, start_param: str = "") -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesStartBot(bloodmt.tl.MessagesStartBot { bot: bot.clone(), peer: peer.clone(), random_id, start_param: msg_bytes(start_param) }, mut w)
+    w.buf
+}
+
+/// Build messages.getWebPagePreview request bytes.
+pub fn get_web_page_preview(message: str, entities: Option<Vec<bloodmt.tl.MessageEntityUnion>> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetWebPagePreview(bloodmt.tl.MessagesGetWebPagePreview { message: msg_bytes(message), entities: entities.clone() }, mut w)
+    w.buf
+}

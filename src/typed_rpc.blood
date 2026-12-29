@@ -1113,3 +1113,352 @@ pub fn Client.rpc_help_get_app_update(mut c: Client, timestamp_ns: u64, body: [u
     let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
     decode_rpc_help_app_update(raw.view_of())
 }
+
+/// Strictly decode a messages.InvitedUsers result.
+pub fn decode_rpc_messages_invited_users(data: [u8]) -> Result<bloodmt.tl.MessagesInvitedUsers, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.MessagesInvitedUsers, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_MessagesInvitedUsers(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a messages.WebPagePreview result.
+pub fn decode_rpc_messages_web_page_preview(data: [u8]) -> Result<bloodmt.tl.MessagesWebPagePreview, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.MessagesWebPagePreview, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_MessagesWebPagePreview(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a ExportedChatInvite result.
+pub fn decode_rpc_exported_chat_invite(data: [u8]) -> Result<bloodmt.tl.ExportedChatInviteUnion, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.ExportedChatInviteUnion, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_ExportedChatInviteUnion(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a ChatInvite result.
+pub fn decode_rpc_chat_invite(data: [u8]) -> Result<bloodmt.tl.ChatInviteUnion, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.ChatInviteUnion, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_ChatInviteUnion(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a messages.ChatInviteJoinResult result.
+pub fn decode_rpc_messages_chat_invite_join_result(data: [u8]) -> Result<bloodmt.tl.MessagesChatInviteJoinResultUnion, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.MessagesChatInviteJoinResultUnion, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_MessagesChatInviteJoinResultUnion(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a contacts.ImportedContacts result.
+pub fn decode_rpc_contacts_imported_contacts(data: [u8]) -> Result<bloodmt.tl.ContactsImportedContacts, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.ContactsImportedContacts, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_ContactsImportedContacts(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+
+/// Strictly decode a photos.Photo result.
+pub fn decode_rpc_photos_photo(data: [u8]) -> Result<bloodmt.tl.PhotosPhoto, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.PhotosPhoto, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_PhotosPhoto(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a photos.Photos result.
+pub fn decode_rpc_photos_photos(data: [u8]) -> Result<bloodmt.tl.PhotosPhotosUnion, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.PhotosPhotosUnion, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_PhotosPhotosUnion(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a help.InviteText result.
+pub fn decode_rpc_help_invite_text(data: [u8]) -> Result<bloodmt.tl.HelpInviteText, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.HelpInviteText, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_HelpInviteText(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a help.RecentMeUrls result.
+pub fn decode_rpc_help_recent_me_urls(data: [u8]) -> Result<bloodmt.tl.HelpRecentMeUrls, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.HelpRecentMeUrls, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_HelpRecentMeUrls(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a help.DeepLinkInfo result.
+pub fn decode_rpc_help_deep_link_info(data: [u8]) -> Result<bloodmt.tl.HelpDeepLinkInfo, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.HelpDeepLinkInfo, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_HelpDeepLinkInfo(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a help.SupportName result.
+pub fn decode_rpc_help_support_name(data: [u8]) -> Result<bloodmt.tl.HelpSupportName, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.HelpSupportName, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_HelpSupportName(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a help.CountriesList result.
+pub fn decode_rpc_help_countries_list(data: [u8]) -> Result<bloodmt.tl.HelpCountriesListUnion, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.HelpCountriesListUnion, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_HelpCountriesListUnion(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a help.TimezonesList result.
+pub fn decode_rpc_help_timezones_list(data: [u8]) -> Result<bloodmt.tl.HelpTimezonesListUnion, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.HelpTimezonesListUnion, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_HelpTimezonesListUnion(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a Vector<SavedContact> result (contacts.getSaved).
+pub fn decode_rpc_saved_contacts(data: [u8]) -> Result<Vec<bloodmt.tl.SavedPhoneContact>, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<Vec<bloodmt.tl.SavedPhoneContact>, bloodmt.tl.TlError> = try {
+        let magic = r.read_u32()?
+        if magic != 0x1cb5c415u32 { return Result.Err(TypedRpcError.MalformedResult) }
+        let count = r.read_u32()?
+        let out: Vec<bloodmt.tl.SavedPhoneContact> = Vec.new()
+        for _i in 0..count { out.push(bloodmt.tl.decode_SavedPhoneContact(mut r)?) }
+        Result.Ok(out)
+    } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a Vector<long> result (photos.deletePhotos).
+pub fn decode_rpc_long_vector(data: [u8]) -> Result<Vec<i64>, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<Vec<i64>, bloodmt.tl.TlError> = try {
+        let magic = r.read_u32()?
+        if magic != 0x1cb5c415u32 { return Result.Err(TypedRpcError.MalformedResult) }
+        let count = r.read_u32()?
+        let out: Vec<i64> = Vec.new()
+        for _i in 0..count { out.push(r.read_i64()?) }
+        Result.Ok(out)
+    } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Send messages.createChat body and decode its result.
+pub fn Client.rpc_messages_create_chat(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessagesInvitedUsers, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_messages_invited_users(raw.view_of())
+}
+
+/// Send messages.editChatTitle body and decode its result.
+pub fn Client.rpc_messages_edit_chat_title(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send messages.editChatPhoto body and decode its result.
+pub fn Client.rpc_messages_edit_chat_photo(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send messages.addChatUser body and decode its result.
+pub fn Client.rpc_messages_add_chat_user(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessagesInvitedUsers, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_messages_invited_users(raw.view_of())
+}
+
+/// Send messages.deleteChatUser body and decode its result.
+pub fn Client.rpc_messages_delete_chat_user(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send messages.exportChatInvite body and decode its result.
+pub fn Client.rpc_messages_export_chat_invite(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.ExportedChatInviteUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_exported_chat_invite(raw.view_of())
+}
+
+/// Send messages.checkChatInvite body and decode its result.
+pub fn Client.rpc_messages_check_chat_invite(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.ChatInviteUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_chat_invite(raw.view_of())
+}
+
+/// Send messages.importChatInvite body and decode its result.
+pub fn Client.rpc_messages_import_chat_invite(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessagesChatInviteJoinResultUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_messages_chat_invite_join_result(raw.view_of())
+}
+
+/// Send messages.migrateChat body and decode its result.
+pub fn Client.rpc_messages_migrate_chat(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send messages.startBot body and decode its result.
+pub fn Client.rpc_messages_start_bot(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send messages.getWebPagePreview body and decode its result.
+pub fn Client.rpc_messages_get_web_page_preview(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessagesWebPagePreview, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_messages_web_page_preview(raw.view_of())
+}
+
+/// Send contacts.importContacts body and decode its result.
+pub fn Client.rpc_contacts_import_contacts(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.ContactsImportedContacts, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_contacts_imported_contacts(raw.view_of())
+}
+
+/// Send contacts.addContact body and decode its result.
+pub fn Client.rpc_contacts_add_contact(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send contacts.acceptContact body and decode its result.
+pub fn Client.rpc_contacts_accept_contact(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send contacts.deleteByPhones body and decode its result.
+pub fn Client.rpc_contacts_delete_by_phones(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bool, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_bool(raw.view_of())
+}
+
+/// Send contacts.getSaved body and decode its result.
+pub fn Client.rpc_contacts_get_saved(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<Vec<bloodmt.tl.SavedPhoneContact>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_saved_contacts(raw.view_of())
+}
+
+/// Send contacts.resolvePhone body and decode its result.
+pub fn Client.rpc_contacts_resolve_phone(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.ContactsResolvedPeer, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_contacts_resolved_peer(raw.view_of())
+}
+
+/// Send photos.updateProfilePhoto body and decode its result.
+pub fn Client.rpc_photos_update_profile_photo(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.PhotosPhoto, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_photos_photo(raw.view_of())
+}
+
+/// Send photos.uploadProfilePhoto body and decode its result.
+pub fn Client.rpc_photos_upload_profile_photo(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.PhotosPhoto, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_photos_photo(raw.view_of())
+}
+
+/// Send photos.deletePhotos body and decode its result.
+pub fn Client.rpc_photos_delete_photos(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<Vec<i64>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_long_vector(raw.view_of())
+}
+
+/// Send photos.getUserPhotos body and decode its result.
+pub fn Client.rpc_photos_get_user_photos(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.PhotosPhotosUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_photos_photos(raw.view_of())
+}
+
+/// Send photos.uploadContactProfilePhoto body and decode its result.
+pub fn Client.rpc_photos_upload_contact_profile_photo(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.PhotosPhoto, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_photos_photo(raw.view_of())
+}
+
+/// Send help.getInviteText body and decode its result.
+pub fn Client.rpc_help_get_invite_text(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.HelpInviteText, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_help_invite_text(raw.view_of())
+}
+
+/// Send help.getRecentMeUrls body and decode its result.
+pub fn Client.rpc_help_get_recent_me_urls(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.HelpRecentMeUrls, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_help_recent_me_urls(raw.view_of())
+}
+
+/// Send help.acceptTermsOfService body and decode its result.
+pub fn Client.rpc_help_accept_terms_of_service(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bool, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_bool(raw.view_of())
+}
+
+/// Send help.getDeepLinkInfo body and decode its result.
+pub fn Client.rpc_help_get_deep_link_info(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.HelpDeepLinkInfo, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_help_deep_link_info(raw.view_of())
+}
+
+/// Send help.getSupportName body and decode its result.
+pub fn Client.rpc_help_get_support_name(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.HelpSupportName, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_help_support_name(raw.view_of())
+}
+
+/// Send help.getCountriesList body and decode its result.
+pub fn Client.rpc_help_get_countries_list(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.HelpCountriesListUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_help_countries_list(raw.view_of())
+}
+
+/// Send help.getTimezonesList body and decode its result.
+pub fn Client.rpc_help_get_timezones_list(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.HelpTimezonesListUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_help_timezones_list(raw.view_of())
+}

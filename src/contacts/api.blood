@@ -67,3 +67,54 @@ pub fn unblock(peer: bloodmt.tl.InputPeerUnion, my_stories_from: bool = false) -
     bloodmt.tl.encode_ContactsUnblock(bloodmt.tl.ContactsUnblock { my_stories_from, id: peer.clone() }, mut w)
     w.buf
 }
+
+/// Build contacts.importContacts request bytes.
+pub fn import_contacts(contacts: Vec<bloodmt.tl.InputPhoneContact>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsImportContacts(bloodmt.tl.ContactsImportContacts { contacts: contacts.clone() }, mut w)
+    w.buf
+}
+
+/// Build contacts.addContact request bytes.
+pub fn add_contact(id: bloodmt.tl.InputUserUnion, first_name: str, last_name: str, phone: str, add_phone_privacy_exception: bool = false, note: Option<bloodmt.tl.TextWithEntities> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsAddContact(bloodmt.tl.ContactsAddContact {
+        add_phone_privacy_exception,
+        id: id.clone(),
+        first_name: contact_bytes(first_name),
+        last_name: contact_bytes(last_name),
+        phone: contact_bytes(phone),
+        note: note.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Build contacts.acceptContact request bytes.
+pub fn accept_contact(id: bloodmt.tl.InputUserUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsAcceptContact(bloodmt.tl.ContactsAcceptContact { id: id.clone() }, mut w)
+    w.buf
+}
+
+/// Build contacts.deleteByPhones request bytes.
+pub fn delete_by_phones(phones: Vec<str>) -> Vec<u8> {
+    let out: Vec<Vec<u8>> = Vec.new()
+    for i in 0..phones.len() { out.push(contact_bytes(phones[i])) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsDeleteByPhones(bloodmt.tl.ContactsDeleteByPhones { phones: out }, mut w)
+    w.buf
+}
+
+/// Build contacts.getSaved request bytes.
+pub fn get_saved() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsGetSaved(bloodmt.tl.ContactsGetSaved {}, mut w)
+    w.buf
+}
+
+/// Build contacts.resolvePhone request bytes.
+pub fn resolve_phone(phone: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsResolvePhone(bloodmt.tl.ContactsResolvePhone { phone: contact_bytes(phone) }, mut w)
+    w.buf
+}
