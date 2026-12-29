@@ -347,7 +347,7 @@ pub fn parse_live_suite_config(enabled: Option<str>, dcs: Option<str>, key_n: Op
     let targets: Vec<LiveDcTarget> = Vec.new()
     for i in 0..entries.len() {
         if entries[i].trim().len() == 0u64 { return LiveSuiteParse.Invalid { field: "BLOODMT_LIVE_DCS" } }
-        let target = match lp_parse_target(entries[i], n_bytes.clone(), e_bytes.clone()) {
+        let target = match lp_parse_target(entries[i], n_bytes, e_bytes) {
             .Some(t) => t,
             .None => return LiveSuiteParse.Invalid { field: "BLOODMT_LIVE_DCS" },
         }

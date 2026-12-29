@@ -196,7 +196,7 @@ priv fn pd_worker(spec: RpcWorkerSpec, worker: u32, active_workers: u32, ranges:
     let ri = worker.to_u64()
     while ri < ranges.len() {
         let range = ranges[ri].clone()
-        let fetched = pd_fetch_range(mut client, timestamp_ns, current_location.clone(), range.clone(), options.clone(), mut assembler)
+        let fetched = pd_fetch_range(mut client, timestamp_ns, current_location.clone(), range.clone(), options, mut assembler)
         match fetched {
             .Ok(bytes) => {
                 chunks.push(bloodmt.upload.DownloadChunk { offset: range.offset.to_u64(), bytes })
