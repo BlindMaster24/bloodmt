@@ -123,3 +123,42 @@ test "session data converts between stores without loss" {
         assert_sdata(bloodmt.session.import_string(text) ?? return)
     }
 }
+
+test "sqlite session store roundtrips overwrites and clears" {
+    provide { std.sys.MemFs } {
+        let store = bloodmt.session.SessionStore.sqlite("/session.sqlite")
+        assert store.load()? is .None
+        store.save(sdata_store())?
+        assert_sdata(store.load()? ?? return)
+        // A second store value on the same path sees the persisted data.
+        let reopened = bloodmt.session.SessionStore.sqlite("/session.sqlite")
+        assert_sdata(reopened.load()? ?? return)
+        // Overwrite replaces the single envelope row.
+        let bare = bloodmt.session.SessionData.new(2i32, 4i32)
+        store.save(bare)?
+        let back = store.load()? ?? return
+        assert back.pool.keys.len() == 0u64 && back.home is .None
+        store.clear()?
+        assert store.load()? is .None
+        // Clearing an empty store is a no-op, and save works again after.
+        store.clear()?
+        store.save(sdata_store())?
+        assert_sdata(store.load()? ?? return)
+    }
+}
+
+test "sqlite session store converts with other stores and rejects corruption" {
+    provide { std.sys.MemFs } {
+        let mem = bloodmt.session.SessionStore.memory()
+        mem.save(sdata_store())?
+        let sqlite = bloodmt.session.SessionStore.sqlite("/converted.sqlite")
+        sqlite.save(mem.load()? ?? return)?
+        let file = bloodmt.session.SessionStore.file("/converted.bloodmt")
+        file.save(sqlite.load()? ?? return)?
+        assert_sdata(file.load()? ?? return)
+        // A non-SQLite file at the path loads as None, never partial data.
+        std.sys.Fs.write("/garbage.sqlite", [1u8, 2u8, 3u8, 4u8])?
+        let garbage = bloodmt.session.SessionStore.sqlite("/garbage.sqlite")
+        assert garbage.load()? is .None
+    }
+}

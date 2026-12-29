@@ -85,7 +85,7 @@ batch. Current `main`: 257 tests (268 with the retry/flood batch), closure 1,291
 ## Pending (post-1.1 backlog)
 
 - [ ] Full TL API closure beyond current roots.
-- [ ] SQLite-backed `SessionStore` (memory/file/string stores done; needs `bsqlite` dependency + capability grants as its own reviewed batch).
+- [x] SQLite-backed `SessionStore.sqlite(path)` over `pkg/bsqlite` (caps Clock/Fs/Stdio, consumer grants documented in README): same checksummed envelope as one row, `synchronous = FULL`, corrupt/non-SQLite file loads as `None`; 362 tests.
 - [ ] MTProxy fake-TLS (`ee` secret) handshake; secrets parse/validate today but connecting fails closed.
 - [~] Multi-DC live test suite (opt-in unauthenticated probe done).
 - [~] Non-blocking client runtime (see In progress).

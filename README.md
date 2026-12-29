@@ -82,7 +82,7 @@ The crypto and network layers are implemented from published specifications and 
 ## Requirements
 
 - Blood `0.0.26` for current `main` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells). The `v1.1.0` release was built on Blood `0.0.25`.
-- `pkg/http` pinned in `package.lock` (with `tls`/`tls.io` transitive deps and capability grants in `workspace.blood`); run `blood pkg fetch` offline/cache or with network for a fresh checkout
+- `pkg/http` (WSS) and `pkg/bsqlite` (SQLite session store) pinned in `package.lock` (with `tls`/`tls.io` transitive deps and capability grants in `workspace.blood`); run `blood pkg fetch` offline/cache or with network for a fresh checkout
 - Clang 16+ for native binaries
 
 ## Install
@@ -91,9 +91,10 @@ The crypto and network layers are implemented from published specifications and 
 blood pkg add github:BlindMaster24/bloodmt@v1.1.0
 ```
 
-Current `main` (unreleased) adds the WSS transport on `pkg/http`, so a package
-consuming `main` — or a future release containing WSS — must grant the
-transitive `http` capability set. Add the grants to your `workspace.blood`
+Current `main` (unreleased) adds the WSS transport on `pkg/http` and the
+SQLite session store on `pkg/bsqlite`, so a package consuming `main` — or a
+future release containing them — must grant the transitive `http` and
+`bsqlite` capability sets. Add the grants to your `workspace.blood`
 (or standalone `package.blood`) first, then add the dependency with the
 matching `--caps` flags (`blood pkg add` prints any missing flags and grants):
 
@@ -102,11 +103,12 @@ grants: [
     Grant { via: ["bloodmt", "http", "schedule"], caps: [.Clock] },
     Grant { via: ["bloodmt", "http", "tls"], caps: [.Fs] },
     Grant { via: ["bloodmt", "http", "tls.io"], caps: [.Fs, .Net] },
+    Grant { via: ["bloodmt", "bsqlite"], caps: [.Clock, .Fs, .Stdio] },
 ]
 ```
 
 ```sh
-blood pkg add github:BlindMaster24/bloodmt --branch main --caps .Clock --caps .Fs --caps .Net --caps .Process --caps .Random --caps .Scheduler
+blood pkg add github:BlindMaster24/bloodmt --branch main --caps .Clock --caps .Fs --caps .Net --caps .Process --caps .Random --caps .Scheduler --caps .Stdio
 ```
 
 ## Quick start
