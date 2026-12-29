@@ -23,6 +23,7 @@ pub struct MessageEvent {
     pub text: Vec<u8>
     pub pts: Option<i32>
     pub pts_count: Option<i32>
+    pub grouped_id: Option<i64>
 }
 
 /// Typed event built from one TL Update. Unclassified updates stay available
@@ -43,6 +44,7 @@ pub enum Event {
     }
     InlineQuery { query_id: i64, user_id: i64, query: Vec<u8>, offset: Vec<u8> }
     InlineSend { user_id: i64, query: Vec<u8>, id: Vec<u8> }
+    Album { grouped_id: i64, peer: Option<EventPeer>, messages: Vec<MessageEvent> }
     Raw { update: bloodmt.tl.UpdateUnion }
 }
 
@@ -55,6 +57,7 @@ pub enum EventKind {
     CallbackQuery
     InlineQuery
     InlineSend
+    Album
     Raw
 }
 
@@ -148,6 +151,7 @@ pub fn event_kind(event: Event) -> EventKind {
         .CallbackQuery { .. } => EventKind.CallbackQuery,
         .InlineQuery { .. } => EventKind.InlineQuery,
         .InlineSend { .. } => EventKind.InlineSend,
+        .Album { .. } => EventKind.Album,
         .Raw { .. } => EventKind.Raw,
     }
 }
@@ -174,6 +178,7 @@ priv fn message_event(msg: bloodmt.tl.MessageUnion, pts: Option<i32>, pts_count:
             text: m.message.clone(),
             pts,
             pts_count,
+            grouped_id: m.grouped_id,
         },
         .MessageService(m) => MessageEvent {
             message_id: m.id,
@@ -187,6 +192,7 @@ priv fn message_event(msg: bloodmt.tl.MessageUnion, pts: Option<i32>, pts_count:
             text: Vec.new(),
             pts,
             pts_count,
+            grouped_id: Option.None,
         },
         .MessageEmpty(m) => MessageEvent {
             message_id: m.id,
@@ -200,6 +206,7 @@ priv fn message_event(msg: bloodmt.tl.MessageUnion, pts: Option<i32>, pts_count:
             text: Vec.new(),
             pts,
             pts_count,
+            grouped_id: Option.None,
         },
     }
 }
@@ -303,6 +310,7 @@ priv fn processed_message(message: bloodmt.updates.ProcessedMessage, pts: i32, p
         text: message.text.clone(),
         pts: Option.Some(pts),
         pts_count: Option.Some(pts_count),
+        grouped_id: Option.None,
     }
 }
 
@@ -367,6 +375,7 @@ priv fn event_peer(event: Event) -> Option<EventPeer> {
         .EditMessage { message } => message.peer,
         .DeleteMessages { peer, .. } => peer,
         .CallbackQuery { peer, .. } => peer,
+        .Album { peer, .. } => peer,
         _ => Option.None,
     }
 }
@@ -484,3 +493,157 @@ pub fn dispatch_events(events: Vec<Event>, filter: EventFilter) -> DispatchRepor
     }
     report
 }
+
+/// Streaming album grouping with an explicit clock: messages sharing a
+/// grouped_id and peer are held until a different event arrives or the
+/// quiet window expires, then delivered as one Event.Album. Unlike
+/// Telethon's ambient album wait, time is caller-supplied.
+pub struct AlbumCollector {
+    pub quiet_ms: i64
+    priv pending: Vec<MessageEvent>
+    priv grouped_id: Option<i64>
+    priv peer: Option<EventPeer>
+    priv last_ms: i64
+}
+
+pub fn AlbumCollector.new(quiet_ms: i64) -> AlbumCollector {
+        AlbumCollector { quiet_ms, pending: Vec.new(), grouped_id: Option.None, peer: Option.None, last_ms: 0i64 }
+    }
+
+priv fn AlbumCollector.take_album(mut c: AlbumCollector) -> Option<Event> {
+        if c.pending.is_empty() { return Option.None }
+        let messages = c.pending.clone()
+        c.pending = Vec.new()
+        let grouped = match c.grouped_id { .Some(g) => g, .None => 0i64 }
+        let peer = c.peer
+        c.grouped_id = Option.None
+        c.peer = Option.None
+        Option.Some(Event.Album { grouped_id: grouped, peer, messages })
+    }
+
+    /// Feed one event; returns events ready to deliver, in order.
+pub fn AlbumCollector.push(mut c: AlbumCollector, move event: Event, now_ms: i64) -> Vec<Event> {
+        let out: Vec<Event> = Vec.new()
+        match event {
+            .NewMessage { message } => match message.grouped_id {
+                .Some(g) => {
+                    let same = c.grouped_id == Option.Some(g) && c.peer == message.peer
+                    if !c.pending.is_empty() && !same {
+                        match c.take_album() { .Some(album) => out.push(album), .None => {} }
+                    }
+                    c.grouped_id = Option.Some(g)
+                    c.peer = message.peer
+                    c.pending.push(message)
+                    c.last_ms = now_ms
+                }
+                .None => {
+                    match c.take_album() { .Some(album) => out.push(album), .None => {} }
+                    out.push(Event.NewMessage { message })
+                }
+            },
+            other => {
+                match c.take_album() { .Some(album) => out.push(album), .None => {} }
+                out.push(other)
+            }
+        }
+        out
+    }
+
+    /// Flush the pending album when the quiet window has expired.
+pub fn AlbumCollector.flush_expired(mut c: AlbumCollector, now_ms: i64) -> Vec<Event> {
+        let out: Vec<Event> = Vec.new()
+        if !c.pending.is_empty() && now_ms - c.last_ms >= c.quiet_ms {
+            match c.take_album() { .Some(album) => out.push(album), .None => {} }
+        }
+        out
+    }
+
+    /// Flush any pending album immediately.
+pub fn AlbumCollector.flush_all(mut c: AlbumCollector) -> Vec<Event> {
+        let out: Vec<Event> = Vec.new()
+        match c.take_album() { .Some(album) => out.push(album), .None => {} }
+        out
+    }
+
+/// Group a whole batch: album messages merge into one Event.Album at the
+/// position of their first member, even when interleaved with other events.
+pub fn group_albums(events: Vec<Event>) -> Vec<Event> {
+    let out: Vec<Event> = Vec.new()
+    let albums: Vec<Event> = Vec.new()
+    let keys: Vec<i64> = Vec.new()
+    for i in 0..events.len() {
+        match events[i].clone() {
+            .NewMessage { message } => match message.grouped_id {
+                .Some(g) => {
+                    let found = keys.len()
+                    for k in 0..keys.len() { if keys[k] == g { found = k } }
+                    if found == keys.len() {
+                        keys.push(g)
+                        let msgs: Vec<MessageEvent> = Vec.new()
+                        msgs.push(message.clone())
+                        albums.push(Event.Album { grouped_id: g, peer: message.peer, messages: msgs })
+                        out.push(Event.Album { grouped_id: g, peer: message.peer, messages: Vec.new() })
+                    } else {
+                        match albums[found].clone() {
+                            .Album { grouped_id, peer, messages } => {
+                                messages.push(message)
+                                albums[found] = Event.Album { grouped_id, peer, messages }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                .None => out.push(Event.NewMessage { message }),
+            },
+            other => out.push(other),
+        }
+    }
+    for i in 0..out.len() {
+        match out[i].clone() {
+            .Album { grouped_id, .. } => {
+                for k in 0..keys.len() {
+                    if keys[k] == grouped_id { out[i] = albums[k].clone() }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Conversation wait as explicit state (Telethon conversation analogue
+/// without ambient client or capturing closures): feed event batches with
+/// a caller clock until a matching event from the peer arrives or the
+/// deadline passes.
+pub struct Conversation {
+    pub peer: Option<EventPeer>
+    pub filter: EventFilter
+    pub deadline_ms: i64
+}
+
+/// Outcome of one conversation step.
+pub enum ConversationStep {
+    Matched { event: Event }
+    Waiting { remaining_ms: i64 }
+    TimedOut
+}
+
+pub fn Conversation.new(peer: Option<EventPeer>, move filter: EventFilter, now_ms: i64, timeout_ms: i64) -> Conversation {
+        Conversation { peer, filter, deadline_ms: now_ms + timeout_ms }
+    }
+
+pub fn Conversation.step(conv: Conversation, events: Vec<Event>, now_ms: i64) -> ConversationStep {
+        for i in 0..events.len() {
+            let event = events[i].clone()
+            let peer_ok = match conv.peer {
+                .Some(want) => event_peer(event) == Option.Some(want),
+                .None => true,
+            }
+            if peer_ok && filter_matches(conv.filter, event) {
+                return ConversationStep.Matched { event }
+            }
+        }
+        if now_ms >= conv.deadline_ms { return ConversationStep.TimedOut }
+        ConversationStep.Waiting { remaining_ms: conv.deadline_ms - now_ms }
+    }
+

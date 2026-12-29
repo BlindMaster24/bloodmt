@@ -1,0 +1,88 @@
+namespace bloodmt.tests
+
+priv fn ac_msg(id: i32, grouped: Option<i64>, peer_id: i64, text: str) -> bloodmt.events.Event {
+    let bytes: Vec<u8> = Vec.new()
+    for i in 0..text.len() { bytes.push(text.byte(i)) }
+    bloodmt.events.Event.NewMessage { message: bloodmt.events.MessageEvent {
+        message_id: id,
+        peer: Option.Some(bloodmt.events.EventPeer.User { id: peer_id }),
+        from: Option.Some(bloodmt.events.EventPeer.User { id: peer_id }),
+        outgoing: false,
+        date: 0i32,
+        text: bytes,
+        pts: Option.None,
+        pts_count: Option.None,
+        grouped_id: grouped,
+    } }
+}
+
+test "album collector groups same grouped_id and flushes on other event" {
+    let c = bloodmt.events.AlbumCollector.new(500i64)
+    let out1 = c.push(ac_msg(1i32, Option.Some(77i64), 7i64, ""), 0i64)
+    assert out1.is_empty()
+    let out2 = c.push(ac_msg(2i32, Option.Some(77i64), 7i64, ""), 100i64)
+    assert out2.is_empty()
+    let out3 = c.push(ac_msg(3i32, Option.None, 7i64, "hi"), 200i64)
+    assert out3.len() == 2u64
+    assert bloodmt.events.event_kind(out3[0]) == bloodmt.events.EventKind.Album
+    match out3[0] {
+        .Album { grouped_id, messages, .. } => {
+            assert grouped_id == 77i64
+            assert messages.len() == 2u64
+            assert messages[0].message_id == 1i32
+            assert messages[1].message_id == 2i32
+        }
+        _ => assert false,
+    }
+    assert bloodmt.events.event_kind(out3[1]) == bloodmt.events.EventKind.NewMessage
+}
+
+test "album collector flushes after quiet window and separates peers" {
+    let c = bloodmt.events.AlbumCollector.new(500i64)
+    let _ = c.push(ac_msg(1i32, Option.Some(9i64), 7i64, ""), 0i64)
+    let early = c.flush_expired(400i64)
+    assert early.is_empty()
+    let late = c.flush_expired(600i64)
+    assert late.len() == 1u64
+    let c2 = bloodmt.events.AlbumCollector.new(500i64)
+    let _ = c2.push(ac_msg(1i32, Option.Some(9i64), 7i64, ""), 0i64)
+    let split = c2.push(ac_msg(2i32, Option.Some(9i64), 8i64, ""), 10i64)
+    assert split.len() == 1u64
+    let rest = c2.flush_all()
+    assert rest.len() == 1u64
+}
+
+test "group_albums groups a whole batch preserving order" {
+    let events: Vec<bloodmt.events.Event> = Vec.new()
+    events.push(ac_msg(1i32, Option.Some(5i64), 7i64, ""))
+    events.push(ac_msg(2i32, Option.None, 7i64, "x"))
+    events.push(ac_msg(3i32, Option.Some(5i64), 7i64, ""))
+    let grouped = bloodmt.events.group_albums(events)
+    assert grouped.len() == 2u64
+    assert bloodmt.events.event_kind(grouped[0]) == bloodmt.events.EventKind.Album
+    assert bloodmt.events.event_kind(grouped[1]) == bloodmt.events.EventKind.NewMessage
+}
+
+test "conversation waits for matching reply from peer until deadline" {
+    let filter = bloodmt.events.new_filter()
+    let conv = bloodmt.events.Conversation.new(
+        Option.Some(bloodmt.events.EventPeer.User { id: 7i64 }), filter, 0i64, 1000i64)
+    let batch1: Vec<bloodmt.events.Event> = Vec.new()
+    batch1.push(ac_msg(1i32, Option.None, 8i64, "other"))
+    match conv.step(batch1, 100i64) {
+        .Waiting { remaining_ms } => assert remaining_ms == 900i64,
+        _ => assert false,
+    }
+    let batch2: Vec<bloodmt.events.Event> = Vec.new()
+    batch2.push(ac_msg(2i32, Option.None, 7i64, "answer"))
+    match conv.step(batch2, 200i64) {
+        .Matched { event } => assert bloodmt.events.event_kind(event) == bloodmt.events.EventKind.NewMessage,
+        _ => assert false,
+    }
+    let conv2 = bloodmt.events.Conversation.new(Option.None, bloodmt.events.new_filter(), 0i64, 100i64)
+    let empty: Vec<bloodmt.events.Event> = Vec.new()
+    match conv2.step(empty, 150i64) {
+        .TimedOut => {}
+        _ => assert false,
+    }
+}

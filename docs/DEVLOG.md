@@ -136,3 +136,4 @@ Entries are grouped by commit date (from git history); test counts are suite tot
 - Performance hot paths (AES xtime chains, CtrStream key schedule cached, pre-sized/bulk transfer copies, in-place MessageBox sort and download insertion); allocs per 64 KiB IGE/CTR op 13-15 -> 1, split/join 28 -> 3. Regression tests in tests/perf_hotpath_tests.blood.
 
 - Session security audit batch: removed Show from secret-bearing auth/QR types, hardened decode_pool validation (dc id, 256-byte key, duplicates) with regression test. Session envelope/string import already fail-closed; file stores atomic, permissions remain caller responsibility (SECURITY.md).
+- Album/conversation batch: `MessageEvent.grouped_id`, `Event.Album`, streaming `AlbumCollector` with caller-clock quiet window, batch `group_albums`, and `Conversation` wait state (peer+filter, deadline) in `bloodmt.events`; 4 tests. Deviation: no ambient timers/closures like Telethon.
