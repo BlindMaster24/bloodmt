@@ -1,0 +1,317 @@
+/// Concurrent multi-range download on std.tasks with independent client connections,
+/// CDN redirect handling and file-reference expiry recovery.
+namespace bloodmt
+
+/// Options for parallel_download_file.
+@derive(std.Show)
+pub struct ParallelDownloadOptions {
+    /// Pass precise=true to upload.getFile.
+    pub precise: bool = false
+    /// Maximum upload.reuploadCdnFile rounds per CDN range.
+    pub cdn_retry_limit: u32 = 3u32
+    /// Fresh location (re-read source message/document) used to recover when a
+    /// worker hits FILE_REFERENCE_EXPIRED. Each worker switches to it once and
+    /// retries its current range; without it expiry is reported as a failure.
+    pub refreshed_location: Option<bloodmt.tl.InputFileLocationUnion> = Option.None
+}
+
+/// Per-range failure reason for parallel downloads.
+@derive(std.Show)
+pub enum ParallelDownloadError {
+    ConnectFailed
+    NoResponse
+    Rpc { error: bloodmt.mtproto.RpcCallError }
+    FileReferenceExpired
+    InvalidFile
+    InvalidRedirect
+    InvalidRequest
+    CdnInvalid
+    CdnReuploadFailed
+    CdnReuploadLimit
+    CdnDecryptFailed
+}
+
+/// Structured outcome of parallel_download_file.
+@derive(std.Show)
+pub enum ParallelDownloadOutcome {
+    Downloaded { bytes: Vec<u8>, mtime: Option<i32>, from_cdn: bool, concurrency: u32, refreshes: u32 }
+    InvalidWorkers
+    InvalidArguments
+    Failed { worker: u32, offset: i64, reason: ParallelDownloadError }
+    CdnHashInvalid
+    CdnNoHashes
+    Incomplete { received: u64, expected: u64 }
+}
+
+/// Effective download concurrency: bounded by workers, ranges and PoolTasks
+/// width - 1 (slot 0 belongs to the calling thread, which parks as supervisor
+/// while workers run; width-many long-lived workers would never all start).
+pub fn parallel_download_concurrency(workers: u32, ranges: u32, width: u64) -> u32 {
+    if workers == 0u32 || ranges == 0u32 { return 0u32 }
+    let by_pool = if width > 1u64 { (width - 1u64).to_u32() } else { 1u32 }
+    let active = workers
+    if ranges < active { active = ranges }
+    if by_pool < active { active = by_pool }
+    if active == 0u32 { 1u32 } else { active }
+}
+
+priv fn pd_workers_valid(specs: Vec<RpcWorkerSpec>) -> bool {
+    if specs.len() == 0u64 { return false }
+    for i in 0..specs.len() {
+        let s = specs[i].clone()
+        if s.port == 0u16 || s.auth_key.len() == 0u64 { return false }
+        for j in 0..i {
+            if specs[j].session_id == s.session_id { return false }
+        }
+    }
+    true
+}
+
+@derive(std.Show)
+priv struct PdWorkerReport {
+    worker: u32
+    chunks: Vec<bloodmt.upload.DownloadChunk>
+    redirect: Option<bloodmt.upload.CdnRedirectInfo>
+    mtime: Option<i32>
+    refreshes: u32
+    failed_offset: i64
+    error: Option<ParallelDownloadError>
+}
+
+priv fn pd_fail(worker: u32, chunks: Vec<bloodmt.upload.DownloadChunk>, redirect: Option<bloodmt.upload.CdnRedirectInfo>, mtime: Option<i32>, refreshes: u32, offset: i64, error: ParallelDownloadError) -> PdWorkerReport {
+    PdWorkerReport { worker, chunks, redirect, mtime, refreshes, failed_offset: offset, error: Option.Some(error) }
+}
+
+// One raw RPC returning payload or a typed download error (unlike
+// fetch_file_once, RPC errors stay visible so expiry can be recovered).
+priv fn pd_rpc(mut c: bloodmt.Client, timestamp_ns: u64, body: [u8]) -> Result<Vec<u8>, ParallelDownloadError> needs { std.sys.Net } {
+    let outcome = try {
+        match c.rpc(timestamp_ns, body)? {
+            .None => Result.Err(ParallelDownloadError.NoResponse),
+            .Some(r) => match r {
+                .Err(error) => Result.Err(ParallelDownloadError.Rpc { error }),
+                .Ok(payload) => Result.Ok(payload),
+            },
+        }
+    } catch {
+        std.sys.IoError { .. } => Result.Err(ParallelDownloadError.NoResponse),
+        bloodmt.tl.TlError { .. } => Result.Err(ParallelDownloadError.InvalidRequest),
+    }
+    outcome
+}
+
+priv fn pd_is_expired(error: ParallelDownloadError) -> bool {
+    match error {
+        .Rpc { error: rpc_error } => bloodmt.mtproto.is_file_reference_expired(rpc_error),
+        _ => false,
+    }
+}
+
+// Fetch one range, following a CDN redirect (with reupload rounds) when the
+// server asks for it. Returns the plaintext chunk; redirect state is kept in
+// the worker-local assembler so decryption and hashes stay consistent.
+priv fn pd_fetch_range(mut c: bloodmt.Client, timestamp_ns: u64, location: bloodmt.tl.InputFileLocationUnion, range: bloodmt.upload.DownloadRange, options: ParallelDownloadOptions, mut assembler: bloodmt.upload.DownloadAssembler) -> Result<Vec<u8>, ParallelDownloadError> needs { std.sys.Net } {
+    if assembler.redirect is .None {
+        let body = match bloodmt.upload.get_file(location, range.offset, range.limit, options.precise, true) {
+            .Some(v) => v,
+            .None => return Result.Err(ParallelDownloadError.InvalidRequest),
+        }
+        let payload = match pd_rpc(mut c, timestamp_ns, body.view_of()) {
+            .Ok(v) => v,
+            .Err(e) => return Result.Err(e),
+        }
+        match bloodmt.upload.decode_upload_file(payload.view_of()) {
+            .Data { bytes, .. } => return Result.Ok(bytes),
+            .Invalid => return Result.Err(ParallelDownloadError.InvalidFile),
+            .CdnRedirect { dc_id, file_token, encryption_key, encryption_iv, file_hashes } => {
+                let info = bloodmt.upload.CdnRedirectInfo { dc_id, file_token, encryption_key, encryption_iv, file_hashes }
+                if !assembler.set_redirect(move info) { return Result.Err(ParallelDownloadError.InvalidRedirect) }
+            }
+        }
+    }
+    let retries = 0u32
+    loop {
+        let info = match assembler.redirect {
+            .Some(v) => v.clone(),
+            .None => return Result.Err(ParallelDownloadError.InvalidRedirect),
+        }
+        let body = match bloodmt.upload.get_cdn_file(info.file_token.view_of(), range.offset, range.limit) {
+            .Some(v) => v,
+            .None => return Result.Err(ParallelDownloadError.InvalidRequest),
+        }
+        let payload = match pd_rpc(mut c, timestamp_ns, body.view_of()) {
+            .Ok(v) => v,
+            .Err(e) => return Result.Err(e),
+        }
+        match bloodmt.upload.decode_cdn_file(payload.view_of()) {
+            .Data { bytes } => {
+                let plain = bloodmt.upload.decrypt_cdn_chunk(info, range.offset.to_u64(), bytes.view_of()) ?? return Result.Err(ParallelDownloadError.CdnDecryptFailed)
+                return Result.Ok(plain)
+            }
+            .Invalid => return Result.Err(ParallelDownloadError.CdnInvalid),
+            .ReuploadNeeded { request_token } => {
+                if retries >= options.cdn_retry_limit { return Result.Err(ParallelDownloadError.CdnReuploadLimit) }
+                retries += 1u32
+                let reup_body = match bloodmt.upload.reupload_cdn_file(info.file_token.view_of(), request_token.view_of()) {
+                    .Some(v) => v,
+                    .None => return Result.Err(ParallelDownloadError.InvalidRequest),
+                }
+                let reup_payload = match pd_rpc(mut c, timestamp_ns, reup_body.view_of()) {
+                    .Ok(v) => v,
+                    .Err(e) => return Result.Err(e),
+                }
+                let hashes = match bloodmt.upload.decode_file_hashes(reup_payload.view_of()) {
+                    .Some(v) => v,
+                    .None => return Result.Err(ParallelDownloadError.CdnReuploadFailed),
+                }
+                if !assembler.update_redirect_hashes(move hashes) {
+                    return Result.Err(ParallelDownloadError.CdnReuploadFailed)
+                }
+            }
+        }
+    }
+}
+
+priv fn pd_worker(spec: RpcWorkerSpec, worker: u32, active_workers: u32, ranges: Vec<bloodmt.upload.DownloadRange>, total_size: u64, location: bloodmt.tl.InputFileLocationUnion, options: ParallelDownloadOptions, timestamp_ns: u64) -> PdWorkerReport needs { std.sys.Net } {
+    let chunks: Vec<bloodmt.upload.DownloadChunk> = Vec.new()
+    let connected_opt: Option<bloodmt.Client> = try {
+        Option.Some(bloodmt.Client.connect(spec.addr, spec.port, spec.auth_key, spec.session_id, spec.salt, spec.time_offset_seconds)?)
+    } catch {
+        std.sys.IoError { .. } => Option<bloodmt.Client>.None,
+    }
+    let client = match connected_opt {
+        .Some(c) => c,
+        .None => {
+            let first_offset = if worker.to_u64() < ranges.len() { ranges[worker.to_u64()].offset } else { 0i64 }
+            return pd_fail(worker, chunks, Option.None, Option.None, 0u32, first_offset, ParallelDownloadError.ConnectFailed)
+        }
+    }
+    defer client.close()
+    // Worker-local assembler carries CDN redirect/decryption state only;
+    // chunk bytes are reported back and assembled deterministically by offset.
+    let assembler = bloodmt.upload.new_download_assembler(total_size)
+    let current_location = location.clone()
+    let refreshes = 0u32
+    let mtime: Option<i32> = Option.None
+    let ri = worker.to_u64()
+    while ri < ranges.len() {
+        let range = ranges[ri].clone()
+        let fetched = pd_fetch_range(mut client, timestamp_ns, current_location.clone(), range.clone(), options.clone(), mut assembler)
+        match fetched {
+            .Ok(bytes) => {
+                chunks.push(bloodmt.upload.DownloadChunk { offset: range.offset.to_u64(), bytes })
+                ri += active_workers.to_u64()
+            }
+            .Err(error) => {
+                if pd_is_expired(error.clone()) && refreshes == 0u32 {
+                    match options.refreshed_location {
+                        .Some(fresh) => {
+                            current_location = fresh.clone()
+                            refreshes += 1u32
+                            continue
+                        }
+                        .None => return pd_fail(worker, chunks, assembler.redirect.clone(), mtime, refreshes, range.offset, ParallelDownloadError.FileReferenceExpired),
+                    }
+                }
+                if pd_is_expired(error.clone()) {
+                    return pd_fail(worker, chunks, assembler.redirect.clone(), mtime, refreshes, range.offset, ParallelDownloadError.FileReferenceExpired)
+                }
+                return pd_fail(worker, chunks, assembler.redirect.clone(), mtime, refreshes, range.offset, error)
+            }
+        }
+    }
+    PdWorkerReport { worker, chunks, redirect: assembler.redirect.clone(), mtime, refreshes, failed_offset: 0i64, error: Option.None }
+}
+
+/// Download a file's ranges concurrently across independent workers.
+///
+/// Each worker opens its own Client/session (unique session ids required) and
+/// fetches round-robin ranges; concurrency is bounded by specs, range count
+/// and PoolTasks width - 1. CDN redirects are followed per worker with
+/// reupload rounds, and assembled plaintext is verified against the redirect
+/// file_hashes before success is reported. On FILE_REFERENCE_EXPIRED a worker
+/// switches once to options.refreshed_location and retries its range.
+/// Failures aggregate deterministically by lowest offset, then worker.
+/// Requires std.tasks.Tasks (PoolTasks) and std.sys.Net.
+pub fn parallel_download_file(specs: Vec<RpcWorkerSpec>, location: bloodmt.tl.InputFileLocationUnion, total_size: u64, chunk_size: u32, timestamp_ns: u64, options: ParallelDownloadOptions = ParallelDownloadOptions {}) -> ParallelDownloadOutcome needs { std.tasks.Tasks, std.sys.Net } {
+    if !pd_workers_valid(specs) { return ParallelDownloadOutcome.InvalidWorkers }
+    let ranges = match bloodmt.upload.download_ranges(total_size, chunk_size) {
+        .Some(r) => r,
+        .None => return ParallelDownloadOutcome.InvalidArguments,
+    }
+    if ranges.len() == 0u64 {
+        return ParallelDownloadOutcome.Downloaded { bytes: Vec.new(), mtime: Option.None, from_cdn: false, concurrency: 0u32, refreshes: 0u32 }
+    }
+    let active = parallel_download_concurrency(specs.len().to_u32(), ranges.len().to_u32(), std.tasks.Tasks.width())
+    let collected = std.tasks.run_workers(active.to_u64(), |worker_index: u64| -> PdWorkerReport {
+        let wi = worker_index.to_u32()
+        let spec = specs[worker_index].clone()
+        pd_worker(spec, wi, active, ranges.clone(), total_size, location.clone(), options.clone(), timestamp_ns)
+    })
+    // Deterministic failure: lowest offset, then lowest worker.
+    let best: Option<PdWorkerReport> = Option.None
+    for i in 0..collected.len() {
+        let rep = collected[i].clone()
+        if rep.error is .Some(_) {
+            match best {
+                .None => best = Option.Some(rep),
+                .Some(current) => {
+                    if rep.failed_offset < current.failed_offset || (rep.failed_offset == current.failed_offset && rep.worker < current.worker) {
+                        best = Option.Some(rep)
+                    }
+                }
+            }
+        }
+    }
+    match best {
+        .Some(rep) => {
+            let reason = match rep.error {
+                .Some(e) => e,
+                .None => ParallelDownloadError.NoResponse,
+            }
+            return ParallelDownloadOutcome.Failed { worker: rep.worker, offset: rep.failed_offset, reason }
+        }
+        .None => {}
+    }
+    let assembler = bloodmt.upload.new_download_assembler(total_size)
+    let refreshes_total = 0u32
+    let from_cdn = false
+    for i in 0..collected.len() {
+        let rep = collected[i].clone()
+        refreshes_total += rep.refreshes
+        match rep.redirect {
+            .Some(info) => {
+                from_cdn = true
+                if assembler.redirect is .None {
+                    if !assembler.set_redirect(info.clone()) {
+                        return ParallelDownloadOutcome.Failed { worker: rep.worker, offset: 0i64, reason: ParallelDownloadError.InvalidRedirect }
+                    }
+                } else if info.file_hashes.len() > 0u64 {
+                    // Reupload rounds may have refreshed hashes per worker; the
+                    // last non-empty set wins and final verification decides.
+                    let _ = assembler.update_redirect_hashes(info.file_hashes.clone())
+                }
+            }
+            .None => {}
+        }
+        for j in 0..rep.chunks.len() {
+            let chunk = rep.chunks[j].clone()
+            match assembler.add_chunk(chunk.offset, chunk.bytes.view_of()) {
+                .Accepted { .. } => {}
+                _ => return ParallelDownloadOutcome.Incomplete { received: assembler.received, expected: total_size },
+            }
+        }
+    }
+    if from_cdn {
+        match assembler.check_cdn_hashes() {
+            .Valid => {}
+            .Invalid => return ParallelDownloadOutcome.CdnHashInvalid,
+            .NoHashes => return ParallelDownloadOutcome.CdnNoHashes,
+            _ => return ParallelDownloadOutcome.Incomplete { received: assembler.received, expected: total_size },
+        }
+    }
+    match assembler.assemble() {
+        .Some(bytes) => ParallelDownloadOutcome.Downloaded { bytes, mtime: Option.None, from_cdn, concurrency: active, refreshes: refreshes_total },
+        .None => ParallelDownloadOutcome.Incomplete { received: assembler.received, expected: total_size },
+    }
+}

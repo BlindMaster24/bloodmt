@@ -477,6 +477,22 @@ match outcome {
 
 Requires `provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks }` in tests/mains; every spec must use a distinct session id and independent connection.
 
+## Parallel multi-range download with file-reference recovery
+
+```blood
+let options = bloodmt.ParallelDownloadOptions {
+    refreshed_location: Option.Some(bloodmt.upload.with_file_reference(location.clone(), fresh_reference.view_of()) ?? return),
+}
+let outcome = bloodmt.parallel_download_file(specs, location, total_size, 1_048_576u32, timestamp_ns, options)
+match outcome {
+    .Downloaded { bytes, from_cdn, refreshes, .. } => { /* verified bytes */ }
+    .Failed { worker, offset, reason } => { /* inspect reason, e.g. .FileReferenceExpired */ }
+    _ => { /* invalid workers/arguments, CDN hash failure, incomplete */ }
+}
+```
+
+Re-read the source message/document to obtain `fresh_reference` before downloading long-lived media; each worker recovers from `FILE_REFERENCE_EXPIRED` once with the refreshed location. CDN redirects are followed automatically and hashes verified before `.Downloaded` is returned.
+
 ## Opt-in live test-DC probe
 
 ```powershell

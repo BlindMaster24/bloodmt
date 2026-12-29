@@ -41,11 +41,12 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 The package version is still `1.1.0`; the batches below are on `main` and will
 ship in the next minor release. Test counts and closure counts in this section
 are the current `main` totals (264 tests; 1,291 structs / 150 unions/enums).
+are the current `main` totals (267 tests; 1,291 structs / 150 unions/enums).
 
 - [x] SRP-6a (2FA) password flow: `account.getPassword`, SRP computations, `auth.checkPassword`, blocking login orchestration with typed outcomes and server-side SRP validation helpers.
 - [x] WSS transport: `WssTransport`/`WssClient` over pinned `pkg/http` `WsConn` (raw binary WebSocket MTProto packets, TLS 1.3 `wss://`, fail-closed defaults, loopback tests).
 - [x] `getDifference` decoding/loop, `getChannelDifference` builder/classifier, blocking updates runtime with per-channel state persistence and stale/duplicate protection.
-- [x] Media upload/download: chunking, `UploadPlan`, `download_ranges`, save/getFile builders, `upload.File` decoding, `DownloadAssembler`, CDN get/reupload builders and decoders, CDN chunk decryption, SHA-256 `file_hashes` verification, blocking `upload_file`/`download_file` orchestration, and optional concurrent multi-part upload (`parallel_upload_file`, independent sessions per worker).
+- [x] Media upload/download: chunking, `UploadPlan`, `download_ranges`, save/getFile builders, `upload.File` decoding, `DownloadAssembler`, CDN get/reupload builders and decoders, CDN chunk decryption, SHA-256 `file_hashes` verification, blocking `upload_file`/`download_file` orchestration, optional concurrent multi-part upload (`parallel_upload_file`, independent sessions per worker), and concurrent multi-range download (`parallel_download_file`, PoolTasks width - 1, CDN redirect/hash verification, file-reference expiry recovery).
 - [x] Reusable fake-DC harness (`bloodmt.test.FakeDc`) and loopback integration flows (RPC results/errors, updates difference loop, channel difference fetch, media upload/download, reconnect, typed RPC).
 - [x] Auth extras: login-token QR builders/decoders and password-recovery request builders/decoders.
 - [x] Blocking reconnect policy, multi-DC `DcPool` runtime helpers and reconnect-aware RPC (`rpc_reconnecting`/`connect_with_policy`); unsafe response-loss reconciliation remains the caller's responsibility.

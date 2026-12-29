@@ -13,3 +13,9 @@ pub fn flood_wait_seconds(err: RpcCallError) -> Option<i64> {
 pub fn is_flood_wait(err: RpcCallError) -> bool {
     flood_wait_seconds(err) is .Some(_)
 }
+
+/// True when the RPC error is FILE_REFERENCE_EXPIRED: re-read the source
+/// message/document, replace file_reference and retry the download.
+pub fn is_file_reference_expired(err: RpcCallError) -> bool {
+    err.message == "FILE_REFERENCE_EXPIRED"
+}

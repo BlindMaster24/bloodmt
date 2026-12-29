@@ -207,7 +207,16 @@ Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `d
 - **Deterministic outcome**: returns `ParallelUploadOutcome`: `Uploaded { file_id, parts, total_bytes, big, concurrency }`, `InvalidPlan`, `InvalidWorkers`, or `Failed { worker, part, reason }` (reasons: `ConnectFailed`, `NoResponse`, `Rpc { error }`, `Rejected`, `MalformedBool`, `InvalidRequest`, `Incomplete`). When multiple workers fail, the failure with the lowest part index wins (ties by sorted worker report), independent of scheduling. Partial uploads on failure are retryable by the caller with the same file id/part plan; the helper does not transparently retry.
 - Workers block the calling function until all assigned parts finish or fail; concurrent execution requires a thread pool (`PoolTasks`); the single-threaded/inline task layer runs workers sequentially with identical results.
 
-## 17. Opt-in live test-DC probe
+## 17. Optional concurrent multi-range download
+
+`bloodmt.parallel_download_file(specs, location, total_size, chunk_size, timestamp_ns, options)` downloads ranges concurrently on `std.tasks`:
+
+- **Workers/concurrency**: same `RpcWorkerSpec` rules as parallel upload (unique session ids, one owned `Client` per worker). Ranges are assigned round-robin; effective concurrency is `parallel_download_concurrency(workers, ranges, Tasks.width())`, bounded by PoolTasks width - 1 because slot 0 belongs to the calling thread parked as supervisor.
+- **CDN**: `cdn_supported` is always requested. A worker receiving `upload.fileCdnRedirect` switches its remaining ranges to `upload.getCdnFile` on its own connection, retries `ReuploadNeeded` via `upload.reuploadCdnFile` up to `options.cdn_retry_limit`, decrypts AES-256-CTR chunks, and the assembled plaintext is verified against the redirect `file_hashes` (SHA-256) before success; mismatch returns `.CdnHashInvalid`, missing hashes `.CdnNoHashes`. Note: like sequential `download_file`, CDN ranges are fetched over the worker's existing connection rather than a dedicated CDN-DC session.
+- **File-reference expiry**: on `FILE_REFERENCE_EXPIRED` (see `bloodmt.mtproto.is_file_reference_expired`) a worker switches once to `options.refreshed_location` — a location re-read from the source message/document by the caller, or built with `bloodmt.upload.with_file_reference(location, fresh_reference)` — and retries its current range; `Downloaded.refreshes` counts recovered workers. Without a refreshed location the outcome is `Failed { reason: .FileReferenceExpired }`.
+- **Deterministic outcome**: `ParallelDownloadOutcome` is `Downloaded { bytes, mtime, from_cdn, concurrency, refreshes }`, `InvalidWorkers`, `InvalidArguments`, `Failed { worker, offset, reason }` (lowest offset wins), `CdnHashInvalid`, `CdnNoHashes` or `Incomplete { received, expected }`.
+
+## 18. Opt-in live test-DC probe
 
 `bloodmt.live` provides an explicitly opt-in diagnostic harness for Telegram test DCs:
 
@@ -216,7 +225,7 @@ Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `d
 - `probe_live_test_dc(config, timestamp_ns)` runs the plain `req_pq_multi` auth-key handshake over abridged TCP, opens an encrypted `Client` session, sends `help.getConfig` (retrying once on `BadServerSalt` after the session salt update), and returns `LiveProbeResult.Ok { test_mode, this_dc, dc_options }` or a structured failure (`HandshakeFailed`, `TransportFailed`, `RpcError`, `NoResponse`, `MalformedResponse`). It is an *unauthenticated* probe (no login, no production credentials); handshake nonces are derived deterministically from the timestamp, so never reuse the resulting auth key for a real account.
 - `examples/live_test_dc.blood` builds and runs offline in the default state, printing `live test-DC probe disabled (...)` and exiting successfully without opening sockets.
 
-## 18. Expanded closure builders (channels/account/contacts/help)
+## 19. Expanded closure builders (channels/account/contacts/help)
 
 - Channels: `get_full_channel(channel)`, `delete_channel(channel)`, `edit_photo(channel, photo)`, `edit_admin(channel, user_id, admin_rights, rank)`, `edit_banned(channel, participant, banned_rights)`, `AdminLogOptions`+`get_admin_log(channel, query, max_id, min_id, limit, options)`, `set_discussion_group(broadcast, group)`, `AdminedPublicChannelsOptions`+`get_admined_public_channels(options)`.
 - Account: `get_authorizations()`, `reset_authorization(hash)`, `get_web_authorizations()`, `reset_web_authorization(hash)`, `get_notify_settings(peer)`, `update_notify_settings(peer, settings)`.

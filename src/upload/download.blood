@@ -237,3 +237,41 @@ pub fn DownloadAssembler.update_redirect_hashes(mut a: DownloadAssembler, move h
     })
     true
 }
+
+/// Current file_reference carried by a location, or None for locations without one.
+pub fn file_reference_of(location: bloodmt.tl.InputFileLocationUnion) -> Option<Vec<u8>> {
+    match location {
+        .InputFileLocation(loc) => Option.Some(loc.file_reference.clone()),
+        .InputDocumentFileLocation(loc) => Option.Some(loc.file_reference.clone()),
+        .InputPhotoFileLocation(loc) => Option.Some(loc.file_reference.clone()),
+        _ => Option.None,
+    }
+}
+
+/// Copy of location with file_reference replaced (fileref refresh after expiry).
+/// None when the location carries no file_reference or the new reference is empty.
+pub fn with_file_reference(location: bloodmt.tl.InputFileLocationUnion, file_reference: [u8]) -> Option<bloodmt.tl.InputFileLocationUnion> {
+    if file_reference.len == 0u64 { return Option<bloodmt.tl.InputFileLocationUnion>.None }
+    let reference = dl_copy_bytes(file_reference)
+    match location {
+        .InputFileLocation(loc) => Option.Some(bloodmt.tl.InputFileLocationUnion.InputFileLocation(bloodmt.tl.InputFileLocation {
+            volume_id: loc.volume_id,
+            local_id: loc.local_id,
+            secret: loc.secret,
+            file_reference: reference,
+        })),
+        .InputDocumentFileLocation(loc) => Option.Some(bloodmt.tl.InputFileLocationUnion.InputDocumentFileLocation(bloodmt.tl.InputDocumentFileLocation {
+            id: loc.id,
+            access_hash: loc.access_hash,
+            file_reference: reference,
+            thumb_size: loc.thumb_size.clone(),
+        })),
+        .InputPhotoFileLocation(loc) => Option.Some(bloodmt.tl.InputFileLocationUnion.InputPhotoFileLocation(bloodmt.tl.InputPhotoFileLocation {
+            id: loc.id,
+            access_hash: loc.access_hash,
+            file_reference: reference,
+            thumb_size: loc.thumb_size.clone(),
+        })),
+        _ => Option.None,
+    }
+}

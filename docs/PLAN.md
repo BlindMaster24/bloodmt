@@ -17,6 +17,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 
 Batches are listed in commit order; test counts are the suite total after each
 batch. Current `main`: 264 tests, closure 1,291 structs / 150 unions/enums.
+batch. Current `main`: 267 tests, closure 1,291 structs / 150 unions/enums.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
@@ -48,6 +49,7 @@ batch. Current `main`: 264 tests, closure 1,291 structs / 150 unions/enums.
 - [x] Optional concurrent multi-part upload via `std.tasks.run_workers` with independent sessions; 248 tests.
 - [x] Opt-in live test-DC harness (disabled by default) and frontier audit/fuzz tests; 254 tests.
 - [x] TL API closure expansion #6: channels full/admin/banned/admin-log/discussion, account authorizations/notify settings, contacts statuses/block, help.getAppConfig; 257 tests.
+- [x] Parallel download with fileref recovery: `parallel_download_file` (width - 1 concurrency, per-worker CDN redirect/reupload, final hash verification, FILE_REFERENCE_EXPIRED recovery via refreshed location); 267 tests.
 - [x] Handshake correctness fixes: `HandshakeResult.server_time` carries the ServerDHInnerData value, `dh_gen_retry`/`dh_gen_fail` fail closed instead of finishing with a dead key, `encode_pool` writes keys sorted by DC id; 259 tests.
 - [x] Difference recovery completeness: `recover_updates` resumes from persisted pts/qts/date/seq with per-batch persistence, account/channel TooLong advances and persists pts (dialog pts), persisted-state validation, `unsafe_rpc_next_step` reconciliation; 264 tests.
 

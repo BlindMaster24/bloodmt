@@ -1,0 +1,346 @@
+namespace bloodmt.tests
+
+priv fn pd_data(n: u64, seed: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push(((i + seed * 31u64) % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn pd_slice(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+priv fn pd_equals(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn pd_location(reference: [u8]) -> bloodmt.tl.InputFileLocationUnion {
+    bloodmt.tl.InputFileLocationUnion.InputDocumentFileLocation(bloodmt.tl.InputDocumentFileLocation {
+        id: 77i64,
+        access_hash: 88i64,
+        file_reference: pd_slice(reference, 0u64, reference.len),
+        thumb_size: pd_slice([], 0u64, 0u64),
+    })
+}
+
+priv fn pd_spec(port: u16, auth: [u8], session_id: i64) -> bloodmt.RpcWorkerSpec {
+    bloodmt.RpcWorkerSpec {
+        addr: 0x7f000001u32,
+        port,
+        auth_key: pd_slice(auth, 0u64, auth.len),
+        session_id,
+        salt: 17i64,
+        time_offset_seconds: 0i64,
+    }
+}
+
+priv fn pd_file_payload(bytes: [u8]) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadFile(bloodmt.tl.UploadFile {
+        type: bloodmt.tl.StorageFileTypeUnion.StorageFilePartial(bloodmt.tl.StorageFilePartial {}),
+        mtime: 123i32,
+        bytes: pd_slice(bytes, 0u64, bytes.len),
+    }, mut w)
+    w.buf
+}
+
+// Serves getFile ranges for one worker. When fresh_ref is non-empty, requests
+// carrying any other file_reference fail with FILE_REFERENCE_EXPIRED.
+priv fn pd_serve(dc: bloodmt.test.FakeDc, data: [u8], fresh_ref: [u8], requests: u32) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xE1u8)?
+        defer conn.close()
+        let served = 0u32
+        while served < requests {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            let r = bloodmt.tl.Reader.new(req.body.clone())
+            let q = bloodmt.tl.decode_UploadGetFile(mut r)?
+            if r.remaining() != 0u64 || !q.cdn_supported { return false }
+            let reference = match q.location {
+                .InputDocumentFileLocation(loc) => loc.file_reference.clone(),
+                _ => return false,
+            }
+            if fresh_ref.len > 0u64 && !pd_equals(reference.view_of(), fresh_ref) {
+                conn.send_rpc_error(req.message_id, 400i32, "FILE_REFERENCE_EXPIRED")?
+                served += 1u32
+                continue
+            }
+            let start = q.offset.to_u64()
+            if start >= data.len { return false }
+            let end_raw = start + q.limit.to_u64()
+            let end = if end_raw < data.len { end_raw } else { data.len }
+            let payload = pd_file_payload(pd_slice(data, start, end).view_of())
+            conn.send_rpc_result(req.message_id, payload.view_of())?
+            served += 1u32
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn pd_sha256(data: [u8]) -> Vec<u8> {
+    let digest = std.crypto.sha256(data)
+    pd_slice(digest.view_of(), 0u64, digest.len())
+}
+
+// Serves a CDN redirect on the first getFile, then encrypted getCdnFile ranges.
+priv fn pd_serve_cdn(dc: bloodmt.test.FakeDc, data: [u8], ranges: u32, good_hash: bool) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xE2u8)?
+        defer conn.close()
+        let token = pd_data(8u64, 41u64)
+        let key = pd_data(32u64, 42u64)
+        let iv = pd_data(16u64, 43u64)
+        let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
+        let hash = if good_hash { pd_sha256(data) } else { pd_data(32u64, 45u64) }
+        hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: data.len.to_i32(), hash })
+        let served = 0u32
+        let redirected = false
+        while served < ranges {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            if !redirected {
+                let w = bloodmt.tl.Writer.new()
+                bloodmt.tl.encode_UploadFileCdnRedirect(bloodmt.tl.UploadFileCdnRedirect {
+                    dc_id: 4i32,
+                    file_token: token.clone(),
+                    encryption_key: key.clone(),
+                    encryption_iv: iv.clone(),
+                    file_hashes: hashes.clone(),
+                }, mut w)
+                conn.send_rpc_result(req.message_id, w.buf.view_of())?
+                redirected = true
+                continue
+            }
+            let r = bloodmt.tl.Reader.new(req.body.clone())
+            let q = bloodmt.tl.decode_UploadGetCdnFile(mut r)?
+            if r.remaining() != 0u64 || !pd_equals(q.file_token.view_of(), token.view_of()) { return false }
+            let start = q.offset.to_u64()
+            if start >= data.len { return false }
+            let end_raw = start + q.limit.to_u64()
+            let end = if end_raw < data.len { end_raw } else { data.len }
+            let plain = pd_slice(data, start, end)
+            let enc = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), start, plain.view_of()) ?? return false
+            let w = bloodmt.tl.Writer.new()
+            bloodmt.tl.encode_UploadCdnFile(bloodmt.tl.UploadCdnFile { bytes: enc }, mut w)
+            conn.send_rpc_result(req.message_id, w.buf.view_of())?
+            served += 1u32
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "parallel download concurrency respects PoolTasks width minus one" {
+    assert bloodmt.parallel_download_concurrency(4u32, 10u32, 8u64) == 4u32
+    assert bloodmt.parallel_download_concurrency(16u32, 10u32, 8u64) == 7u32
+    assert bloodmt.parallel_download_concurrency(16u32, 3u32, 8u64) == 3u32
+    assert bloodmt.parallel_download_concurrency(4u32, 10u32, 2u64) == 1u32
+    assert bloodmt.parallel_download_concurrency(4u32, 10u32, 1u64) == 1u32
+    assert bloodmt.parallel_download_concurrency(0u32, 10u32, 8u64) == 0u32
+    assert bloodmt.parallel_download_concurrency(4u32, 0u32, 8u64) == 0u32
+}
+
+test "file reference helpers detect expiry and rewrite locations" {
+    let expired = bloodmt.mtproto.RpcCallError { code: 400i32, message: "FILE_REFERENCE_EXPIRED" }
+    assert bloodmt.mtproto.is_file_reference_expired(expired)
+    assert !bloodmt.mtproto.is_file_reference_expired(bloodmt.mtproto.RpcCallError { code: 420i32, message: "FLOOD_WAIT_3" })
+    assert !bloodmt.mtproto.is_file_reference_expired(bloodmt.mtproto.RpcCallError { code: 400i32, message: "FILE_REFERENCE_EXPIRED_X" })
+    let fresh = pd_data(6u64, 9u64)
+    let rewritten = bloodmt.upload.with_file_reference(pd_location(pd_data(4u64, 1u64).view_of()), fresh.view_of()) ?? return
+    let got = bloodmt.upload.file_reference_of(rewritten) ?? return
+    assert pd_equals(got.view_of(), fresh.view_of())
+    let peer = bloodmt.tl.InputFileLocationUnion.InputPeerPhotoFileLocation(bloodmt.tl.InputPeerPhotoFileLocation {
+        big: false,
+        peer: bloodmt.tl.InputPeerUnion.InputPeerSelf(bloodmt.tl.InputPeerSelf {}),
+        photo_id: 5i64,
+    })
+    assert bloodmt.upload.with_file_reference(peer, fresh.view_of()) is .None
+    assert bloodmt.upload.file_reference_of(peer) is .None
+    assert bloodmt.upload.with_file_reference(pd_location(fresh.view_of()), []) is .None
+}
+
+test "parallel_download_file downloads ranges across independent workers" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(121u8)
+        let data = pd_data(10000u64, 3u64)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 910i64, 17i64)?
+        defer dc0.close()
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 911i64, 17i64)?
+        defer dc1.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(pd_spec(dc0.port, auth.view_of(), 910i64))
+        specs.push(pd_spec(dc1.port, auth.view_of(), 911i64))
+        let location = pd_location(pd_data(4u64, 1u64).view_of())
+        let (outcome, ok0, ok1) = scope {
+            let srv0 = fork { pd_serve(dc0, data.view_of(), [], 2u32) }
+            errdefer srv0.cancel()
+            let srv1 = fork { pd_serve(dc1, data.view_of(), [], 1u32) }
+            errdefer srv1.cancel()
+            let out = bloodmt.parallel_download_file(specs, location, 10000u64, 4096u32, 1_700_000_000_000_000_000u64)
+            let a = srv0.join_ok()
+            let b = srv1.join_ok()
+            (out, a, b)
+        }
+        assert ok0 && ok1
+        match outcome {
+            .Downloaded { bytes, from_cdn, concurrency, refreshes, .. } => {
+                assert pd_equals(bytes.view_of(), data.view_of())
+                assert !from_cdn && concurrency == 2u32 && refreshes == 0u32
+            }
+            _ => assert false,
+        }
+    }
+}
+
+test "parallel_download_file recovers from expired file reference with refreshed location" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(122u8)
+        let data = pd_data(10000u64, 4u64)
+        let stale = pd_data(4u64, 1u64)
+        let fresh = pd_data(6u64, 9u64)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 910i64, 17i64)?
+        defer dc0.close()
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 911i64, 17i64)?
+        defer dc1.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(pd_spec(dc0.port, auth.view_of(), 910i64))
+        specs.push(pd_spec(dc1.port, auth.view_of(), 911i64))
+        let options = bloodmt.ParallelDownloadOptions {
+            refreshed_location: Option.Some(pd_location(fresh.view_of())),
+        }
+        let (outcome, ok0, ok1) = scope {
+            // Each worker: one expired attempt, then its ranges with the fresh reference.
+            let srv0 = fork { pd_serve(dc0, data.view_of(), fresh.view_of(), 3u32) }
+            errdefer srv0.cancel()
+            let srv1 = fork { pd_serve(dc1, data.view_of(), fresh.view_of(), 2u32) }
+            errdefer srv1.cancel()
+            let out = bloodmt.parallel_download_file(specs, pd_location(stale.view_of()), 10000u64, 4096u32, 1_700_000_000_000_000_000u64, options)
+            let a = srv0.join_ok()
+            let b = srv1.join_ok()
+            (out, a, b)
+        }
+        assert ok0 && ok1
+        match outcome {
+            .Downloaded { bytes, refreshes, .. } => {
+                assert pd_equals(bytes.view_of(), data.view_of())
+                assert refreshes == 2u32
+            }
+            _ => assert false,
+        }
+    }
+}
+
+test "parallel_download_file reports expired file reference without refreshed location" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(123u8)
+        let data = pd_data(4096u64, 5u64)
+        let fresh = pd_data(6u64, 9u64)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 910i64, 17i64)?
+        defer dc0.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(pd_spec(dc0.port, auth.view_of(), 910i64))
+        let (outcome, ok0) = scope {
+            let srv0 = fork { pd_serve(dc0, data.view_of(), fresh.view_of(), 1u32) }
+            errdefer srv0.cancel()
+            let out = bloodmt.parallel_download_file(specs, pd_location(pd_data(4u64, 1u64).view_of()), 4096u64, 4096u32, 1_700_000_000_000_000_000u64)
+            let a = srv0.join_ok()
+            (out, a)
+        }
+        assert ok0
+        assert outcome is .Failed { worker: 0u32, offset: 0i64, reason: .FileReferenceExpired }
+    }
+}
+
+test "parallel_download_file follows CDN redirect and verifies hashes" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(124u8)
+        let data = pd_data(10000u64, 6u64)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 910i64, 17i64)?
+        defer dc0.close()
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 911i64, 17i64)?
+        defer dc1.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(pd_spec(dc0.port, auth.view_of(), 910i64))
+        specs.push(pd_spec(dc1.port, auth.view_of(), 911i64))
+        let (outcome, ok0, ok1) = scope {
+            let srv0 = fork { pd_serve_cdn(dc0, data.view_of(), 2u32, true) }
+            errdefer srv0.cancel()
+            let srv1 = fork { pd_serve_cdn(dc1, data.view_of(), 1u32, true) }
+            errdefer srv1.cancel()
+            let out = bloodmt.parallel_download_file(specs, pd_location(pd_data(4u64, 1u64).view_of()), 10000u64, 4096u32, 1_700_000_000_000_000_000u64)
+            let a = srv0.join_ok()
+            let b = srv1.join_ok()
+            (out, a, b)
+        }
+        assert ok0 && ok1
+        match outcome {
+            .Downloaded { bytes, from_cdn, .. } => {
+                assert pd_equals(bytes.view_of(), data.view_of())
+                assert from_cdn
+            }
+            _ => assert false,
+        }
+    }
+}
+
+test "parallel_download_file rejects CDN content with invalid hashes" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(125u8)
+        let data = pd_data(4096u64, 7u64)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 910i64, 17i64)?
+        defer dc0.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(pd_spec(dc0.port, auth.view_of(), 910i64))
+        let (outcome, ok0) = scope {
+            let srv0 = fork { pd_serve_cdn(dc0, data.view_of(), 1u32, false) }
+            errdefer srv0.cancel()
+            let out = bloodmt.parallel_download_file(specs, pd_location(pd_data(4u64, 1u64).view_of()), 4096u64, 4096u32, 1_700_000_000_000_000_000u64)
+            let a = srv0.join_ok()
+            (out, a)
+        }
+        assert ok0
+        assert outcome is .CdnHashInvalid
+    }
+}
+
+test "parallel_download_file validates workers and arguments" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(126u8)
+        let location = pd_location(pd_data(4u64, 1u64).view_of())
+        let empty: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        assert bloodmt.parallel_download_file(empty, location.clone(), 4096u64, 4096u32, 1u64) is .InvalidWorkers
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 910i64, 17i64)?
+        defer dc0.close()
+        let dup: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        dup.push(pd_spec(dc0.port, auth.view_of(), 910i64))
+        dup.push(pd_spec(dc0.port, auth.view_of(), 910i64))
+        assert bloodmt.parallel_download_file(dup, location.clone(), 4096u64, 4096u32, 1u64) is .InvalidWorkers
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(pd_spec(dc0.port, auth.view_of(), 910i64))
+        assert bloodmt.parallel_download_file(specs.clone(), location.clone(), 4096u64, 1000u32, 1u64) is .InvalidArguments
+        match bloodmt.parallel_download_file(specs, location, 0u64, 4096u32, 1u64) {
+            .Downloaded { bytes, concurrency, .. } => assert bytes.len() == 0u64 && concurrency == 0u32,
+            _ => assert false,
+        }
+    }
+}

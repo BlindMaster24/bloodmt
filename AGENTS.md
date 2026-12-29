@@ -3,7 +3,7 @@
 MTProto 2.0 client framework for the Blood programming language, pinned to Telegram API layer 237. The root package is the `bloodmt` library, `examples/` is the runnable member, and `tools/` holds generators.
 
 ## Layout
-- `src/` — hand-written library sources: `tl/`, `crypto/`, `auth/`, `transport/`, `mtproto/`, `updates/`, `upload/`, domain builders (`messages/`, `channels/`, `contacts/`, `users/`, `account/`, `help/`), `test/` (FakeDc), plus high-level `client.blood`, `client_actions.blood`, `typed_rpc.blood`, `obfuscated_client.blood`, `wss_client.blood`, `parallel_upload.blood`, `live_probe.blood` and `lib.blood`.
+- `src/` — hand-written library sources: `tl/`, `crypto/`, `auth/`, `transport/`, `mtproto/`, `updates/`, `upload/`, domain builders (`messages/`, `channels/`, `contacts/`, `users/`, `account/`, `help/`), `test/` (FakeDc), plus high-level `client.blood`, `client_actions.blood`, `typed_rpc.blood`, `obfuscated_client.blood`, `wss_client.blood`, `parallel_upload.blood`, `parallel_download.blood`, `live_probe.blood` and `lib.blood`.
 - `src/generated/` — generated TL codecs (`mtproto.blood`, `api.blood`); never edit by hand.
 - `schema/` — pinned `api.tl`, `mtproto.tl` and `PROVENANCE.md`.
 - `tools/` — TL parser (`tl_gen.blood`) and code generator (`tl_codegen.blood`) with entrypoints `tl_codegen_main.blood` (`bloodmt.tlgen.codegen.main`, core mtproto) and `tl_codegen_api_main.blood` (`bloodmt.tlgen.codegenapi.main`, API closure).
