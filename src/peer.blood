@@ -675,7 +675,7 @@ pub fn decode_entity_cache_with_key(key: std.crypto.SipKey, data: [u8]) -> Optio
             }
             let title = read_opt_string(mut r)?
             let info = PeerInfo {
-                id,
+                id: id.clone(),
                 access_hash,
                 username,
                 usernames,
@@ -759,7 +759,7 @@ pub fn resolve_username_cached(mut c: bloodmt.Client, timestamp_ns: u64, mut cac
         .Some(r) => return Result.Ok(Option.Some(r)),
         .None => {}
     }
-    Result.Ok(resolve_username_fresh(mut c, timestamp_ns, mut cache, username)?)
+    resolve_username_fresh(mut c, timestamp_ns, mut cache, username)?
 }
 
 /// Resolve a username over the network even when cached (freshness),

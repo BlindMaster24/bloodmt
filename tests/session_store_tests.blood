@@ -13,7 +13,7 @@ priv fn sdata_store() -> bloodmt.session.SessionData {
     let sess = bloodmt.mtproto.Session.new(skey_store(1u8), 777i64, -42i64, 3i64)
     bloodmt.session.SessionData {
         pool,
-        home: Option.Some(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x5BB6016Eu32, port: 443u16 }),
+        home: bloodmt.mtproto.DcEndpoint.v4(2i32, 0x5BB6016Eu32, 443u16),
         session: Option.Some(sess),
         updates: Option.Some(bloodmt.updates.UpdatesState { pts: 11i32, qts: 2i32, seq: 3i32, date: 999i32 }),
     }
@@ -23,7 +23,7 @@ priv fn assert_sdata(back: bloodmt.session.SessionData) {
     assert back.pool.main_dc == 2i32 && back.pool.media_dc == 4i32
     assert back.pool.keys.len() == 2u64
     let home = back.home ?? return
-    assert home.dc_id == 2i32 && home.addr == 0x5BB6016Eu32 && home.port == 443u16
+    assert home.dc_id == 2i32 && home.ip == std.sys.IpAddr.V4(std.sys.Ipv4Addr.from_bits(0x5BB6016Eu32)) && home.port == 443u16
     let sess = back.session ?? return
     assert sess.session_id == 777i64 && sess.salt == -42i64 && sess.auth_key.len() == 256u64
     let upd = back.updates ?? return
@@ -103,7 +103,7 @@ test "telethon string session import and export are compatible" {
     let key = back.pool.auth_key(2i32) ?? return
     assert key == skey_store(1u8)
     let home = back.home ?? return
-    assert home.dc_id == 2i32 && home.addr == 0x5BB6016Eu32 && home.port == 443u16
+    assert home.dc_id == 2i32 && home.ip == std.sys.IpAddr.V4(std.sys.Ipv4Addr.from_bits(0x5BB6016Eu32)) && home.port == 443u16
     assert bloodmt.session.import_telethon_string("") is .None
     assert bloodmt.session.import_telethon_string("2AAAA") is .None
     assert bloodmt.session.import_telethon_string("1AAAA") is .None

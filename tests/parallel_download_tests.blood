@@ -137,7 +137,14 @@ priv fn pd_serve_cdn(dc: bloodmt.test.FakeDc, data: [u8], ranges: u32, good_hash
             let end_raw = start + q.limit.to_u64()
             let end = if end_raw < data.len { end_raw } else { data.len }
             let plain = pd_slice(data, start, end)
-            let enc = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), start, plain.view_of()) ?? return false
+            let spec_iv: Vec<u8> = Vec.new()
+            for i in 0..12u64 { spec_iv.push(iv[i]) }
+            let block = (start / 16u64).to_u32()
+            spec_iv.push((block >> 24u32).to_u8())
+            spec_iv.push((block >> 16u32).to_u8())
+            spec_iv.push((block >> 8u32).to_u8())
+            spec_iv.push(block.to_u8())
+            let enc = bloodmt.crypto.ctr_crypt_at(key.view_of(), spec_iv.view_of(), start % 16u64, plain.view_of()) ?? return false
             let w = bloodmt.tl.Writer.new()
             bloodmt.tl.encode_UploadCdnFile(bloodmt.tl.UploadCdnFile { bytes: enc }, mut w)
             conn.send_rpc_result(req.message_id, w.buf.view_of())?

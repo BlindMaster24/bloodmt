@@ -43,7 +43,7 @@ pub fn updates_state_seeded(state: UpdatesState) -> bool {
 
 /// Check whether an update with pts/pts_count applies cleanly, is duplicate, or needs getDifference.
 pub fn check_pts(state: UpdatesState, pts: i32, pts_count: i32) -> PtsCheck {
-    if pts_count < 0i32 { return .Gap }
+    if pts < 0i32 || pts_count < 0i32 { return .Gap }
     if pts.to_i64() - pts_count.to_i64() == state.pts.to_i64() { return .Apply }
     if pts <= state.pts { return .Duplicate }
     .Gap

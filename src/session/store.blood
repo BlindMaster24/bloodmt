@@ -59,7 +59,10 @@ pub fn encode_data(data: SessionData) -> Vec<u8> {
         .Some(home) => {
             let hw = bloodmt.tl.Writer.new()
             hw.write_i32(home.dc_id)
-            hw.write_u32(home.addr)
+            match home.ip {
+                .V4(a) => hw.write_u32(a.bits()),
+                .V6(a) => { hw.write_u32(0u32); hw.write_u64(a.hi); hw.write_u64(a.lo) },
+            }
             hw.write_u32(home.port.to_u32())
             write_section(mut w, TAG_HOME, hw.buf)
         },
@@ -79,16 +82,26 @@ pub fn encode_data(data: SessionData) -> Vec<u8> {
 }
 
 priv fn decode_home(payload: [u8]) -> Option<bloodmt.mtproto.DcEndpoint> {
-    if payload.len != 12u64 { return Option.None }
+    if payload.len != 12u64 && payload.len != 28u64 { return Option.None }
     let raw: Vec<u8> = Vec.new()
     for i in 0..payload.len { raw.push(payload[i]) }
     let r = bloodmt.tl.Reader.new(raw)
     let parsed: Option<bloodmt.mtproto.DcEndpoint> = try {
         let dc_id = r.read_i32()?
         let addr = r.read_u32()?
+        let ip = if payload.len == 28u64 {
+            if addr != 0u32 { fail bloodmt.tl.TlError { at: r.pos } }
+            let hi = r.read_u64()?
+            let lo = r.read_u64()?
+            if hi == 0u64 && lo == 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+            std.sys.IpAddr.V6(std.sys.Ipv6Addr { hi, lo })
+        } else {
+            if addr == 0u32 { fail bloodmt.tl.TlError { at: r.pos } }
+            std.sys.IpAddr.V4(std.sys.Ipv4Addr.from_bits(addr))
+        }
         let port = r.read_u32()?
         if dc_id <= 0i32 || port == 0u32 || port > 65535u32 { fail bloodmt.tl.TlError { at: r.pos } }
-        Option.Some(bloodmt.mtproto.DcEndpoint { dc_id, addr, port: port.to_u16() })
+        Option.Some(bloodmt.mtproto.DcEndpoint { dc_id, ip, port: port.to_u16() })
     } catch { bloodmt.tl.TlError { .. } => Option.None }
     parsed
 }
@@ -258,12 +271,16 @@ pub fn export_telethon_string(data: SessionData) -> Option<str> {
     if home.dc_id <= 0i32 || home.dc_id > 255i32 { return Option.None }
     let key = data.pool.auth_key(home.dc_id) ?? return Option.None
     if key.len() != 256u64 { return Option.None }
+    let addr = match home.ip {
+        .V4(a) => a.bits(),
+        .V6(_) => return Option.None,
+    }
     let raw: Vec<u8> = Vec.new()
     raw.push(home.dc_id.to_u8())
-    raw.push(((home.addr >> 24u32) & 0xFFu32).to_u8())
-    raw.push(((home.addr >> 16u32) & 0xFFu32).to_u8())
-    raw.push(((home.addr >> 8u32) & 0xFFu32).to_u8())
-    raw.push((home.addr & 0xFFu32).to_u8())
+    raw.push(((addr >> 24u32) & 0xFFu32).to_u8())
+    raw.push(((addr >> 16u32) & 0xFFu32).to_u8())
+    raw.push(((addr >> 8u32) & 0xFFu32).to_u8())
+    raw.push((addr & 0xFFu32).to_u8())
     raw.push(((home.port.to_u32() >> 8u32) & 0xFFu32).to_u8())
     raw.push((home.port.to_u32() & 0xFFu32).to_u8())
     for i in 0..256u64 { raw.push(key[i]) }
@@ -275,7 +292,7 @@ pub fn export_telethon_string(data: SessionData) -> Option<str> {
 /// Import a Telethon string session (IPv4 form, 353 characters).
 /// The result carries the home endpoint and that DC's auth key;
 /// media DC defaults to the home DC. IPv6 Telethon strings are
-/// rejected because `DcEndpoint` is IPv4-only for now.
+/// rejected; export likewise requires an IPv4 home endpoint.
 pub fn import_telethon_string(text: str) -> Option<SessionData> {
     if text.len() != 353u64 || !text.starts_with("1") { return Option.None }
     let payload = text[1u64..].clone()
@@ -304,7 +321,7 @@ pub fn import_telethon_string(text: str) -> Option<SessionData> {
     pool.set_key(dc_id, key)
     let data = SessionData {
         pool,
-        home: Option.Some(bloodmt.mtproto.DcEndpoint { dc_id, addr, port }),
+        home: bloodmt.mtproto.DcEndpoint.v4(dc_id, addr, port),
     }
     // Reject non-canonical encodings.
     let roundtrip = export_telethon_string(data) ?? return Option.None
