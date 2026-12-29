@@ -249,3 +249,163 @@ pub fn probe_live_test_dc(config: LiveDcConfig, timestamp_ns: u64) -> LiveProbeR
         }
     }
 }
+
+/// One DC endpoint in an opt-in multi-DC live suite.
+@derive(std.Show)
+pub struct LiveDcTarget {
+    pub dc_id: i32
+    pub config: LiveDcConfig
+}
+
+/// Result of parsing multi-DC live suite environment settings.
+@derive(std.Show)
+pub enum LiveSuiteParse {
+    Disabled
+    Missing { field: str }
+    Invalid { field: str }
+    Ready(Vec<LiveDcTarget>)
+}
+
+/// Outcome of probing one DC in a live suite.
+@derive(std.Show)
+pub struct LiveDcOutcome {
+    pub dc_id: i32
+    pub result: LiveProbeResult
+}
+
+/// Aggregate counts for a finished live suite.
+@derive(std.Show)
+pub struct LiveSuiteSummary {
+    pub total: u64
+    pub ok: u64
+    pub failed: u64
+}
+
+/// Maximum number of DCs one live suite run may probe.
+pub const LIVE_SUITE_MAX_TARGETS: u64 = 16
+
+priv fn lp_parse_dc_id(s: str) -> Option<i32> {
+    let v = try { std.num.parse_i64(s)? } catch { std.Malformed { .. } => return Option<i32>.None, std.Overflow { .. } => return Option<i32>.None }
+    if v < 1i64 || v > 999i64 { return Option<i32>.None }
+    Option.Some(v.to_i32())
+}
+
+priv fn lp_parse_target(entry: str, key_n: Vec<u8>, key_e: Vec<u8>) -> Option<LiveDcTarget> {
+    let parts = entry.split(":")
+    if parts.len() == 1u64 {
+        let dc_id = lp_parse_dc_id(parts[0u64].trim()) ?? return Option<LiveDcTarget>.None
+        let option = bloodmt.mtproto.test_dc(dc_id) ?? return Option<LiveDcTarget>.None
+        let addr = parse_ipv4(option.host) ?? return Option<LiveDcTarget>.None
+        return Option.Some(LiveDcTarget { dc_id, config: LiveDcConfig { addr, port: option.port, server_key_n: key_n, server_key_e: key_e } })
+    }
+    if parts.len() != 2u64 && parts.len() != 3u64 { return Option<LiveDcTarget>.None }
+    let dc_id = lp_parse_dc_id(parts[0u64].trim()) ?? return Option<LiveDcTarget>.None
+    let addr = parse_ipv4(parts[1u64].trim()) ?? return Option<LiveDcTarget>.None
+    let port = if parts.len() == 3u64 {
+        try { std.num.parse_u16(parts[2u64].trim())? } catch { std.Malformed { .. } => return Option<LiveDcTarget>.None, std.Overflow { .. } => return Option<LiveDcTarget>.None }
+    } else {
+        443u16
+    }
+    if port == 0u16 { return Option<LiveDcTarget>.None }
+    Option.Some(LiveDcTarget { dc_id, config: LiveDcConfig { addr, port, server_key_n: key_n, server_key_e: key_e } })
+}
+
+/// Parse opt-in multi-DC live suite settings; enabled only when flag is exactly "1".
+///
+/// The DC list is comma-separated: a bare id (`1,2,3`) resolves through the
+/// built-in test-DC table, while `id:ipv4` or `id:ipv4:port` names an explicit
+/// endpoint. All targets share the configured RSA server key. Duplicate ids,
+/// empty entries and more than LIVE_SUITE_MAX_TARGETS targets are invalid.
+pub fn parse_live_suite_config(enabled: Option<str>, dcs: Option<str>, key_n: Option<str>, key_e: Option<str>) -> LiveSuiteParse {
+    let flag = match enabled {
+        .Some(v) => v,
+        .None => return LiveSuiteParse.Disabled,
+    }
+    if flag != "1" { return LiveSuiteParse.Disabled }
+    let n_text = match key_n {
+        .Some(v) => v,
+        .None => return LiveSuiteParse.Missing { field: "BLOODMT_LIVE_SERVER_KEY_N" },
+    }
+    let n_bytes = match parse_hex(n_text) {
+        .Some(v) => v,
+        .None => return LiveSuiteParse.Invalid { field: "BLOODMT_LIVE_SERVER_KEY_N" },
+    }
+    let e_text = match key_e {
+        .Some(v) => v,
+        .None => return LiveSuiteParse.Missing { field: "BLOODMT_LIVE_SERVER_KEY_E" },
+    }
+    let e_bytes = match parse_hex(e_text) {
+        .Some(v) => v,
+        .None => return LiveSuiteParse.Invalid { field: "BLOODMT_LIVE_SERVER_KEY_E" },
+    }
+    let dcs_text = match dcs {
+        .Some(v) => v,
+        .None => return LiveSuiteParse.Missing { field: "BLOODMT_LIVE_DCS" },
+    }
+    let entries = dcs_text.split(",")
+    if entries.len() == 0u64 || entries.len() > LIVE_SUITE_MAX_TARGETS { return LiveSuiteParse.Invalid { field: "BLOODMT_LIVE_DCS" } }
+    let targets: Vec<LiveDcTarget> = Vec.new()
+    for i in 0..entries.len() {
+        if entries[i].trim().len() == 0u64 { return LiveSuiteParse.Invalid { field: "BLOODMT_LIVE_DCS" } }
+        let target = match lp_parse_target(entries[i], n_bytes.clone(), e_bytes.clone()) {
+            .Some(t) => t,
+            .None => return LiveSuiteParse.Invalid { field: "BLOODMT_LIVE_DCS" },
+        }
+        for j in 0..targets.len() {
+            if targets[j].dc_id == target.dc_id { return LiveSuiteParse.Invalid { field: "BLOODMT_LIVE_DCS" } }
+        }
+        targets.push(target)
+    }
+    LiveSuiteParse.Ready(targets)
+}
+
+/// Probe every target sequentially with the unauthenticated live check.
+///
+/// Each DC gets a distinct deterministic nonce stream derived from
+/// timestamp_ns and its position, so keys never repeat across DCs in one run.
+/// A failure on one DC never stops the remaining checks.
+pub fn run_live_suite(targets: [LiveDcTarget], timestamp_ns: u64) -> Vec<LiveDcOutcome> needs { std.sys.Net } {
+    let outcomes: Vec<LiveDcOutcome> = Vec.new()
+    for i in 0..targets.len {
+        let result = probe_live_test_dc(targets[i].config.clone(), timestamp_ns + i.to_u64())
+        outcomes.push(LiveDcOutcome { dc_id: targets[i].dc_id, result })
+    }
+    outcomes
+}
+
+/// Count ok/failed outcomes in a finished live suite.
+pub fn suite_summary(outcomes: [LiveDcOutcome]) -> LiveSuiteSummary {
+    let ok = 0u64
+    for i in 0..outcomes.len {
+        if outcomes[i].result is .Ok { .. } { ok += 1u64 }
+    }
+    LiveSuiteSummary { total: outcomes.len, ok, failed: outcomes.len - ok }
+}
+
+/// True only when at least one DC was probed and every probe succeeded.
+pub fn suite_all_ok(outcomes: [LiveDcOutcome]) -> bool {
+    let summary = suite_summary(outcomes)
+    summary.total > 0u64 && summary.failed == 0u64
+}
+
+priv fn lp_outcome_line(outcome: LiveDcOutcome) -> str {
+    match outcome.result {
+        .Ok { test_mode, this_dc, dc_options } => "dc ${outcome.dc_id}: ok test_mode=${test_mode} this_dc=${this_dc} dc_options=${dc_options}\n",
+        .HandshakeFailed => "dc ${outcome.dc_id}: failed handshake\n",
+        .TransportFailed => "dc ${outcome.dc_id}: failed transport\n",
+        .RpcError { error } => "dc ${outcome.dc_id}: failed rpc ${error.code} ${error.message}\n",
+        .NoResponse => "dc ${outcome.dc_id}: failed no response\n",
+        .MalformedResponse => "dc ${outcome.dc_id}: failed malformed config response\n",
+    }
+}
+
+/// Human-readable per-DC lines plus a final `live suite: ok/total ok` summary.
+pub fn format_suite_report(outcomes: [LiveDcOutcome]) -> str {
+    let out = ""
+    for i in 0..outcomes.len {
+        out.push(lp_outcome_line(outcomes[i].clone()))
+    }
+    let summary = suite_summary(outcomes)
+    out.push("live suite: ${summary.ok}/${summary.total} ok\n")
+    out
+}

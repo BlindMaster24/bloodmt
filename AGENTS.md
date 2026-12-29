@@ -8,7 +8,7 @@ MTProto 2.0 client framework for the Blood programming language, pinned to Teleg
 - `schema/` — pinned `api.tl`, `mtproto.tl` and `PROVENANCE.md`.
 - `tools/` — TL parser (`tl_gen.blood`) and code generator (`tl_codegen.blood`) with entrypoints `tl_codegen_main.blood` (`bloodmt.tlgen.codegen.main`, core mtproto) and `tl_codegen_api_main.blood` (`bloodmt.tlgen.codegenapi.main`, API closure).
 - `tests/` — deterministic unit, vector and loopback tests.
-- `examples/` — runnable examples (`hello`, offline FakeDc `demo_flow`, opt-in `live_test_dc` probe, disabled by default).
+- `examples/` — runnable examples (`hello`, offline FakeDc `demo_flow`, opt-in `live_test_dc` probe and `live_multi_dc` suite, disabled by default).
 - `docs/` — guide, getting started, cookbook, testing, design notes, roadmap, plan and development log.
 
 ## Workflow

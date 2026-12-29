@@ -10,6 +10,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 `v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **264 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 `v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **267 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **263 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -56,6 +57,8 @@ The crypto and network layers are implemented from published specifications and 
 - Blocking updates runtime: `run_updates`/`run_channel_difference` with `ProcessedUpdate` events, per-channel pts state persistence and stale/duplicate protection (`UpdatesRuntime`).
 - Opt-in live test-DC probe (`bloodmt.live.parse_live_config`/`probe_live_test_dc`, disabled unless `BLOODMT_LIVE_TEST_DC=1` with explicit endpoint/key env configuration; example `examples/live_test_dc.blood`).
 - Optional concurrent multi-part upload `parallel_upload_file` and multi-range download `parallel_download_file` over `std.tasks` with one independent `Client`/session per worker (`RpcWorkerSpec`), deterministic outcome aggregation and structured failure reporting; download concurrency respects PoolTasks width - 1, follows CDN redirects with final hash verification, and recovers from `FILE_REFERENCE_EXPIRED` when given a refreshed location.
+- Opt-in live test-DC probe and multi-DC live suite (`bloodmt.live.parse_live_config`/`probe_live_test_dc`, `parse_live_suite_config`/`run_live_suite`/`format_suite_report`; disabled unless `BLOODMT_LIVE_TEST_DC=1` / `BLOODMT_LIVE_MULTI_DC=1` with explicit endpoint/key env configuration; examples `examples/live_test_dc.blood`, `examples/live_multi_dc.blood`).
+- Optional concurrent multi-part upload `parallel_upload_file` over `std.tasks` with one independent `Client`/session per worker (`RpcWorkerSpec`), deterministic outcome aggregation and structured failure reporting.
 - Expanded closure batch 2: channels full/delete/edit photo/admin/banned/admin-log/discussion/admined-public, account authorizations/web-authorizations/notify-settings, contacts statuses/block/unblock and help.getAppConfig builders + typed RPC/decoders.
 - High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, plus `HistoryPaginator` and `DialogPaginator` cursor helpers.
 - High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events` and `close`; `Client` and `WssClient` also expose `rpc` (ObfuscatedClient does not).
@@ -128,6 +131,7 @@ let value = r.read_i64()?
 | `hello` | Smoke program that prints the pinned TL layer and tests `bloodmt.tl_layer()` |
 | `demo_flow` | Offline end-to-end FakeDc flow: resolve username, send message, paginate history |
 | `live_test_dc` | Opt-in live test-DC probe; prints a disabled notice and stays offline unless `BLOODMT_LIVE_TEST_DC=1` and endpoint/key env vars are set |
+| `live_multi_dc` | Opt-in multi-DC live suite; probes each DC in `BLOODMT_LIVE_DCS` unauthenticated, prints per-DC results and a summary, exits non-zero unless all pass; stays offline unless `BLOODMT_LIVE_MULTI_DC=1` |
 
 ## Repository layout
 
@@ -145,6 +149,7 @@ let value = r.read_i64()?
 | `src/client.blood`, `src/obfuscated_client.blood`, `src/wss_client.blood` | High-level blocking clients |
 | `src/client_actions.blood`, `src/typed_rpc.blood` | Pagination/action helpers and typed RPC over `Client` |
 | `src/parallel_upload.blood`, `src/parallel_download.blood`, `src/live_probe.blood` | Concurrent multi-part upload/download; opt-in live test-DC probe |
+| `src/parallel_upload.blood`, `src/live_probe.blood` | Concurrent multi-part upload; opt-in live test-DC probe and multi-DC live suite |
 | `src/transport/wss.blood` | WebSocket/WSS transport over `pkg/http` |
 | `src/test/` | Deterministic fake-DC harness for loopback integration tests |
 | `schema/` | Pinned `api.tl`, `mtproto.tl` and provenance |

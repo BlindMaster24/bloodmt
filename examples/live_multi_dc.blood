@@ -1,0 +1,51 @@
+/// Opt-in multi-DC live suite example; disabled unless explicitly configured.
+namespace bloodmt.examples.live_multi_dc
+
+priv fn env(name: str) -> Option<str> needs { std.sys.Env } {
+    std.sys.Env.var_non_empty(name)
+}
+
+/// Probe several DCs unauthenticated and report per-DC results.
+///
+/// Disabled unless BLOODMT_LIVE_MULTI_DC=1 with BLOODMT_LIVE_DCS (comma list
+/// of test-DC ids like `1,2,3` or explicit `id:ipv4[:port]` entries) and the
+/// BLOODMT_LIVE_SERVER_KEY_N/E hex RSA key. Exit code is 0 only when every
+/// probed DC answered help.getConfig successfully.
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let parsed = bloodmt.live.parse_live_suite_config(
+            env("BLOODMT_LIVE_MULTI_DC"),
+            env("BLOODMT_LIVE_DCS"),
+            env("BLOODMT_LIVE_SERVER_KEY_N"),
+            env("BLOODMT_LIVE_SERVER_KEY_E"),
+        )
+        match parsed {
+            .Disabled => {
+                std.sys.Stdio.write_out("live multi-DC suite disabled (set BLOODMT_LIVE_MULTI_DC=1 plus BLOODMT_LIVE_DCS=1,2,3, BLOODMT_LIVE_SERVER_KEY_N, BLOODMT_LIVE_SERVER_KEY_E; optional BLOODMT_LIVE_TIMESTAMP_NS)\n")?
+                0u8
+            }
+            .Missing { field } => {
+                std.sys.Stdio.write_out("live multi-DC suite misconfigured: missing ${field}\n")?
+                2u8
+            }
+            .Invalid { field } => {
+                std.sys.Stdio.write_out("live multi-DC suite misconfigured: invalid ${field}\n")?
+                2u8
+            }
+            .Ready(targets) => {
+                let ts = match env("BLOODMT_LIVE_TIMESTAMP_NS") {
+                    .Some(v) => try { std.num.parse_u64(v.clone())? } catch { std.Malformed { .. } => 0u64, std.Overflow { .. } => 0u64 },
+                    .None => std.sys.Clock.now(),
+                }
+                if ts == 0u64 {
+                    std.sys.Stdio.write_out("live multi-DC suite misconfigured: timestamp is zero\n")?
+                    2u8
+                } else {
+                    let outcomes = bloodmt.live.run_live_suite(targets.view_of(), ts)
+                    std.sys.Stdio.write_out(bloodmt.live.format_suite_report(outcomes.view_of()))?
+                    if bloodmt.live.suite_all_ok(outcomes.view_of()) { 0u8 } else { 1u8 }
+                }
+            }
+        }
+    }
+}

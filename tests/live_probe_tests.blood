@@ -30,3 +30,62 @@ test "live test-DC config parser validates required fields and hex settings" {
     assert bloodmt.live.parse_ipv4("1.2.3.4.5") is .None
     assert bloodmt.live.parse_ipv4("01.2.3.4") == Option.Some(0x01020304u32)
 }
+
+test "live suite config is disabled unless flag is exactly one" {
+    assert bloodmt.live.parse_live_suite_config(Option.None, Option.Some("1,2"), Option.Some("0102"), Option.Some("03")) is .Disabled
+    assert bloodmt.live.parse_live_suite_config(Option.Some("true"), Option.Some("1,2"), Option.Some("0102"), Option.Some("03")) is .Disabled
+}
+
+test "live suite config resolves bare ids through the test DC table" {
+    let parsed = bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("1,2,3"), Option.Some("aabb"), Option.Some("010001"))
+    match parsed {
+        .Ready(targets) => {
+            assert targets.len() == 3u64
+            assert targets[0u64].dc_id == 1i32 && targets[0u64].config.port == 443u16
+            assert targets[1u64].dc_id == 2i32 && targets[1u64].config.addr == 0x959aa728u32
+            assert targets[2u64].dc_id == 3i32
+            assert targets[0u64].config.server_key_n.len() == 2u64
+        }
+        _ => assert false,
+    }
+}
+
+test "live suite config accepts explicit endpoints and rejects bad specs" {
+    let parsed = bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("7:127.0.0.1:8443, 8:127.0.0.2"), Option.Some("0102"), Option.Some("03"))
+    match parsed {
+        .Ready(targets) => {
+            assert targets.len() == 2u64
+            assert targets[0u64].dc_id == 7i32 && targets[0u64].config.port == 8443u16
+            assert targets[1u64].dc_id == 8i32 && targets[1u64].config.port == 443u16
+        }
+        _ => assert false,
+    }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.None, Option.Some("0102"), Option.Some("03")) is .Missing { field: "BLOODMT_LIVE_DCS" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some(""), Option.Some("0102"), Option.Some("03")) is .Invalid { field: "BLOODMT_LIVE_DCS" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("1,1"), Option.Some("0102"), Option.Some("03")) is .Invalid { field: "BLOODMT_LIVE_DCS" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("9"), Option.Some("0102"), Option.Some("03")) is .Invalid { field: "BLOODMT_LIVE_DCS" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("0:127.0.0.1"), Option.Some("0102"), Option.Some("03")) is .Invalid { field: "BLOODMT_LIVE_DCS" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("7:127.0.0.256"), Option.Some("0102"), Option.Some("03")) is .Invalid { field: "BLOODMT_LIVE_DCS" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("7:127.0.0.1:0"), Option.Some("0102"), Option.Some("03")) is .Invalid { field: "BLOODMT_LIVE_DCS" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("1,,2"), Option.Some("0102"), Option.Some("03")) is .Invalid { field: "BLOODMT_LIVE_DCS" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("1,2"), Option.None, Option.Some("03")) is .Missing { field: "BLOODMT_LIVE_SERVER_KEY_N" }
+    assert bloodmt.live.parse_live_suite_config(Option.Some("1"), Option.Some("1,2"), Option.Some("zz"), Option.Some("03")) is .Invalid { field: "BLOODMT_LIVE_SERVER_KEY_N" }
+}
+
+test "live suite summary and report describe every outcome" {
+    let outcomes: Vec<bloodmt.live.LiveDcOutcome> = Vec.new()
+    outcomes.push(bloodmt.live.LiveDcOutcome { dc_id: 1i32, result: bloodmt.live.LiveProbeResult.Ok { test_mode: true, this_dc: 1i32, dc_options: 12u64 } })
+    outcomes.push(bloodmt.live.LiveDcOutcome { dc_id: 2i32, result: bloodmt.live.LiveProbeResult.HandshakeFailed })
+    outcomes.push(bloodmt.live.LiveDcOutcome { dc_id: 3i32, result: bloodmt.live.LiveProbeResult.NoResponse })
+    let summary = bloodmt.live.suite_summary(outcomes.view_of())
+    assert summary.total == 3u64 && summary.ok == 1u64 && summary.failed == 2u64
+    assert !bloodmt.live.suite_all_ok(outcomes.view_of())
+    let report = bloodmt.live.format_suite_report(outcomes.view_of())
+    assert report.contains("dc 1: ok test_mode=true this_dc=1 dc_options=12")
+    assert report.contains("dc 2: failed handshake")
+    assert report.contains("dc 3: failed no response")
+    assert report.contains("live suite: 1/3 ok")
+    let empty: Vec<bloodmt.live.LiveDcOutcome> = Vec.new()
+    assert !bloodmt.live.suite_all_ok(empty.view_of())
+    assert bloodmt.live.format_suite_report(empty.view_of()).contains("live suite: 0/0 ok")
+}
