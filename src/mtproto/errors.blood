@@ -34,6 +34,13 @@ pub enum ParsedRpcError {
     Forbidden { message: str }
     /// Code 404 errors.
     NotFound { message: str }
+    /// Code 406 auth-key errors (Telethon AuthKeyError): the auth key
+    /// itself is invalid/duplicated; re-handshake, do not retry as-is.
+    AuthKey { message: str }
+    /// Code 420 flood without a parseable wait (Telethon FloodError).
+    Flood { message: str }
+    /// Code -503 bot callback timeout (Telethon TimedOutError).
+    TimedOut { message: str }
     /// Code 500/502/503/504 errors; usually safe to retry with backoff.
     Server { code: i32, message: str }
     /// Anything else, including malformed wait/migration suffixes.
@@ -66,7 +73,6 @@ priv fn is_dead_auth_message(message: str) -> bool {
         || message == "SESSION_EXPIRED"
         || message == "USER_DEACTIVATED"
         || message == "USER_DEACTIVATED_BAN"
-        || message.starts_with("SESSION_PASSWORD_NEEDED")
 }
 
 /// Classify an RPC error into a typed `ParsedRpcError`.
@@ -84,7 +90,7 @@ pub fn parse_rpc_error(err: RpcCallError) -> ParsedRpcError {
             .Some(seconds) => return ParsedRpcError.SlowModeWait { seconds: seconds.to_i64() },
             .None => {},
         }
-        return ParsedRpcError.Other { code: err.code, message: err.message.clone() }
+        return ParsedRpcError.Flood { message: err.message.clone() }
     }
     if err.code == 303i32 {
         let kinds: Vec<(str, MigrateKind)> = [
@@ -109,7 +115,9 @@ pub fn parse_rpc_error(err: RpcCallError) -> ParsedRpcError {
     if err.code == 400i32 { return ParsedRpcError.BadRequest { message: err.message.clone() } }
     if err.code == 403i32 { return ParsedRpcError.Forbidden { message: err.message.clone() } }
     if err.code == 404i32 { return ParsedRpcError.NotFound { message: err.message.clone() } }
-    if err.code == 500i32 || err.code == 502i32 || err.code == 503i32 || err.code == 504i32 {
+    if err.code == 406i32 { return ParsedRpcError.AuthKey { message: err.message.clone() } }
+    if err.code == -503i32 { return ParsedRpcError.TimedOut { message: err.message.clone() } }
+    if err.code == 500i32 || err.code == -500i32 || err.code == 502i32 || err.code == 503i32 || err.code == 504i32 {
         return ParsedRpcError.Server { code: err.code, message: err.message.clone() }
     }
     ParsedRpcError.Other { code: err.code, message: err.message.clone() }
@@ -241,6 +249,7 @@ pub fn RetryPolicy.decide(policy: RetryPolicy, err: RpcCallError, attempt: u32, 
         .SlowModeWait { seconds } => policy.server_wait(seconds, elapsed_ms),
         .MigrateDc { dc_id, .. } => RetryDecision.MigrateDc { dc_id },
         .Server { .. } => policy.backoff(attempt, elapsed_ms),
+        .TimedOut { .. } => policy.backoff(attempt, elapsed_ms),
         _ => RetryDecision.GiveUp { reason: RetryGiveUp.NonRetryable },
     }
 }

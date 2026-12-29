@@ -12,14 +12,14 @@ test "parse_rpc_error classifies flood and slowmode waits" {
 }
 
 test "parse_rpc_error rejects malformed wait values" {
-    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_")) is .Other { .. }
-    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_abc")) is .Other { .. }
-    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_-5")) is .Other { .. }
-    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_+5")) is .Other { .. }
-    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_5x")) is .Other { .. }
-    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_99999999999999999999")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_")) is .Flood { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_abc")) is .Flood { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_-5")) is .Flood { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_+5")) is .Flood { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_5x")) is .Flood { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_99999999999999999999")) is .Flood { .. }
     assert bloodmt.mtproto.parse_rpc_error(rpc_err(400i32, "FLOOD_WAIT_42")) is .BadRequest { .. }
-    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "SLOWMODE_WAIT_")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "SLOWMODE_WAIT_")) is .Flood { .. }
 }
 
 test "parse_rpc_error classifies DC migration" {
@@ -43,7 +43,7 @@ test "parse_rpc_error classifies auth and code families" {
     assert bloodmt.mtproto.parse_rpc_error(rpc_err(404i32, "NOT_FOUND")) is .NotFound { .. }
     assert bloodmt.mtproto.parse_rpc_error(rpc_err(500i32, "RPC_CALL_FAIL")) is .Server { .. }
     assert bloodmt.mtproto.parse_rpc_error(rpc_err(503i32, "WORKER_BUSY")) is .Server { .. }
-    assert bloodmt.mtproto.parse_rpc_error(rpc_err(406i32, "UPDATE_APP_TO_LOGIN")) is .Other { .. }
+    
 }
 
 test "rpc_error_matches supports exact and trailing wildcard" {
@@ -103,4 +103,21 @@ test "retry policy validation rejects invalid bounds" {
     assert bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 8_000u64, 2u32, -1i64, 300_000u64) is .None
     assert bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 86_400_001u64, 2u32, 60i64, 300_000u64) is .None
     assert bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 8_000u64, 2u32, 60i64, 300_000u64) is .Some(_)
+}
+
+test "parse_rpc_error covers Telethon base error families" {
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(406i32, "AUTH_KEY_DUPLICATED")) is .AuthKey { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(406i32, "UPDATE_APP_TO_LOGIN")) is .AuthKey { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD")) is .Flood { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(-500i32, "INTERNAL")) is .Server { code: -500i32, .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(-503i32, "Timeout")) is .TimedOut { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(401i32, "SESSION_PASSWORD_NEEDED")) is .Unauthorized { .. }
+}
+
+test "retry policy backs off for negative server and timeout errors" {
+    let policy = bloodmt.mtproto.RetryPolicy {}
+    assert policy.decide(rpc_err(-500i32, "INTERNAL"), 1u32, 0u64) is .RetryAfter { delay_ms: 250u64 }
+    assert policy.decide(rpc_err(-503i32, "Timeout"), 1u32, 0u64) is .RetryAfter { delay_ms: 250u64 }
+    assert policy.decide(rpc_err(406i32, "AUTH_KEY_DUPLICATED"), 1u32, 0u64) is .GiveUp { reason: .NonRetryable }
+    assert policy.decide(rpc_err(420i32, "FLOOD"), 1u32, 0u64) is .GiveUp { reason: .NonRetryable }
 }
