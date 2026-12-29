@@ -1,5 +1,7 @@
 # bloodmt
 
+[![BloodPkg](https://bloodpkg.org/badge/blindmaster24/bloodmt.svg)](https://bloodpkg.org/pkg/blindmaster24/bloodmt/)
+
 MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood) programming language, pinned to Telegram API layer **237** and built on **Blood 0.0.26**.
 
 `bloodmt` provides deterministic Telegram TL codecs, MTProto cryptography, authentication handshakes, TCP transports (including obfuscated2), an encrypted session layer, updates state persistence and high-level blocking clients.
