@@ -1,0 +1,662 @@
+/// MessageBox update sequencing: possible-gap buffering, seq checks and difference deadlines.
+///
+/// Pure state machine with an explicit monotonic clock (`now_ms` supplied by
+/// the caller), so gap/deadline behavior is deterministic under test. Socket
+/// updates and own RPC-result updates go through the same pts machinery;
+/// own events are flagged so callers can skip re-dispatching them.
+namespace bloodmt.updates
+
+/// How long a possible pts gap may resolve itself before difference is needed.
+pub const POSSIBLE_GAP_TIMEOUT_MS: u64 = 500u64
+
+/// Silence after which an entry needs difference even without a gap.
+pub const NO_UPDATES_TIMEOUT_MS: u64 = 900_000u64
+
+/// Upper bound on buffered updates per possible gap; overflow escalates to difference.
+pub const MESSAGE_BOX_MAX_PENDING: u64 = 10_000u64
+
+/// One independently sequenced update stream.
+@derive(std.Show, std.Eq, Copy)
+pub enum MessageBoxEntry {
+    Account
+    Secret
+    Channel { channel_id: i64 }
+}
+
+/// One applied update, in application order.
+@derive(std.Show)
+pub struct MessageBoxEvent {
+    pub event: ProcessedUpdate
+    pub entry: MessageBoxEntry
+    /// True when fed from an own RPC result rather than the socket.
+    pub own: bool
+}
+
+/// Result of feeding updates or checking deadlines.
+@derive(std.Show)
+pub struct MessageBoxOutcome {
+    pub events: Vec<MessageBoxEvent>
+    /// Entries whose difference must now be fetched (already marked as getting difference).
+    pub needs_difference: Vec<MessageBoxEntry>
+    /// Earliest instant the caller should wake up to call `check_deadlines`.
+    pub next_deadline_ms: Option<u64>
+}
+
+priv struct MbPending {
+    event: ProcessedUpdate
+    entry: MessageBoxEntry
+    pts: i32
+    pts_count: i32
+    own: bool
+}
+
+priv struct MbGap {
+    deadline_ms: u64
+    updates: Vec<MbPending>
+}
+
+@derive(Copy)
+priv struct MbChannel {
+    pts: i32
+    deadline_ms: u64
+}
+
+/// Sequencing state for account pts, secret qts and per-channel pts.
+pub struct MessageBox {
+    pub state: UpdatesState
+    priv account_known: bool
+    priv secret_known: bool
+    priv account_deadline_ms: u64
+    priv secret_deadline_ms: u64
+    priv channels: Map<i64, MbChannel>
+    priv account_gap: Option<MbGap>
+    priv secret_gap: Option<MbGap>
+    priv channel_gaps: Map<i64, MbGap>
+    priv getting_diff: Vec<MessageBoxEntry>
+}
+
+/// Create a message box from known state; pts/qts of 0 mean "not known yet".
+pub fn new_message_box(state: UpdatesState, now_ms: u64) -> MessageBox {
+    MessageBox {
+        state,
+        account_known: state.pts != 0i32,
+        secret_known: state.qts != 0i32,
+        account_deadline_ms: now_ms + NO_UPDATES_TIMEOUT_MS,
+        secret_deadline_ms: now_ms + NO_UPDATES_TIMEOUT_MS,
+        channels: Map.new<i64, MbChannel>(),
+        account_gap: Option.None,
+        secret_gap: Option.None,
+        channel_gaps: Map.new<i64, MbGap>(),
+        getting_diff: Vec.new(),
+    }
+}
+
+/// Create a message box seeded from a persisted updates runtime.
+pub fn message_box_from_runtime(rt: UpdatesRuntime, now_ms: u64) -> MessageBox {
+    let mb = new_message_box(rt.state, now_ms)
+    let entries = rt.channels.entries()
+    for i in 0..entries.len() {
+        let pair = entries[i]
+        mb.channels.insert(pair.0, MbChannel { pts: pair.1.pts, deadline_ms: now_ms + NO_UPDATES_TIMEOUT_MS })
+    }
+    mb
+}
+
+/// Write sequenced state back into a runtime for persistence (channel timeouts preserved).
+pub fn MessageBox.sync_runtime(mb: MessageBox, mut rt: UpdatesRuntime) {
+    rt.state = mb.state
+    let entries = mb.channels.entries()
+    for i in 0..entries.len() {
+        let pair = entries[i]
+        let timeout: Option<i32> = match rt.channel_state(pair.0) {
+            .Some(existing) => existing.timeout,
+            .None => Option.None,
+        }
+        rt.channels.insert(pair.0, ChannelUpdatesState { channel_id: pair.0, pts: pair.1.pts, timeout })
+    }
+}
+
+/// Seed a channel pts only when unknown; returns false when already tracked or invalid.
+pub fn MessageBox.try_set_channel_state(mut mb: MessageBox, channel_id: i64, pts: i32, now_ms: u64) -> bool {
+    if channel_id <= 0i64 || pts < 0i32 { return false }
+    if mb.channels.contains(channel_id) { return false }
+    mb.channels.insert(channel_id, MbChannel { pts, deadline_ms: now_ms + NO_UPDATES_TIMEOUT_MS })
+    true
+}
+
+/// Current known pts for a channel, if tracked.
+pub fn MessageBox.channel_pts(mb: MessageBox, channel_id: i64) -> Option<i32> {
+    match mb.channels.lookup(channel_id) {
+        .Some(c) => Option.Some(c.pts),
+        .None => Option.None,
+    }
+}
+
+/// Number of updates buffered in possible gaps.
+pub fn MessageBox.pending_count(mb: MessageBox) -> u64 {
+    let total = 0u64
+    match mb.account_gap.clone() {
+        .Some(gap) => total += gap.updates.len(),
+        .None => {}
+    }
+    match mb.secret_gap.clone() {
+        .Some(gap) => total += gap.updates.len(),
+        .None => {}
+    }
+    let gaps = mb.channel_gaps.entries()
+    for i in 0..gaps.len() {
+        total += gaps[i].1.updates.len()
+    }
+    total
+}
+
+/// Whether difference is currently being fetched for an entry.
+pub fn MessageBox.is_getting_difference(mb: MessageBox, entry: MessageBoxEntry) -> bool {
+    for i in 0..mb.getting_diff.len() {
+        if mb.getting_diff[i] == entry { return true }
+    }
+    false
+}
+
+/// Earliest gap/silence deadline across tracked entries not already getting difference.
+pub fn MessageBox.next_deadline_ms(mb: MessageBox) -> Option<u64> {
+    let best: Option<u64> = Option.None
+    if mb.account_known && !mb.is_getting_difference(MessageBoxEntry.Account) {
+        best = mb_min_deadline(best, mb.account_deadline_ms)
+    }
+    if mb.secret_known && !mb.is_getting_difference(MessageBoxEntry.Secret) {
+        best = mb_min_deadline(best, mb.secret_deadline_ms)
+    }
+    match mb.account_gap.clone() {
+        .Some(gap) => best = mb_min_deadline(best, gap.deadline_ms),
+        .None => {}
+    }
+    match mb.secret_gap.clone() {
+        .Some(gap) => best = mb_min_deadline(best, gap.deadline_ms),
+        .None => {}
+    }
+    let channels = mb.channels.entries()
+    for i in 0..channels.len() {
+        let pair = channels[i]
+        if !mb.is_getting_difference(MessageBoxEntry.Channel { channel_id: pair.0 }) {
+            best = mb_min_deadline(best, pair.1.deadline_ms)
+        }
+    }
+    let gaps = mb.channel_gaps.entries()
+    for i in 0..gaps.len() {
+        best = mb_min_deadline(best, gaps[i].1.deadline_ms)
+    }
+    best
+}
+
+priv fn mb_min_deadline(best: Option<u64>, candidate: u64) -> Option<u64> {
+    match best {
+        .Some(current) => if candidate < current { Option.Some(candidate) } else { best },
+        .None => Option.Some(candidate),
+    }
+}
+
+priv fn mb_entry_known(mb: MessageBox, entry: MessageBoxEntry) -> bool {
+    match entry {
+        .Account => mb.account_known,
+        .Secret => mb.secret_known,
+        .Channel { channel_id } => mb.channels.contains(channel_id),
+    }
+}
+
+priv fn mb_entry_pts(mb: MessageBox, entry: MessageBoxEntry) -> i32 {
+    match entry {
+        .Account => mb.state.pts,
+        .Secret => mb.state.qts,
+        .Channel { channel_id } => match mb.channels.lookup(channel_id) {
+            .Some(c) => c.pts,
+            .None => 0i32,
+        },
+    }
+}
+
+priv fn mb_set_entry_pts(mut mb: MessageBox, entry: MessageBoxEntry, pts: i32, now_ms: u64) {
+    match entry {
+        .Account => {
+            mb.state.pts = pts
+            mb.account_known = true
+            mb.account_deadline_ms = now_ms + NO_UPDATES_TIMEOUT_MS
+        }
+        .Secret => {
+            mb.state.qts = pts
+            mb.secret_known = true
+            mb.secret_deadline_ms = now_ms + NO_UPDATES_TIMEOUT_MS
+        }
+        .Channel { channel_id } => {
+            mb.channels.insert(channel_id, MbChannel { pts, deadline_ms: now_ms + NO_UPDATES_TIMEOUT_MS })
+        }
+    }
+}
+
+priv fn mb_touch_deadline(mut mb: MessageBox, entry: MessageBoxEntry, now_ms: u64) {
+    if mb.is_getting_difference(entry) { return }
+    match entry {
+        .Account => if mb.account_known { mb.account_deadline_ms = now_ms + NO_UPDATES_TIMEOUT_MS },
+        .Secret => if mb.secret_known { mb.secret_deadline_ms = now_ms + NO_UPDATES_TIMEOUT_MS },
+        .Channel { channel_id } => match mb.channels.lookup(channel_id) {
+            .Some(c) => mb.channels.insert(channel_id, MbChannel { pts: c.pts, deadline_ms: now_ms + NO_UPDATES_TIMEOUT_MS }),
+            .None => {}
+        },
+    }
+}
+
+priv fn mb_mark_getting_diff(mut mb: MessageBox, entry: MessageBoxEntry, mut needs: Vec<MessageBoxEntry>) {
+    if !mb_entry_known(mb, entry) { return }
+    match entry {
+        .Account => mb.account_gap = Option.None,
+        .Secret => mb.secret_gap = Option.None,
+        .Channel { channel_id } => {
+            let _ = mb.channel_gaps.remove(channel_id)
+        }
+    }
+    if !mb.is_getting_difference(entry) {
+        mb.getting_diff.push(entry)
+        needs.push(entry)
+    }
+}
+
+/// Mark an entry as getting difference (clears its possible gap); false when state is unknown.
+pub fn MessageBox.begin_difference(mut mb: MessageBox, entry: MessageBoxEntry) -> bool {
+    if !mb_entry_known(mb, entry) { return false }
+    let needs: Vec<MessageBoxEntry> = Vec.new()
+    mb_mark_getting_diff(mut mb, entry, mut needs)
+    true
+}
+
+/// Finish getting difference: unmark and reset the silence deadline.
+pub fn MessageBox.end_difference(mut mb: MessageBox, entry: MessageBoxEntry, now_ms: u64) -> bool {
+    let found = false
+    let kept: Vec<MessageBoxEntry> = Vec.new()
+    for i in 0..mb.getting_diff.len() {
+        if mb.getting_diff[i] == entry {
+            found = true
+        } else {
+            kept.push(mb.getting_diff[i])
+        }
+    }
+    if !found { return false }
+    mb.getting_diff = kept
+    mb_touch_deadline(mut mb, entry, now_ms)
+    true
+}
+
+/// Replace account/secret state after difference (seq/date included) and reset deadlines.
+pub fn MessageBox.set_state(mut mb: MessageBox, state: UpdatesState, now_ms: u64) {
+    mb.state = state
+    mb.account_known = true
+    mb.secret_known = true
+    mb.account_deadline_ms = now_ms + NO_UPDATES_TIMEOUT_MS
+    mb.secret_deadline_ms = now_ms + NO_UPDATES_TIMEOUT_MS
+}
+
+priv fn mb_gap_for(mb: MessageBox, entry: MessageBoxEntry) -> Option<MbGap> {
+    match entry {
+        .Account => mb.account_gap.clone(),
+        .Secret => mb.secret_gap.clone(),
+        .Channel { channel_id } => mb.channel_gaps.lookup(channel_id),
+    }
+}
+
+priv fn mb_store_gap(mut mb: MessageBox, entry: MessageBoxEntry, move gap: Option<MbGap>) {
+    match entry {
+        .Account => mb.account_gap = gap,
+        .Secret => mb.secret_gap = gap,
+        .Channel { channel_id } => match gap {
+            .Some(g) => mb.channel_gaps.insert(channel_id, g),
+            .None => {
+                let _ = mb.channel_gaps.remove(channel_id)
+            }
+        },
+    }
+}
+
+priv fn mb_buffer_gap(mut mb: MessageBox, move pending: MbPending, now_ms: u64, mut needs: Vec<MessageBoxEntry>) {
+    let gap = match mb_gap_for(mb, pending.entry) {
+        .Some(existing) => existing,
+        .None => MbGap { deadline_ms: now_ms + POSSIBLE_GAP_TIMEOUT_MS, updates: Vec.new() },
+    }
+    if gap.updates.len() >= MESSAGE_BOX_MAX_PENDING {
+        mb_mark_getting_diff(mut mb, pending.entry, mut needs)
+        return
+    }
+    let entry = pending.entry
+    gap.updates.push(move pending)
+    mb_store_gap(mut mb, entry, move Option.Some(gap))
+}
+
+/// Apply one sequenced update; appends to events when applied, buffers on possible gap.
+priv fn mb_apply_pending(mut mb: MessageBox, move pending: MbPending, now_ms: u64, mut events: Vec<MessageBoxEvent>, mut needs: Vec<MessageBoxEntry>) {
+    mb_touch_deadline(mut mb, pending.entry, now_ms)
+    if mb.is_getting_difference(pending.entry) { return }
+    if pending.pts_count < 0i32 || pending.pts < 0i32 {
+        mb_mark_getting_diff(mut mb, pending.entry, mut needs)
+        return
+    }
+    if pending.pts == 0i32 {
+        events.push(MessageBoxEvent { event: pending.event, entry: pending.entry, own: pending.own })
+        return
+    }
+    if !mb_entry_known(mb, pending.entry) {
+        // First sight of an entry: a pts_count of 0 (read inbox) must not
+        // swallow the following pts_count 1 message with the same pts.
+        let initial = if pending.pts_count == 0i32 {
+            if pending.pts > 1i32 { pending.pts - 1i32 } else { 1i32 }
+        } else {
+            pending.pts
+        }
+        mb_set_entry_pts(mut mb, pending.entry, initial, now_ms)
+        events.push(MessageBoxEvent { event: pending.event, entry: pending.entry, own: pending.own })
+        return
+    }
+    let local = mb_entry_pts(mb, pending.entry)
+    if local + pending.pts_count > pending.pts {
+        return
+    }
+    if local + pending.pts_count < pending.pts {
+        mb_buffer_gap(mut mb, move pending, now_ms, mut needs)
+        return
+    }
+    mb_set_entry_pts(mut mb, pending.entry, pending.pts, now_ms)
+    events.push(MessageBoxEvent { event: pending.event, entry: pending.entry, own: pending.own })
+}
+
+priv fn mb_sort_pending(mut updates: Vec<MbPending>) {
+    // Stable insertion sort by pts - pts_count; batches are small.
+    for i in 1..updates.len() {
+        let pos = i
+        while pos > 0u64 {
+            let prev = updates[pos - 1u64].clone()
+            let cur = updates[pos].clone()
+            if prev.pts - prev.pts_count <= cur.pts - cur.pts_count { break }
+            updates[pos - 1u64] = cur
+            updates[pos] = prev
+            pos -= 1u64
+        }
+    }
+}
+
+/// Retry buffered possible gaps after new updates were applied.
+priv fn mb_retry_gaps(mut mb: MessageBox, now_ms: u64, mut events: Vec<MessageBoxEvent>, mut needs: Vec<MessageBoxEntry>) {
+    let entries: Vec<MessageBoxEntry> = Vec.new()
+    entries.push(MessageBoxEntry.Account)
+    entries.push(MessageBoxEntry.Secret)
+    let channel_gaps = mb.channel_gaps.entries()
+    for i in 0..channel_gaps.len() {
+        entries.push(MessageBoxEntry.Channel { channel_id: channel_gaps[i].0 })
+    }
+    for e in 0..entries.len() {
+        let entry = entries[e]
+        let gap = match mb_gap_for(mb, entry) {
+            .Some(g) => g,
+            .None => continue,
+        }
+        mb_store_gap(mut mb, entry, move Option.None)
+        mb_sort_pending(mut gap.updates)
+        for i in 0..gap.updates.len() {
+            mb_apply_pending(mut mb, move gap.updates[i].clone(), now_ms, mut events, mut needs)
+        }
+    }
+}
+
+priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Option<MbPending> {
+    match update.clone() {
+        .UpdateNewEncryptedMessage(x) => Option.Some(MbPending {
+            event: ProcessedUpdate.Other,
+            entry: MessageBoxEntry.Secret,
+            pts: x.qts,
+            pts_count: 1i32,
+            own,
+        }),
+        .UpdateNewChannelMessage(x) => Option.Some(MbPending {
+            event: classify_update(update),
+            entry: MessageBoxEntry.Channel { channel_id: mb_message_channel_id(x.message) },
+            pts: x.pts,
+            pts_count: x.pts_count,
+            own,
+        }),
+        .UpdateEditChannelMessage(x) => Option.Some(MbPending {
+            event: classify_update(update),
+            entry: MessageBoxEntry.Channel { channel_id: mb_message_channel_id(x.message) },
+            pts: x.pts,
+            pts_count: x.pts_count,
+            own,
+        }),
+        .UpdateDeleteChannelMessages(x) => Option.Some(MbPending {
+            event: classify_update(update),
+            entry: MessageBoxEntry.Channel { channel_id: x.channel_id },
+            pts: x.pts,
+            pts_count: x.pts_count,
+            own,
+        }),
+        .UpdateReadChannelInbox(x) => Option.Some(MbPending {
+            event: classify_update(update),
+            entry: MessageBoxEntry.Channel { channel_id: x.channel_id },
+            pts: x.pts,
+            pts_count: 0i32,
+            own,
+        }),
+        .UpdateReadChannelOutbox(x) => Option.Some(MbPending {
+            event: classify_update(update),
+            entry: MessageBoxEntry.Channel { channel_id: x.channel_id },
+            pts: 0i32,
+            pts_count: 0i32,
+            own,
+        }),
+        _ => match mb_account_pts(update) {
+            .Some(pair) => Option.Some(MbPending {
+                event: classify_update(update),
+                entry: MessageBoxEntry.Account,
+                pts: pair.0,
+                pts_count: pair.1,
+                own,
+            }),
+            .None => Option.Some(MbPending {
+                event: classify_update(update),
+                entry: MessageBoxEntry.Account,
+                pts: 0i32,
+                pts_count: 0i32,
+                own,
+            }),
+        },
+    }
+}
+
+priv fn mb_account_pts(update: bloodmt.tl.UpdateUnion) -> Option<(i32, i32)> {
+    match update {
+        .UpdateNewMessage(x) => Option.Some((x.pts, x.pts_count)),
+        .UpdateEditMessage(x) => Option.Some((x.pts, x.pts_count)),
+        .UpdateDeleteMessages(x) => Option.Some((x.pts, x.pts_count)),
+        .UpdateReadHistoryInbox(x) => Option.Some((x.pts, x.pts_count)),
+        .UpdateReadHistoryOutbox(x) => Option.Some((x.pts, x.pts_count)),
+        _ => Option<(i32, i32)>.None,
+    }
+}
+
+priv fn mb_message_channel_id(msg: bloodmt.tl.MessageUnion) -> i64 {
+    let peer: Option<bloodmt.tl.PeerUnion> = match msg.clone() {
+        .Message(m) => Option.Some(m.peer_id),
+        .MessageService(m) => Option.Some(m.peer_id),
+        .MessageEmpty(m) => m.peer_id,
+    }
+    match peer {
+        .Some(p) => match p {
+            .PeerChannel(c) => c.channel_id,
+            _ => 0i64,
+        },
+        .None => 0i64,
+    }
+}
+
+priv fn mb_outcome(mb: MessageBox, move events: Vec<MessageBoxEvent>, move needs: Vec<MessageBoxEntry>) -> MessageBoxOutcome {
+    MessageBoxOutcome { events, needs_difference: needs, next_deadline_ms: mb.next_deadline_ms() }
+}
+
+priv fn mb_feed_batch(mut mb: MessageBox, updates: Vec<bloodmt.tl.UpdateUnion>, seq: i32, seq_start: i32, date: i32, own: bool, now_ms: u64) -> MessageBoxOutcome {
+    let events: Vec<MessageBoxEvent> = Vec.new()
+    let needs: Vec<MessageBoxEntry> = Vec.new()
+    if seq_start != 0i32 {
+        if mb.state.seq + 1i32 > seq_start {
+            return mb_outcome(mb, move events, move needs)
+        }
+        if mb.state.seq + 1i32 < seq_start {
+            mb_mark_getting_diff(mut mb, MessageBoxEntry.Account, mut needs)
+            return mb_outcome(mb, move events, move needs)
+        }
+    }
+    let pending: Vec<MbPending> = Vec.new()
+    for i in 0..updates.len() {
+        match updates[i].clone() {
+            .UpdateChannelTooLong(x) => {
+                mb_mark_getting_diff(mut mb, MessageBoxEntry.Channel { channel_id: x.channel_id }, mut needs)
+            }
+            other => match mb_pending_from_update(other, own) {
+                .Some(p) => pending.push(p),
+                .None => {}
+            },
+        }
+    }
+    mb_sort_pending(mut pending)
+    for i in 0..pending.len() {
+        mb_apply_pending(mut mb, move pending[i].clone(), now_ms, mut events, mut needs)
+    }
+    mb_retry_gaps(mut mb, now_ms, mut events, mut needs)
+    if mb.pending_count() == 0u64 && seq != 0i32 {
+        if seq > mb.state.seq { mb.state.seq = seq }
+        if date > mb.state.date { mb.state.date = date }
+    }
+    mb_outcome(mb, move events, move needs)
+}
+
+/// Feed one decoded Updates payload from the socket.
+pub fn MessageBox.feed_updates(mut mb: MessageBox, updates: bloodmt.tl.UpdatesUnion, now_ms: u64) -> MessageBoxOutcome {
+    mb_feed_updates_impl(mut mb, updates, now_ms, false)
+}
+
+/// Feed an own RPC-result Updates payload through the same sequencing;
+/// applied events are flagged `own` and later socket copies dedupe by pts.
+pub fn MessageBox.feed_own_updates(mut mb: MessageBox, updates: bloodmt.tl.UpdatesUnion, now_ms: u64) -> MessageBoxOutcome {
+    mb_feed_updates_impl(mut mb, updates, now_ms, true)
+}
+
+priv fn mb_feed_updates_impl(mut mb: MessageBox, updates: bloodmt.tl.UpdatesUnion, now_ms: u64, own: bool) -> MessageBoxOutcome {
+    match updates {
+        .UpdatesTooLong(_) => {
+            let events: Vec<MessageBoxEvent> = Vec.new()
+            let needs: Vec<MessageBoxEntry> = Vec.new()
+            mb_mark_getting_diff(mut mb, MessageBoxEntry.Account, mut needs)
+            mb_outcome(mb, move events, move needs)
+        }
+        .UpdateShortMessage(x) => {
+            mb_feed_short(mut mb, move ProcessedUpdate.NewMessage {
+                message: ProcessedMessage { message_id: x.id, date: x.date, text: x.message.clone() },
+                pts: x.pts,
+                pts_count: x.pts_count,
+            }, x.pts, x.pts_count, x.date, own, now_ms)
+        }
+        .UpdateShortChatMessage(x) => {
+            mb_feed_short(mut mb, move ProcessedUpdate.NewMessage {
+                message: ProcessedMessage { message_id: x.id, date: x.date, text: x.message.clone() },
+                pts: x.pts,
+                pts_count: x.pts_count,
+            }, x.pts, x.pts_count, x.date, own, now_ms)
+        }
+        .UpdateShortSentMessage(x) => {
+            mb_feed_short(mut mb, move ProcessedUpdate.NewMessage {
+                message: ProcessedMessage { message_id: x.id, date: x.date, text: Vec.new() },
+                pts: x.pts,
+                pts_count: x.pts_count,
+            }, x.pts, x.pts_count, x.date, own, now_ms)
+        }
+        .UpdateShort(x) => {
+            let batch: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+            batch.push(x.update.clone())
+            mb_feed_batch(mut mb, batch, 0i32, 0i32, x.date, own, now_ms)
+        }
+        .Updates(x) => mb_feed_batch(mut mb, x.updates, x.seq, x.seq, x.date, own, now_ms),
+        .UpdatesCombined(x) => mb_feed_batch(mut mb, x.updates, x.seq, x.seq_start, x.date, own, now_ms),
+    }
+}
+
+priv fn mb_feed_short(mut mb: MessageBox, move event: ProcessedUpdate, pts: i32, pts_count: i32, date: i32, own: bool, now_ms: u64) -> MessageBoxOutcome {
+    let events: Vec<MessageBoxEvent> = Vec.new()
+    let needs: Vec<MessageBoxEntry> = Vec.new()
+    mb_apply_pending(mut mb, move MbPending { event, entry: MessageBoxEntry.Account, pts, pts_count, own }, now_ms, mut events, mut needs)
+    mb_retry_gaps(mut mb, now_ms, mut events, mut needs)
+    if date > mb.state.date { mb.state.date = date }
+    mb_outcome(mb, move events, move needs)
+}
+
+/// Feed an own messages.AffectedHistory pts observation (delete/read history results).
+pub fn MessageBox.feed_affected_history(mut mb: MessageBox, pts: i32, pts_count: i32, now_ms: u64) -> MessageBoxOutcome {
+    let events: Vec<MessageBoxEvent> = Vec.new()
+    let needs: Vec<MessageBoxEntry> = Vec.new()
+    mb_apply_pending(mut mb, move MbPending {
+        event: ProcessedUpdate.Other,
+        entry: MessageBoxEntry.Account,
+        pts,
+        pts_count,
+        own: true,
+    }, now_ms, mut events, mut needs)
+    mb_retry_gaps(mut mb, now_ms, mut events, mut needs)
+    mb_outcome(mb, move events, move needs)
+}
+
+/// Decode a raw Updates payload strictly and feed it; None on malformed bytes.
+pub fn MessageBox.feed_updates_payload(mut mb: MessageBox, data: [u8], now_ms: u64, own: bool = false) -> Option<MessageBoxOutcome> {
+    let r = bloodmt.tl.Reader.new(mb_copy(data))
+    let parsed: Option<bloodmt.tl.UpdatesUnion> = try {
+        let value = bloodmt.tl.decode_UpdatesUnion(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<bloodmt.tl.UpdatesUnion>.None,
+    }
+    match parsed {
+        .Some(updates) => Option.Some(mb_feed_updates_impl(mut mb, updates, now_ms, own)),
+        .None => Option<MessageBoxOutcome>.None,
+    }
+}
+
+priv fn mb_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+/// Expire possible gaps and silence deadlines at `now_ms`, marking entries for difference.
+pub fn MessageBox.check_deadlines(mut mb: MessageBox, now_ms: u64) -> MessageBoxOutcome {
+    let events: Vec<MessageBoxEvent> = Vec.new()
+    let needs: Vec<MessageBoxEntry> = Vec.new()
+    match mb.account_gap.clone() {
+        .Some(gap) => if now_ms >= gap.deadline_ms { mb_mark_getting_diff(mut mb, MessageBoxEntry.Account, mut needs) },
+        .None => {}
+    }
+    match mb.secret_gap.clone() {
+        .Some(gap) => if now_ms >= gap.deadline_ms { mb_mark_getting_diff(mut mb, MessageBoxEntry.Secret, mut needs) },
+        .None => {}
+    }
+    let channel_gaps = mb.channel_gaps.entries()
+    for i in 0..channel_gaps.len() {
+        if now_ms >= channel_gaps[i].1.deadline_ms {
+            mb_mark_getting_diff(mut mb, MessageBoxEntry.Channel { channel_id: channel_gaps[i].0 }, mut needs)
+        }
+    }
+    if mb.account_known && now_ms >= mb.account_deadline_ms {
+        mb_mark_getting_diff(mut mb, MessageBoxEntry.Account, mut needs)
+    }
+    if mb.secret_known && now_ms >= mb.secret_deadline_ms {
+        mb_mark_getting_diff(mut mb, MessageBoxEntry.Secret, mut needs)
+    }
+    let channels = mb.channels.entries()
+    for i in 0..channels.len() {
+        if now_ms >= channels[i].1.deadline_ms {
+            mb_mark_getting_diff(mut mb, MessageBoxEntry.Channel { channel_id: channels[i].0 }, mut needs)
+        }
+    }
+    mb_outcome(mb, move events, move needs)
+}

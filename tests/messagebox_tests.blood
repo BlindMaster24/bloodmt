@@ -1,0 +1,204 @@
+namespace bloodmt.tests
+
+priv fn mb_state(pts: i32, qts: i32, seq: i32) -> bloodmt.updates.UpdatesState {
+    bloodmt.updates.UpdatesState { pts, qts, seq, date: 100i32 }
+}
+
+priv fn mb_msg(id: i32, channel: Option<i64>) -> bloodmt.tl.MessageUnion {
+    let peer: Option<bloodmt.tl.PeerUnion> = match channel {
+        .Some(cid) => Option.Some(bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: cid })),
+        .None => Option.None,
+    }
+    bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id, peer_id: peer })
+}
+
+priv fn mb_new_msg(id: i32, pts: i32, pts_count: i32) -> bloodmt.tl.UpdateUnion {
+    bloodmt.tl.UpdateUnion.UpdateNewMessage(bloodmt.tl.UpdateNewMessage {
+        message: mb_msg(id, Option.None),
+        pts,
+        pts_count,
+    })
+}
+
+priv fn mb_new_channel_msg(id: i32, channel_id: i64, pts: i32, pts_count: i32) -> bloodmt.tl.UpdateUnion {
+    bloodmt.tl.UpdateUnion.UpdateNewChannelMessage(bloodmt.tl.UpdateNewChannelMessage {
+        message: mb_msg(id, Option.Some(channel_id)),
+        pts,
+        pts_count,
+    })
+}
+
+priv fn mb_batch(move updates: Vec<bloodmt.tl.UpdateUnion>, seq: i32) -> bloodmt.tl.UpdatesUnion {
+    bloodmt.tl.UpdatesUnion.Updates(bloodmt.tl.Updates {
+        updates,
+        users: Vec.new(),
+        chats: Vec.new(),
+        date: 200i32,
+        seq,
+    })
+}
+
+priv fn mb_event_ids(outcome: bloodmt.updates.MessageBoxOutcome) -> Vec<i32> {
+    let ids: Vec<i32> = Vec.new()
+    for i in 0..outcome.events.len() {
+        match outcome.events[i].event.clone() {
+            .NewMessage { message, .. } => ids.push(message.message_id),
+            .NewChannelMessage { message, .. } => ids.push(message.message_id),
+            _ => ids.push(-1i32),
+        }
+    }
+    ids
+}
+
+test "messagebox buffers a possible gap and resolves it when the missing update arrives" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 0i32, 0i32), 1_000u64)
+    let ahead: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    ahead.push(mb_new_msg(12i32, 12i32, 1i32))
+    let first = mb.feed_updates(mb_batch(move ahead, 0i32), 1_000u64)
+    assert first.events.len() == 0u64
+    assert first.needs_difference.len() == 0u64
+    assert mb.pending_count() == 1u64
+    assert first.next_deadline_ms == Option.Some(1_500u64)
+    let filler: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    filler.push(mb_new_msg(11i32, 11i32, 1i32))
+    let second = mb.feed_updates(mb_batch(move filler, 0i32), 1_200u64)
+    let ids = mb_event_ids(second)
+    assert ids.len() == 2u64 && ids[0u64] == 11i32 && ids[1u64] == 12i32
+    assert mb.state.pts == 12i32
+    assert mb.pending_count() == 0u64
+}
+
+test "messagebox sorts a batch by pts minus pts_count before applying" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 0i32, 0i32), 0u64)
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    updates.push(mb_new_msg(12i32, 12i32, 1i32))
+    updates.push(mb_new_msg(11i32, 11i32, 1i32))
+    let outcome = mb.feed_updates(mb_batch(move updates, 0i32), 0u64)
+    let ids = mb_event_ids(outcome)
+    assert ids.len() == 2u64 && ids[0u64] == 11i32 && ids[1u64] == 12i32
+    assert mb.state.pts == 12i32 && mb.pending_count() == 0u64
+}
+
+test "messagebox escalates an unresolved possible gap to difference after 0.5 seconds" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 0i32, 0i32), 1_000u64)
+    let ahead: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    ahead.push(mb_new_msg(13i32, 13i32, 1i32))
+    let _ = mb.feed_updates(mb_batch(move ahead, 0i32), 1_000u64)
+    let early = mb.check_deadlines(1_499u64)
+    assert early.needs_difference.len() == 0u64
+    let expired = mb.check_deadlines(1_500u64)
+    assert expired.needs_difference.len() == 1u64
+    assert expired.needs_difference[0u64] is .Account
+    assert mb.is_getting_difference(bloodmt.updates.MessageBoxEntry.Account)
+    assert mb.pending_count() == 0u64
+    // Socket updates for an entry being diffed are dropped, not buffered.
+    let during: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    during.push(mb_new_msg(11i32, 11i32, 1i32))
+    let dropped = mb.feed_updates(mb_batch(move during, 0i32), 1_600u64)
+    assert dropped.events.len() == 0u64 && mb.pending_count() == 0u64
+    assert mb.end_difference(bloodmt.updates.MessageBoxEntry.Account, 2_000u64)
+    assert !mb.is_getting_difference(bloodmt.updates.MessageBoxEntry.Account)
+}
+
+test "messagebox drops duplicates and advances seq only for accepted batches" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 0i32, 5i32), 0u64)
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    updates.push(mb_new_msg(11i32, 11i32, 1i32))
+    let applied = mb.feed_updates(mb_batch(move updates, 6i32), 0u64)
+    assert applied.events.len() == 1u64
+    assert mb.state.seq == 6i32 && mb.state.date == 200i32
+    let replay: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    replay.push(mb_new_msg(11i32, 11i32, 1i32))
+    let dup = mb.feed_updates(mb_batch(move replay, 6i32), 10u64)
+    assert dup.events.len() == 0u64 && mb.state.pts == 11i32 && mb.state.seq == 6i32
+}
+
+test "messagebox treats a seq gap as needing account difference" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 0i32, 5i32), 0u64)
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    updates.push(mb_new_msg(11i32, 11i32, 1i32))
+    let outcome = mb.feed_updates(mb_batch(move updates, 8i32), 0u64)
+    assert outcome.events.len() == 0u64
+    assert outcome.needs_difference.len() == 1u64
+    assert outcome.needs_difference[0u64] is .Account
+    assert mb.state.pts == 10i32 && mb.state.seq == 5i32
+}
+
+test "messagebox tracks channel entries independently from account pts" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 0i32, 0i32), 0u64)
+    assert mb.try_set_channel_state(111i64, 40i32, 0u64)
+    assert !mb.try_set_channel_state(111i64, 99i32, 0u64)
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    updates.push(mb_new_channel_msg(70i32, 111i64, 42i32, 1i32))
+    let gap = mb.feed_updates(mb_batch(move updates, 0i32), 100u64)
+    assert gap.events.len() == 0u64 && mb.pending_count() == 1u64
+    let filler: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    filler.push(mb_new_channel_msg(69i32, 111i64, 41i32, 1i32))
+    let resolved = mb.feed_updates(mb_batch(move filler, 0i32), 200u64)
+    let ids = mb_event_ids(resolved)
+    assert ids.len() == 2u64 && ids[0u64] == 69i32 && ids[1u64] == 70i32
+    assert mb.channel_pts(111i64) == Option.Some(42i32)
+    assert mb.state.pts == 10i32
+}
+
+test "messagebox requests difference after fifteen minutes without updates" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 3i32, 0i32), 0u64)
+    assert mb.next_deadline_ms() == Option.Some(900_000u64)
+    let early = mb.check_deadlines(899_999u64)
+    assert early.needs_difference.len() == 0u64
+    let expired = mb.check_deadlines(900_000u64)
+    assert expired.needs_difference.len() == 2u64
+    assert expired.needs_difference[0u64] is .Account
+    assert expired.needs_difference[1u64] is .Secret
+}
+
+test "messagebox own updates advance pts and dedupe the later socket copy" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 0i32, 0i32), 0u64)
+    let own: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    own.push(mb_new_msg(11i32, 11i32, 1i32))
+    let fed = mb.feed_own_updates(mb_batch(move own, 0i32), 0u64)
+    assert fed.events.len() == 1u64 && fed.events[0u64].own
+    assert mb.state.pts == 11i32
+    let socket: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    socket.push(mb_new_msg(11i32, 11i32, 1i32))
+    let dup = mb.feed_updates(mb_batch(move socket, 0i32), 10u64)
+    assert dup.events.len() == 0u64 && mb.state.pts == 11i32
+    let affected = mb.feed_affected_history(13i32, 2i32, 20u64)
+    assert affected.events.len() == 1u64 && affected.events[0u64].own
+    assert mb.state.pts == 13i32
+}
+
+test "messagebox handles updatesTooLong and channel too long as difference needs" {
+    let mb = bloodmt.updates.new_message_box(mb_state(10i32, 0i32, 0i32), 0u64)
+    assert mb.try_set_channel_state(111i64, 40i32, 0u64)
+    let too_long = mb.feed_updates(bloodmt.tl.UpdatesUnion.UpdatesTooLong(bloodmt.tl.UpdatesTooLong {}), 0u64)
+    assert too_long.needs_difference.len() == 1u64 && too_long.needs_difference[0u64] is .Account
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    updates.push(bloodmt.tl.UpdateUnion.UpdateChannelTooLong(bloodmt.tl.UpdateChannelTooLong {
+        channel_id: 111i64,
+        pts: Option.Some(90i32),
+        last_msg_id: Option.None,
+        last_msg_date: Option.None,
+    }))
+    let channel = mb.feed_updates(mb_batch(move updates, 0i32), 0u64)
+    assert channel.needs_difference.len() == 1u64
+    match channel.needs_difference[0u64] {
+        .Channel { channel_id } => assert channel_id == 111i64,
+        _ => assert false,
+    }
+}
+
+test "messagebox syncs state back into the updates runtime" {
+    let rt = bloodmt.updates.new_updates_runtime(mb_state(10i32, 0i32, 5i32), 0i32)
+    assert rt.set_channel_state(bloodmt.updates.ChannelUpdatesState { channel_id: 111i64, pts: 40i32, timeout: Option.Some(30i32) })
+    let mb = bloodmt.updates.message_box_from_runtime(rt, 0u64)
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    updates.push(mb_new_channel_msg(70i32, 111i64, 41i32, 1i32))
+    updates.push(mb_new_msg(11i32, 11i32, 1i32))
+    let outcome = mb.feed_updates(mb_batch(move updates, 6i32), 0u64)
+    assert outcome.events.len() == 2u64
+    mb.sync_runtime(mut rt)
+    assert rt.state.pts == 11i32 && rt.state.seq == 6i32
+    let stored = rt.channel_state(111i64) ?? return
+    assert stored.pts == 41i32 && stored.timeout == Option.Some(30i32)
+}
