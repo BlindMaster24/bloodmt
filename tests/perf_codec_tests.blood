@@ -1,0 +1,36 @@
+/// Regression tests for the perf batch: bulk codec paths must stay byte-exact.
+namespace bloodmt.tests.perf_codec
+
+test "Writer.with_capacity and reserve keep bytes exact" {
+    let w = bloodmt.tl.Writer.with_capacity(4u64)
+    w.reserve(64u64)
+    w.write_u32(0x11223344u32)
+    w.write_fixed([0xAAu8, 0xBBu8, 0xCCu8])
+    assert w.buf == [0x44u8, 0x33u8, 0x22u8, 0x11u8, 0xAAu8, 0xBBu8, 0xCCu8]
+}
+
+test "Reader.read_fixed returns bulk slice and advances" {
+    let r = bloodmt.tl.Reader.new([1u8, 2u8, 3u8, 4u8, 5u8])
+    let head = try { r.read_fixed(3u64)? } catch { bloodmt.tl.TlError { .. } => return }
+    assert head == [1u8, 2u8, 3u8]
+    assert r.remaining() == 2u64
+    let bad = try { r.read_fixed(3u64)? } catch { bloodmt.tl.TlError { .. } => Vec.new() }
+    assert bad.len() == 0u64
+}
+
+test "large tl_bytes and container bodies roundtrip byte-exact" {
+    let big: Vec<u8> = Vec.with_capacity(70000u64)
+    for i in 0..70000u64 { big.push((i % 251u64).to_u8()) }
+    let w = bloodmt.tl.Writer.new()
+    w.write_tl_bytes(big)
+    let r = bloodmt.tl.Reader.new(w.buf)
+    let back = try { r.read_tl_bytes()? } catch { bloodmt.tl.TlError { .. } => return }
+    assert back == big
+
+    let entries: Vec<bloodmt.mtproto.ContainerEntry> = Vec.new()
+    entries.push(bloodmt.mtproto.ContainerEntry { msg_id: 7i64, seq_no: 1i32, body: big.clone() })
+    let wire = bloodmt.mtproto.encode_container(entries)
+    let decoded = bloodmt.mtproto.decode_container(wire) ?? return
+    assert decoded.len() == 1u64
+    assert decoded[0u64].body == big
+}

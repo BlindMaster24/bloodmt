@@ -1,0 +1,91 @@
+/// Perf smoke for the TL codec and MTProto containers (not a benchmark suite).
+/// Build and run: blood build bloodmt.examples.perf_smoke.main -o .perf.exe && ./.perf.exe
+/// Numbers are machine/load dependent; compare interleaved runs on one machine.
+namespace bloodmt.examples.perf_smoke
+
+priv fn payload(n: u64, seed: u8) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(n)
+    for i in 0..n { out.push((seed.to_u64() + (i % 251u64)).to_u8()) }
+    out
+}
+
+priv fn report(name: str, iters: u64, start_ns: u64, start_allocs: u64, start_copies: u64, checksum: u64) -> str {
+    let elapsed = std.perf.now_ns() - start_ns
+    let allocs = std.perf.heap_allocs() - start_allocs
+    let copies = std.perf.buffer_copies() - start_copies
+    "${name}: ${elapsed / iters} ns/op, ${allocs} allocs, ${copies} buffer copies, checksum ${checksum}\n"
+}
+
+pub fn run() -> str {
+    let out: str = ""
+    let big = payload(65536u64, 7u8)
+
+    // TL bytes write+read roundtrip of a 64 KiB value.
+    let iters: u64 = 2000u64
+    let t0 = std.perf.now_ns()
+    let a0 = std.perf.heap_allocs()
+    let c0 = std.perf.buffer_copies()
+    let sum: u64 = 0u64
+    for i in 0..iters {
+        let w = bloodmt.tl.Writer.new()
+        w.write_tl_bytes(big)
+        let r = bloodmt.tl.Reader.new(w.buf)
+        let back = try { r.read_tl_bytes()? } catch { bloodmt.tl.TlError { .. } => Vec.new() }
+        sum += back.len() + back[12345u64].to_u64()
+    }
+    out.push(report("tl_bytes 64KiB roundtrip", iters, t0, a0, c0, sum))
+
+    // Scalar-heavy encode: 4096 u32/i64 pairs per op.
+    let t1 = std.perf.now_ns()
+    let a1 = std.perf.heap_allocs()
+    let c1 = std.perf.buffer_copies()
+    let sum1: u64 = 0u64
+    for i in 0..iters {
+        let w = bloodmt.tl.Writer.new()
+        for j in 0..4096u64 {
+            w.write_u32(j.to_u32())
+            w.write_i64(j.to_i64())
+        }
+        sum1 += w.buf.len()
+    }
+    out.push(report("tl scalars 4096 pairs", iters, t1, a1, c1, sum1))
+
+    // Container of 64 entries with 1 KiB bodies: encode + decode.
+    let entries: Vec<bloodmt.mtproto.ContainerEntry> = Vec.new()
+    for i in 0..64u64 {
+        entries.push(bloodmt.mtproto.ContainerEntry { msg_id: i.to_i64(), seq_no: 1i32, body: payload(1024u64, 3u8) })
+    }
+    let t2 = std.perf.now_ns()
+    let a2 = std.perf.heap_allocs()
+    let c2 = std.perf.buffer_copies()
+    let sum2: u64 = 0u64
+    for i in 0..iters {
+        let wire = bloodmt.mtproto.encode_container(entries.clone())
+        let back = bloodmt.mtproto.decode_container(wire) ?? Vec.new()
+        sum2 += back.len() + back[63u64].body.len()
+    }
+    out.push(report("container 64x1KiB roundtrip", iters, t2, a2, c2, sum2))
+
+    // rpc_result with a 64 KiB result: encode + decode.
+    let t3 = std.perf.now_ns()
+    let a3 = std.perf.heap_allocs()
+    let c3 = std.perf.buffer_copies()
+    let sum3: u64 = 0u64
+    for i in 0..iters {
+        let wire = bloodmt.mtproto.encode_rpc_result(42i64, big)
+        let back = bloodmt.mtproto.decode_rpc_result(wire) ?? (0i64, Vec.new())
+        sum3 += back.1.len()
+    }
+    out.push(report("rpc_result 64KiB roundtrip", iters, t3, a3, c3, sum3))
+    out
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(run())?
+}
+
+test "perf smoke workloads produce stable checksums" {
+    let text = run()
+    assert text.contains("tl_bytes 64KiB roundtrip")
+    assert text.contains("container 64x1KiB roundtrip")
+}

@@ -14,22 +14,23 @@ const RPC_RESULT_ID: u32 = 0xf35c6d01u32
 const MAX_PAYLOAD_BYTES: u64 = 16u64 * 1024u64 * 1024u64
 
 priv fn copy_bytes(data: [u8]) -> Vec<u8> {
-    let out: Vec<u8> = Vec.new()
-    for i in 0..data.len { out.push(data[i]) }
-    out
+    let b = std.bytes.Bytes.with_capacity(data.len)
+    b.push_bytes(data)
+    b.into_vec()
 }
 
 /// Encode a message container: id, count, then (msg_id, seq_no, u32 length, body) per entry.
 pub fn encode_container(entries: Vec<ContainerEntry>) -> Vec<u8> {
-    let w = bloodmt.tl.Writer.new()
+    let total: u64 = 8u64
+    for i in 0..entries.len() { total += 16u64 + entries[i].body.len() }
+    let w = bloodmt.tl.Writer.with_capacity(total)
     w.write_u32(MSG_CONTAINER_ID)
     w.write_u32(entries.len().to_u32())
     for i in 0..entries.len() {
-        let e = entries[i].clone()
-        w.write_i64(e.msg_id)
-        w.write_i32(e.seq_no)
-        w.write_u32(e.body.len().to_u32())
-        w.write_fixed(e.body)
+        w.write_i64(entries[i].msg_id)
+        w.write_i32(entries[i].seq_no)
+        w.write_u32(entries[i].body.len().to_u32())
+        w.write_fixed(entries[i].body)
     }
     w.buf
 }
@@ -42,16 +43,13 @@ pub fn decode_container(data: [u8]) -> Option<Vec<ContainerEntry>> {
         if id != MSG_CONTAINER_ID { fail bloodmt.tl.TlError { at: 0u64 } }
         let count = r.read_u32()?.to_u64()
         if count == 0u64 || count > 1_000_000u64 { fail bloodmt.tl.TlError { at: r.pos } }
-        let out: Vec<ContainerEntry> = Vec.new()
+        let out: Vec<ContainerEntry> = Vec.with_capacity(count)
         for i in 0..count {
             let msg_id = r.read_i64()?
             let seq_no = r.read_i32()?
             let len = r.read_u32()?.to_u64()
             if len < 4u64 || len % 4u64 != 0u64 || len > MAX_PAYLOAD_BYTES || r.remaining() < len { fail bloodmt.tl.TlError { at: r.pos } }
-            let body: Vec<u8> = Vec.new()
-            for j in 0..len {
-                body.push(r.read_u8()?)
-            }
+            let body = r.read_fixed(len)?
             out.push(ContainerEntry { msg_id, seq_no, body })
         }
         if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
@@ -62,7 +60,7 @@ pub fn decode_container(data: [u8]) -> Option<Vec<ContainerEntry>> {
 
 /// Encode an rpc_result#f35c6d01 payload with the raw result bytes appended.
 pub fn encode_rpc_result(req_msg_id: i64, result: [u8]) -> Vec<u8> {
-    let w = bloodmt.tl.Writer.new()
+    let w = bloodmt.tl.Writer.with_capacity(12u64 + result.len)
     w.write_u32(RPC_RESULT_ID)
     w.write_i64(req_msg_id)
     w.write_fixed(result)
@@ -77,8 +75,7 @@ pub fn decode_rpc_result(data: [u8]) -> Option<(i64, Vec<u8>)> {
         let id = r.read_u32()?
         if id != RPC_RESULT_ID { fail bloodmt.tl.TlError { at: 0u64 } }
         let req = r.read_i64()?
-        let out: Vec<u8> = Vec.new()
-        for i in 0..r.remaining() { out.push(r.read_u8()?) }
+        let out = r.read_fixed(r.remaining())?
         .Some((req, out))
     } catch { bloodmt.tl.TlError { .. } => Option<(i64, Vec<u8>)>.None }
     parsed
@@ -86,7 +83,7 @@ pub fn decode_rpc_result(data: [u8]) -> Option<(i64, Vec<u8>)> {
 
 /// Encode a msgs_ack#62d6b459 payload with a vector of message ids.
 pub fn encode_msgs_ack(ids: Vec<i64>) -> Vec<u8> {
-    let w = bloodmt.tl.Writer.new()
+    let w = bloodmt.tl.Writer.with_capacity(12u64 + ids.len() * 8u64)
     w.write_u32(0x62d6b459u32)
     w.write_u32(0x1cb5c415u32)
     w.write_u32(ids.len().to_u32())

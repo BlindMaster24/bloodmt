@@ -17,6 +17,16 @@ pub fn Writer.new() -> Writer {
     Writer { buf: Vec.new() }
 }
 
+/// Create a TL writer pre-sized for `capacity` bytes (avoids realloc copies).
+pub fn Writer.with_capacity(capacity: u64) -> Writer {
+    Writer { buf: Vec.with_capacity(capacity) }
+}
+
+/// Reserve room for `spare` more bytes without changing the length.
+pub fn Writer.reserve(mut w: Writer, spare: u64) {
+    w.buf.reserve(spare)
+}
+
 pub fn Writer.write_u8(mut w: Writer, v: u8) { w.buf.push(v) }
 
 pub fn Writer.write_u32(mut w: Writer, v: u32) {
@@ -38,7 +48,11 @@ pub fn Writer.write_i64(mut w: Writer, v: i64) { w.write_u64(std.i64.cast_unsign
 pub fn Writer.write_f64(mut w: Writer, v: f64) { w.write_u64(std.f64.to_bits(v)) }
 
 pub fn Writer.write_fixed(mut w: Writer, bytes: [u8]) {
-    for i in 0..bytes.len() { w.buf.push(bytes[i]) }
+    // Bulk-append through std.bytes.Bytes (memcpy) instead of per-byte pushes;
+    // from_vec/into_vec transfer the buffer without copying.
+    let b = std.bytes.Bytes.from_vec(move w.buf)
+    b.push_bytes(bytes)
+    w.buf = b.into_vec()
 }
 
 pub fn Writer.write_bytes16(mut w: Writer, b: [u8; 16]) {
@@ -65,7 +79,7 @@ pub fn Writer.write_tl_bytes(mut w: Writer, data: [u8]) {
         w.write_u8(((n >> 16u64) & 0xFFu64).to_u8())
         4u64
     }
-    for i in 0..n { w.buf.push(data[i]) }
+    w.write_fixed(data)
     let pad = (4u64 - ((prefix + n) % 4u64)) % 4u64
     for i in 0..pad { w.buf.push(0u8) }
 }
@@ -140,6 +154,14 @@ pub fn Reader.read_bytes32(mut r: Reader) -> [u8; 32] fails { TlError } {
     out
 }
 
+/// Read exactly `n` raw bytes as one bulk copy.
+pub fn Reader.read_fixed(mut r: Reader, n: u64) -> Vec<u8> fails { TlError } {
+    if r.remaining() < n { fail TlError { at: r.pos } }
+    let out = r.data.slice(r.pos, r.pos + n)
+    r.pos += n
+    out
+}
+
 pub fn Reader.read_tl_bytes(mut r: Reader) -> Vec<u8> fails { TlError } {
     let first = r.read_u8()?
     let n: u64 = 0u64
@@ -157,8 +179,7 @@ pub fn Reader.read_tl_bytes(mut r: Reader) -> Vec<u8> fails { TlError } {
         fail TlError { at: r.pos - 1u64 }
     }
     if r.remaining() < n { fail TlError { at: r.pos } }
-    let out: Vec<u8> = Vec.new()
-    for i in 0..n { out.push(r.data[r.pos + i]) }
+    let out = r.data.slice(r.pos, r.pos + n)
     r.pos += n
     let pad = (4u64 - ((prefix + n) % 4u64)) % 4u64
     if r.remaining() < pad { fail TlError { at: r.pos } }
