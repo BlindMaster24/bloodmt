@@ -61,13 +61,13 @@ typed RPC, client actions, updates runtime, upload/download orchestration
 
 ## 5. What works today and what is next
 
-`v1.1.0` covers the core MTProto 2.0 layer: handshake, auth request builders, encrypted sessions, transports, updates state persistence and blocking clients. Current `main` (unreleased) adds SRP-6a (2FA) sign-in flow, WSS transport, update difference loops with per-channel state, media upload/download with CDN support, typed RPC, reconnect/multi-DC helpers, a deterministic fake-DC harness and an opt-in live test-DC probe.
+`v1.1.0` covers the core MTProto 2.0 layer: handshake, auth request builders, encrypted sessions, transports, updates state persistence and blocking clients. Current `main` (unreleased, planned `1.2.0`, 360 tests) adds SRP-6a (2FA) and QR login flows, WSS transport, update difference loops with MessageBox sequencing and typed event dispatch, entity cache/PeerRef addressing, pluggable session stores, IPv6/proxy/MTProxy transports, concurrent pooled invoke, media upload/download with CDN and parallel transfer, typed RPC on every transport, reconnect/multi-DC helpers, a deterministic fake-DC harness and opt-in live test-DC probes.
 
-Still open, tracked in [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md):
+Still open, prioritized in [PLAN.md](PLAN.md) (P0/P1/P2 for 1.2.0) and [ROADMAP.md](ROADMAP.md):
 
-- Full TL API closure beyond the current generated root subset.
-- A non-blocking/async client runtime (clients are blocking today).
-- A multi-DC live test suite (only the opt-in unauthenticated probe exists).
+- Socket wiring for MessageBox/events and typed RPC over the invoke actor (P1).
+- MTProxy fake-TLS (`ee`) handshake and SQLite `SessionStore` (P2).
+- Full TL API closure beyond the current generated root subset (1,329 structs / 152 unions/enums today).
 
 ## 6. Security notes
 

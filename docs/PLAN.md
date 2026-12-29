@@ -18,6 +18,9 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 Batches are listed in commit order; test counts are the suite total after each
 batch. Current `main`: 366 tests, closure 1,329 structs / 152 unions/enums, pinned TL layer 238.
 batch. Current `main`: 360 tests, closure 1,329 structs / 152 unions/enums.
+batch (branch-local totals, so they do not add up across parallel batches).
+Current `main`: **360 tests** (350 in `tests/`, 8 in `tools/`, 1 in `src/`,
+1 in `examples/`), closure 1,329 structs / 152 unions/enums.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
@@ -66,6 +69,55 @@ batch. Current `main`: 360 tests, closure 1,329 structs / 152 unions/enums.
 - [x] IPv6 DC endpoints (`DcEndpoint` on `std.sys.IpAddr`, `connect_addr` plumbing), SOCKS5/HTTP CONNECT proxy transport with fail-closed handshake codecs, MTProxy secret parsing (plain/`dd`/`ee`) and plain/`dd` transport with randomized intermediate framing; 271 tests.
 - [x] Typed RPC on all transports (`ObfuscatedClient.rpc`, generic `rpc_typed` + `typed_rpc_outcome` over strict decoders) and opt-in parallel-upload per-part retry for transport loss; 260 tests.
 - [x] Typed RPC error classification (`parse_rpc_error`, `rpc_error_matches`) and pure deterministic `RetryPolicy` (flood/slowmode waits honored within threshold/caps, server-error backoff, DC migration surfacing, non-retryable classes); 268 tests.
+- [x] Bug-hunt audit fixes: full-transport CRC covers the length field, `bad_server_salt` parsed with its real schema, CDN IV construction, container inner acks, envelope/TL length guards, i64 pts/seq, download fragment splitting, parallel-upload ordering; integration fixes for session-store IPv6 home encoding and peer move semantics. Suite after integration: 360 tests.
+
+## Release readiness for 1.2.0
+
+The unreleased `main` volume is a minor release (`1.2.0`): additive features
+plus the Blood 0.0.26 toolchain move. The version bump itself is a maintainer
+decision and is deliberately not done in docs batches.
+
+### P0 — must hold before tagging 1.2.0
+
+- [ ] Maintainer decision to cut 1.2.0; then bump `package.blood`,
+      `blood-resource.json`, README status/install tag, ROADMAP and the
+      CHANGELOG `[Unreleased]` heading (version + date) in one commit.
+- [ ] Full gate on the exact tagged tree: `blood check`, `blood test`
+      (360 tests), `blood lint --format=compact`, hello build; CI green.
+- [ ] Generator determinism re-verified on the tagged tree (both tlgen
+      entrypoints, empty diff) and all examples built (`hello`, `demo_flow`,
+      `live_test_dc`, `live_multi_dc`); live examples stay offline by default.
+- [ ] Consumer install path verified from a clean workspace: `blood pkg add`
+      with the documented transitive `http` grants/caps (README Install).
+- [ ] SECURITY.md caveats still accurate (unaudited crypto/network, Blood
+      pre-alpha stack); no "production-ready" wording anywhere.
+
+### P1 — should land before or shortly after 1.2.0
+
+- [ ] Socket wiring for MessageBox/events: surface raw update payloads from
+      the receive path (`IncomingEvent` currently loses them as `Other`) and
+      drive difference fetching/deadlines from the live loop.
+- [ ] Typed RPC over the invoke actor, ping/keepalive race and in-actor
+      reconnect (actor currently resolves pending as `Disconnected`).
+- [ ] Deep crypto audit slice: SRP-6a/AES-IGE/CTR/RSA/DH against published
+      vectors beyond the current test set; record results in SECURITY.md.
+- [ ] Audit follow-ups not yet fixed: channel pts vs account pts handling,
+      interleaved update handling, download redirect DC selection,
+      difference non-progress guard, short-download gaps, PoolTasks width-1
+      bound in parallel upload, session-pool validation.
+
+### P2 — backlog (post-1.2, additive)
+
+- [ ] MTProxy fake-TLS (`ee` secret) handshake; secrets parse/validate today
+      but connecting fails closed.
+- [ ] SQLite-backed `SessionStore` (memory/file/string stores done; needs
+      `bsqlite` dependency + capability grants as its own reviewed batch).
+- [ ] TL API closure expansion #8 and beyond, toward full closure of the
+      pinned layer-237 schema.
+- [ ] Album grouping and conversation-wait helpers for events; unify
+      `EventPeer` with `PeerRef`.
+- [ ] Authenticated live test-DC suite (current live suite is opt-in and
+      unauthenticated only); never run live tests in CI by default.
 
 ## In progress
 
@@ -82,6 +134,7 @@ batch. Current `main`: 360 tests, closure 1,329 structs / 152 unions/enums.
 - [ ] Album grouping and conversation-wait helpers for typed events; unify `EventPeer` with `PeerRef`.
 - [ ] Audit follow-ups: channel pts feeding account pts, interleaved updates handling, download redirect DC selection, difference non-progress guard, short-download gap detection, PoolTasks width-1 bound in parallel upload, session-pool endpoint validation.
 - [ ] Deep crypto audit (SRP-6a/AES-IGE/CTR/RSA/DH against vectors) before real-account use; see SECURITY.md.
+- [~] Non-blocking/client runtime expansion (blocking reconnect, multi-DC pool, parallel upload/download and pooled invoke actor done; ping/keepalive, updates delivery from the actor and typed RPC over it remain — P1 above).
 
 ## Gate for every batch
 

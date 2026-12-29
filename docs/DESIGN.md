@@ -84,13 +84,13 @@ src/test/fake_dc, live_probe           deterministic harness, opt-in probe
 ## Clients
 
 - `bloodmt.Client` pairs a `Session` with a `TcpTransport` (abridged). `send_body` calls `next_request` and sends the packet; `receive_events` reads one transport frame and decodes it; `rpc` loops up to 32 packets waiting for the matching result/error.
-- `bloodmt.ObfuscatedClient` pairs a `Session` with `ObfuscatedTransport` (`connect`/`send_body`/`receive_events`/`close`; no `rpc` helper).
+- `bloodmt.ObfuscatedClient` pairs a `Session` with `ObfuscatedTransport` (`connect`/`send_body`/`receive_events`/`rpc`/`rpc_typed`/`close`).
 - `bloodmt.WssClient` does the same over `WssTransport` (WebSocket binary messages; TLS for `wss://`), including `rpc`.
 - High-level ergonomics in `src/client_actions.blood`: blocking `HistoryPaginator`/`DialogPaginator` cursors and action helpers wrapping builders + typed RPC; `examples/demo_flow.blood` exercises them offline against FakeDc.
 - Friendly layer in `src/friendly.blood`: IterBuffer-style `MessageIter`/`DialogIter` over the paginators (one buffered page, limit-aware final request, collect-with-total, error leaves cursor untouched) plus `send_message`/`forward_messages`/`read_history`/`set_typing`/`fetch_messages_by_id` wrappers. Deviation from Telethon/grammers: iterators are explicit state structs taking `mut client` + timestamp per call — no ambient client, capturing closures or async stream.
-- Typed RPC helpers in `src/typed_rpc.blood` wrap `Client.rpc` with strict generated decoders and shared `TypedRpcError` mapping (`NoResponse`/`RpcError`/`MalformedResult`/`TrailingBytes`).
+- Typed RPC helpers in `src/typed_rpc.blood` wrap `rpc` on all three clients (`rpc_typed`) with strict generated decoders and shared `TypedRpcError` mapping (`NoResponse`/`RpcError`/`MalformedResult`/`TrailingBytes`).
 - Blocking media helpers (`bloodmt.upload.upload_file`/`download_file`), reconnect-aware RPC (`Client.rpc_reconnecting`), auth login orchestration and the updates runtime compose these clients without hiding transport ownership; typed outcome enums report protocol vs transport vs malformed-response states.
-- Clients are blocking and single-threaded by design; callers own connection lifecycle and reconnection policy.
+- The three clients are blocking; concurrency is opt-in and explicit (parallel upload/download workers, pooled invoke actor), each worker owning an independent session. Callers own connection lifecycle and reconnection policy.
 - Event dispatch (`src/events.blood`) deviates from Telethon/grammers handler registration on purpose: Blood stored closures cannot capture, so the handler is a service (`bloodmt.events.Handler`) implemented by a layer with explicit state, filters are plain data, and unclassified updates surface as `Event.Raw`. Sequential dispatch with `Dispatch.Stop` propagation; handler errors are counted, not fatal.
 
 ## Design decisions

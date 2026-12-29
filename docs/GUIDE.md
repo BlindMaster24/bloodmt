@@ -250,6 +250,7 @@ Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `d
 - Help: `bloodmt.help.get_app_config(hash)`.
 - Typed RPC/decoders: `rpc_channels_get_full_channel` (`MessagesChatFull`), `rpc_channels_delete_channel`/`rpc_channels_edit_photo`/`rpc_channels_edit_admin`/`rpc_channels_edit_banned` (`UpdatesUnion`), `rpc_channels_get_admin_log` (`ChannelsAdminLogResults`), `rpc_channels_set_discussion_group` (`bool`), `rpc_channels_get_admined_public_channels` (`MessagesChatsUnion`), `rpc_account_get_authorizations` (`AccountAuthorizations`), `rpc_account_reset_authorization` (`bool`), `rpc_account_get_web_authorizations` (`AccountWebAuthorizations`), `rpc_account_reset_web_authorization` (`bool`), `rpc_account_get_notify_settings` (`PeerNotifySettings`), `rpc_account_update_notify_settings` (`bool`), `rpc_contacts_get_statuses` (`Vec<ContactStatus>`), `rpc_contacts_block`/`rpc_contacts_unblock` (`bool`), `rpc_help_get_app_config` (`HelpAppConfigUnion`). Closure at that expansion was 1,291 structs / 150 unions/enums (see section 20 for the current count).
 >>>>>>> 576cd87 (docs: final CHANGELOG/PLAN sync, collapse merge duplicates)
+- Typed RPC/decoders: `rpc_channels_get_full_channel` (`MessagesChatFull`), `rpc_channels_delete_channel`/`rpc_channels_edit_photo`/`rpc_channels_edit_admin`/`rpc_channels_edit_banned` (`UpdatesUnion`), `rpc_channels_get_admin_log` (`ChannelsAdminLogResults`), `rpc_channels_set_discussion_group` (`bool`), `rpc_channels_get_admined_public_channels` (`MessagesChatsUnion`), `rpc_account_get_authorizations` (`AccountAuthorizations`), `rpc_account_reset_authorization` (`bool`), `rpc_account_get_web_authorizations` (`AccountWebAuthorizations`), `rpc_account_reset_web_authorization` (`bool`), `rpc_account_get_notify_settings` (`PeerNotifySettings`), `rpc_account_update_notify_settings` (`bool`), `rpc_contacts_get_statuses` (`Vec<ContactStatus>`), `rpc_contacts_block`/`rpc_contacts_unblock` (`bool`), `rpc_help_get_app_config` (`HelpAppConfigUnion`). Closure after that batch: 1,291 structs / 150 unions/enums (1,329 / 152 after expansion #7, section 21).
 
 ## 20. Entity cache and peer addressing
 
@@ -261,20 +262,24 @@ Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `d
 - Look up with `cache.input_peer(id)`, `cache.input_peer_by_username("@name")` (case/`@` normalized; self maps to `InputPeerSelf`), `cache.peer_ref(id)` / `peer_ref_by_username(name)`, `cache.self_ref()`.
 - Username resolution: `bloodmt.peer.resolve_username_cached(mut client, timestamp_ns, mut cache, name)` answers from cache without an RPC on a hit and otherwise calls `contacts.resolveUsername` and caches the result; `resolve_username_fresh` always goes to the network for freshness.
 - Persistence: `encode_entity_cache`/`decode_entity_cache` (deterministic, strict) with atomic `save_entity_cache_file`/`load_entity_cache_file`, in the same magic/version binary style as session state. `encode_session_bundle(session, cache)`/`decode_session_bundle_with_key(key, data)` embed the unchanged session-state bytes plus the cache in one file, so channel difference after a restart can take the access hash from the restored cache.
+## 21. Expanded closure builders #7 (message interaction, channels, help)
+
 - Help: `bloodmt.help.get_app_config(hash)`, `get_nearest_dc()`, `get_config()`, `get_cdn_config()`, `get_support()`, `get_terms_of_service_update()`, `get_app_update(source)`.
 - Message interaction: `bloodmt.messages.send_multi_media(peer, multi_media, options)`, `send_reaction(peer, msg_id, reaction, big, add_to_recent)`, `get_messages_views`, `get_message_reactions_list`, `read_message_contents`, `read_mentions`, `get_replies`, `get_discussion_message`, `update_pinned_message`, `unpin_all_messages`, `delete_history(peer, max_id, options)`.
 - Channel reading/admin: `bloodmt.channels.get_messages`, `read_history`, `get_participant`, `check_username`, `update_username`, `export_message_link`, `delete_history`, `toggle_slow_mode`.
 - Typed RPC/decoders: `rpc_channels_get_full_channel` (`MessagesChatFull`), `rpc_channels_delete_channel`/`rpc_channels_edit_photo`/`rpc_channels_edit_admin`/`rpc_channels_edit_banned` (`UpdatesUnion`), `rpc_channels_get_admin_log` (`ChannelsAdminLogResults`), `rpc_channels_set_discussion_group` (`bool`), `rpc_channels_get_admined_public_channels` (`MessagesChatsUnion`), `rpc_account_get_authorizations` (`AccountAuthorizations`), `rpc_account_reset_authorization` (`bool`), `rpc_account_get_web_authorizations` (`AccountWebAuthorizations`), `rpc_account_reset_web_authorization` (`bool`), `rpc_account_get_notify_settings` (`PeerNotifySettings`), `rpc_account_update_notify_settings` (`bool`), `rpc_contacts_get_statuses` (`Vec<ContactStatus>`), `rpc_contacts_block`/`rpc_contacts_unblock` (`bool`), `rpc_help_get_app_config` (`HelpAppConfigUnion`). Closure is now 1,329 structs / 152 unions/enums.
 
 ## 21. Concurrent pooled invoke
+## 22. Concurrent pooled invoke
 
 `bloodmt.invoke_channel(config)` returns an `InvokeHandle` plus the actor's request channel. Fork `bloodmt.run_invoke_actor(move client, rx, config)` inside a `scope` (connect the client inside the fork — a linear client cannot be captured by `fork`; `rx` is borrowed by the actor and consumed by the owner with `close_drain` after joining it) (needs `std.tasks.Tasks` + `std.sys.Net`, e.g. `PoolTasks` at the root), share the handle with `handle.share()`, and `handle.submit(timestamp_ns, move body)` from any task: it returns a linear `ReplyHandle` whose `wait()` yields exactly one `InvokeOutcome` (`Result`, `RpcError`, `Disconnected`, `NoResponse`, `InvalidRequest`), or a `SubmitError` with the body back when the bounded queue is full or closed. Queued requests are packed into one `msg_container` per batch and correlated by `req_msg_id`, so replies may arrive out of order. Close every handle to stop the actor; it returns an `InvokeActorReport` with batch/request/resolved/disconnected/resent counters.
 
 `bloodmt.invoke_pooled(specs, bodies, timestamp_ns, config)` is the one-shot form: bodies go round-robin over independent `RpcWorkerSpec` connections (at most `pool_width(width, specs.len())` workers, keeping one task slot for the waiting caller) and outcomes return in submission order.
 <<<<<<< HEAD
 
-=======
 ## 22. Typed event dispatch
+=======
+## 23. Typed event dispatch
 
 `bloodmt.events` turns decoded TL updates into typed `Event` values and delivers them to a handler service — no capturing closures: handler state lives in a named struct owned by the layer you provide.
 

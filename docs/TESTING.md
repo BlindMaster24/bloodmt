@@ -1,6 +1,6 @@
 # Testing bloodmt
 
-All tests are deterministic and offline. The suite in `tests/` covers vectors, protocol state machines, loopback sockets and temporary-file persistence.
+All tests are deterministic and offline. Current `main` suite: **360 tests** — 350 in `tests/`, 8 generator tests in `tools/`, 1 inline in `src/`, 1 in `examples/` (`hello`). The suite covers vectors, protocol state machines, loopback sockets and temporary-file persistence.
 
 ## Running the suite
 
@@ -38,6 +38,9 @@ blood lint
 - **Updates runtime**: FakeDc sequential difference batches (Slice+Finished) with event decoding and file persistence roundtrip, empty differences, pts gap/duplicate detection, malformed difference payloads and RPC errors, and channel difference multi-batch loop with channel update events.
 - **Auth flow orchestration**: SentCode classification (App/Fragment/Email/payment/success/malformed), FakeDc happy-path login, 2FA SRP flow with deterministic server verifier/proof validation, PasswordNeeded, SignUpRequired, RPC errors and malformed/truncated sendCode/signIn responses.
 - **Fake DC flows**: `bloodmt.test.FakeDc` loopback tests for encrypted RPC results/errors, `new_session_created`, pong, `run_difference_loop` (Slice/Finished/TooLong/error/LimitReached), `fetch_channel_difference_once` and media upload requests.
+- **Entity/session/invoke/events**: entity-cache LRU/pin/persistence and username resolution, session-store envelope corruption (every-byte-flip/truncation) and string/Telethon interop, invoke-actor batching/correlation/queue-full/disconnect/bad_msg resend, MessageBox gap/deadline/own-update sequencing, typed event filters and handler dispatch.
+- **Proxy/MTProxy/IPv6**: endpoint parsing/validation, SOCKS5/HTTP CONNECT handshake codecs and loopback tunneling, MTProxy secret parsing and plain/`dd` framing (`ee` fails closed).
+- **RPC error policy**: flood/slowmode wait parsing, DC migration kinds, retry decision thresholds/caps/budgets.
 
 ## Capabilities and fixtures
 
@@ -70,6 +73,7 @@ dispatch, pinned to Blood 0.0.26. Documentation-only changes skip CI via
 4. `blood test`
 5. `blood lint` (the local finish gate uses `blood lint --format=compact`)
 6. Build and run the `hello` example, checking `hello from bloodmt (MTProto layer 238)`. CI does not build `demo_flow` or `live_test_dc`; those are manual checks.
+6. Build and run the `hello` example, checking `hello from bloodmt (MTProto layer 237)`. CI builds only `hello`; `demo_flow`, `live_test_dc` and `live_multi_dc` are manual checks (build all four before a release; live examples must print their disabled notice offline).
 
 A separate `cache-prune.yml` workflow prunes Actions caches daily at 09:00 UTC
 to the newest three entries.
