@@ -1,0 +1,494 @@
+/// Socket wiring: feed raw socket `Updates` payloads through MessageBox
+/// sequencing, dispatch typed events to the provided handler, and fetch
+/// account/channel differences when MessageBox asks for them.
+///
+/// The loop is bounded by `max_packets` and uses an explicit monotonic
+/// `now_ms` clock: deadlines already expired at `now_ms` are serviced
+/// before waiting for a packet, and `next_deadline_ms` in the report tells
+/// the caller when to call again. A blocking receive cannot wake itself
+/// at a deadline, so long-running callers re-invoke with a fresh clock.
+namespace bloodmt.updates
+
+/// Channel the runner may fetch difference for (access hash included).
+pub struct ChannelDifferenceTarget {
+    pub channel_id: i64
+    pub channel: bloodmt.tl.InputChannelUnion
+    pub filter: bloodmt.tl.ChannelMessagesFilterUnion
+    pub limit: i32
+}
+
+/// Bounds and routing for run_socket_updates.
+pub struct SocketUpdatesConfig {
+    pub max_packets: u64
+    pub max_difference_steps: u64
+    pub channel_targets: Vec<ChannelDifferenceTarget>
+    pub filter: bloodmt.events.EventFilter
+    pub save_path: Option<str>
+}
+
+/// How a socket run ended.
+@derive(std.Show)
+pub enum SocketRunStatus {
+    PacketLimit
+    Eof
+    Invalid
+    Failed { error: UpdatesError }
+}
+
+/// Counters and outcome of one run_socket_updates call.
+@derive(std.Show)
+pub struct SocketUpdatesReport {
+    pub status: SocketRunStatus
+    pub packets: u64
+    pub updates_payloads: u64
+    pub malformed_updates: u64
+    pub other_events: u64
+    pub dispatch: bloodmt.events.DispatchReport
+    pub difference_fetches: u64
+    pub unresolved_channels: Vec<i64>
+    pub next_deadline_ms: Option<u64>
+}
+
+priv fn sw_empty_report() -> SocketUpdatesReport {
+    SocketUpdatesReport {
+        status: SocketRunStatus.PacketLimit,
+        packets: 0u64,
+        updates_payloads: 0u64,
+        malformed_updates: 0u64,
+        other_events: 0u64,
+        dispatch: bloodmt.events.DispatchReport { delivered: 0u64, filtered: 0u64, errors: 0u64, stopped: false },
+        difference_fetches: 0u64,
+        unresolved_channels: Vec.new(),
+        next_deadline_ms: Option.None,
+    }
+}
+
+priv fn sw_merge_dispatch(mut report: SocketUpdatesReport, more: bloodmt.events.DispatchReport) {
+    report.dispatch.delivered += more.delivered
+    report.dispatch.filtered += more.filtered
+    report.dispatch.errors += more.errors
+    if more.stopped { report.dispatch.stopped = true }
+}
+
+priv fn sw_dispatch_events(mut report: SocketUpdatesReport, events: Vec<bloodmt.events.Event>, filter: bloodmt.events.EventFilter) needs { bloodmt.events.Handler } {
+    if events.len() == 0u64 { return }
+    let more = bloodmt.events.dispatch_events(events, filter)
+    sw_merge_dispatch(mut report, more)
+}
+
+priv fn sw_dispatch_mb_events(mut report: SocketUpdatesReport, outcome: MessageBoxOutcome, filter: bloodmt.events.EventFilter) needs { bloodmt.events.Handler } {
+    let events: Vec<bloodmt.events.Event> = Vec.new()
+    for i in 0..outcome.events.len() {
+        let item = outcome.events[i].clone()
+        match item.update {
+            .Some(update) => events.push(bloodmt.events.build_event(update)),
+            .None => match bloodmt.events.event_from_processed(item.event) {
+                .Some(event) => events.push(event),
+                .None => report.dispatch.filtered += 1u64,
+            },
+        }
+    }
+    sw_dispatch_events(mut report, events, filter)
+}
+
+priv fn sw_dispatch_difference(mut report: SocketUpdatesReport, messages: Vec<bloodmt.tl.MessageUnion>, updates: Vec<bloodmt.tl.UpdateUnion>, filter: bloodmt.events.EventFilter) needs { bloodmt.events.Handler } {
+    let events: Vec<bloodmt.events.Event> = Vec.new()
+    for i in 0..messages.len() {
+        let processed = ProcessedUpdate.DifferenceNewMessage {
+            message: match rt_message_summary(messages[i].clone()) {
+                .Some(m) => m,
+                .None => continue,
+            },
+            channel_id: rt_message_channel(messages[i].clone()),
+        }
+        match bloodmt.events.event_from_processed(processed) {
+            .Some(event) => events.push(event),
+            .None => report.dispatch.filtered += 1u64,
+        }
+    }
+    for i in 0..updates.len() {
+        events.push(bloodmt.events.build_event(updates[i].clone()))
+    }
+    sw_dispatch_events(mut report, events, filter)
+}
+
+priv fn sw_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn sw_send_acks(mut c: bloodmt.Client, timestamp_ns: u64) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    match bloodmt.mtproto.drain_acks(mut c.session, timestamp_ns) {
+        .Some(sent) => c.transport.send_packet(sent.packet)?,
+        .None => {}
+    }
+}
+
+/// One RPC round-trip that queues interleaved socket Updates payloads
+/// instead of dropping them while waiting for the matching result.
+priv fn sw_rpc_collect(mut c: bloodmt.Client, timestamp_ns: u64, body: [u8], mut queued: Vec<Vec<u8>>, mut report: SocketUpdatesReport) -> Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let sent = match c.send_body(timestamp_ns, body)? {
+        .Some(s) => s,
+        .None => return Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None,
+    }
+    let attempts = 0u64
+    while attempts < 64u64 {
+        let status = c.receive_events_status()?
+        match status {
+            .Events(events) => {
+                sw_send_acks(mut c, timestamp_ns)?
+                for i in 0..events.len() {
+                    match events[i].clone() {
+                        .RpcResult { req_msg_id, result } => if req_msg_id == sent.msg_id { return Option.Some(Result.Ok(result)) },
+                        .RpcError { req_msg_id, error } => if req_msg_id == sent.msg_id { return Option.Some(Result.Err(error)) },
+                        .Updates { payload } => queued.push(payload),
+                        _ => report.other_events += 1u64,
+                    }
+                }
+            }
+            _ => return Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None,
+        }
+        attempts += 1u64
+    }
+    Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None
+}
+
+priv fn sw_decode_difference(data: [u8]) -> Option<bloodmt.tl.UpdatesDifferenceUnion> {
+    let r = bloodmt.tl.Reader.new(sw_copy(data))
+    let parsed: Option<bloodmt.tl.UpdatesDifferenceUnion> = try {
+        let value = bloodmt.tl.decode_UpdatesDifferenceUnion(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<bloodmt.tl.UpdatesDifferenceUnion>.None,
+    }
+    parsed
+}
+
+priv fn sw_decode_channel_difference(data: [u8]) -> Option<bloodmt.tl.UpdatesChannelDifferenceUnion> {
+    let r = bloodmt.tl.Reader.new(sw_copy(data))
+    let parsed: Option<bloodmt.tl.UpdatesChannelDifferenceUnion> = try {
+        let value = bloodmt.tl.decode_UpdatesChannelDifferenceUnion(mut r)?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(value)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<bloodmt.tl.UpdatesChannelDifferenceUnion>.None,
+    }
+    parsed
+}
+
+/// Fetch account/secret difference until finished; Some(error) on failure,
+/// with the entries left marked getting-difference for a later retry.
+priv fn sw_fetch_account_difference(mut rt: UpdatesRuntime, mut mb: MessageBox, mut c: bloodmt.Client, timestamp_ns: u64, now_ms: u64, config: SocketUpdatesConfig, mut queued: Vec<Vec<u8>>, mut report: SocketUpdatesReport) -> Option<UpdatesError> needs { std.sys.Net, bloodmt.events.Handler } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let steps = 0u64
+    while steps < config.max_difference_steps {
+        let body = get_difference(mb.state.pts, mb.state.date, mb.state.qts)
+        let maybe = sw_rpc_collect(mut c, timestamp_ns, body.view_of(), mut queued, mut report)?
+        let payload: Vec<u8> = match maybe {
+            .None => return Option.Some(UpdatesError.NoResponse { stage: UpdatesStage.GetDifference }),
+            .Some(.Err(error)) => return Option.Some(UpdatesError.Rpc { stage: UpdatesStage.GetDifference, error }),
+            .Some(.Ok(p)) => p,
+        }
+        report.difference_fetches += 1u64
+        steps += 1u64
+        let raw = match sw_decode_difference(payload.view_of()) {
+            .Some(v) => v,
+            .None => return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.GetDifference }),
+        }
+        if apply_difference_batch(mb.state, payload.view_of()) is .Invalid {
+            return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.GetDifference })
+        }
+        match raw {
+            .UpdatesDifference(x) => sw_dispatch_difference(mut report, x.new_messages, x.other_updates, config.filter),
+            .UpdatesDifferenceSlice(x) => sw_dispatch_difference(mut report, x.new_messages, x.other_updates, config.filter),
+            _ => {}
+        }
+        match apply_difference_batch(mb.state, payload.view_of()) {
+            .Empty { state } => {
+                mb.set_state(state, now_ms)
+                let _ = mb.end_difference(MessageBoxEntry.Account, now_ms)
+                let _ = mb.end_difference(MessageBoxEntry.Secret, now_ms)
+                mb.sync_runtime(mut rt)
+                return Option<UpdatesError>.None
+            }
+            .Finished { state, .. } => {
+                mb.set_state(state, now_ms)
+                let _ = mb.end_difference(MessageBoxEntry.Account, now_ms)
+                let _ = mb.end_difference(MessageBoxEntry.Secret, now_ms)
+                mb.sync_runtime(mut rt)
+                return Option<UpdatesError>.None
+            }
+            .Slice { state, .. } => {
+                mb.set_state(state, now_ms)
+                mb.sync_runtime(mut rt)
+            }
+            .TooLong { state, .. } => {
+                mb.set_state(state, now_ms)
+                let _ = mb.end_difference(MessageBoxEntry.Account, now_ms)
+                let _ = mb.end_difference(MessageBoxEntry.Secret, now_ms)
+                mb.sync_runtime(mut rt)
+                return Option<UpdatesError>.None
+            }
+            .Invalid => return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.GetDifference }),
+        }
+    }
+    Option.Some(UpdatesError.NoResponse { stage: UpdatesStage.GetDifference })
+}
+
+priv fn sw_fetch_channel_difference(mut rt: UpdatesRuntime, mut mb: MessageBox, mut c: bloodmt.Client, timestamp_ns: u64, now_ms: u64, config: SocketUpdatesConfig, target: ChannelDifferenceTarget, mut queued: Vec<Vec<u8>>, mut report: SocketUpdatesReport) -> Option<UpdatesError> needs { std.sys.Net, bloodmt.events.Handler } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let steps = 0u64
+    while steps < config.max_difference_steps {
+        let pts = match mb.channel_pts(target.channel_id) {
+            .Some(p) => p,
+            .None => match rt.channel_state(target.channel_id) {
+                .Some(s) => s.pts,
+                .None => 0i32,
+            },
+        }
+        let body = match get_channel_difference(target.channel, target.filter, pts, target.limit, false) {
+            .Some(b) => b,
+            .None => return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference }),
+        }
+        let maybe = sw_rpc_collect(mut c, timestamp_ns, body.view_of(), mut queued, mut report)?
+        let payload: Vec<u8> = match maybe {
+            .None => return Option.Some(UpdatesError.NoResponse { stage: UpdatesStage.ChannelDifference }),
+            .Some(.Err(error)) => return Option.Some(UpdatesError.Rpc { stage: UpdatesStage.ChannelDifference, error }),
+            .Some(.Ok(p)) => p,
+        }
+        report.difference_fetches += 1u64
+        steps += 1u64
+        let raw = match sw_decode_channel_difference(payload.view_of()) {
+            .Some(v) => v,
+            .None => return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference }),
+        }
+        if apply_channel_difference_batch(payload.view_of()) is .Invalid {
+            return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference })
+        }
+        match raw {
+            .UpdatesChannelDifference(x) => sw_dispatch_difference(mut report, x.new_messages, x.other_updates, config.filter),
+            .UpdatesChannelDifferenceTooLong(x) => sw_dispatch_difference(mut report, x.messages, Vec.new(), config.filter),
+            _ => {}
+        }
+        match apply_channel_difference_batch(payload.view_of()) {
+            .Invalid => return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference }),
+            .Empty { final, pts: p, timeout } => {
+                let _ = rt.merge_channel_state(ChannelUpdatesState { channel_id: target.channel_id, pts: p, timeout })
+                let _ = mb.set_channel_state(target.channel_id, p, now_ms)
+                if final {
+                    let _ = mb.end_difference(MessageBoxEntry.Channel { channel_id: target.channel_id }, now_ms)
+                    mb.sync_runtime(mut rt)
+                    return Option<UpdatesError>.None
+                }
+            }
+            .Difference { final, pts: p, timeout, .. } => {
+                let _ = rt.merge_channel_state(ChannelUpdatesState { channel_id: target.channel_id, pts: p, timeout })
+                let _ = mb.set_channel_state(target.channel_id, p, now_ms)
+                if final {
+                    let _ = mb.end_difference(MessageBoxEntry.Channel { channel_id: target.channel_id }, now_ms)
+                    mb.sync_runtime(mut rt)
+                    return Option<UpdatesError>.None
+                }
+            }
+            .TooLong { timeout, pts: dialog_pts, .. } => {
+                match dialog_pts {
+                    .Some(p) => {
+                        let _ = rt.merge_channel_state(ChannelUpdatesState { channel_id: target.channel_id, pts: p, timeout })
+                        let _ = mb.set_channel_state(target.channel_id, p, now_ms)
+                    }
+                    .None => {}
+                }
+                let _ = mb.end_difference(MessageBoxEntry.Channel { channel_id: target.channel_id }, now_ms)
+                mb.sync_runtime(mut rt)
+                return Option<UpdatesError>.None
+            }
+        }
+    }
+    Option.Some(UpdatesError.NoResponse { stage: UpdatesStage.ChannelDifference })
+}
+
+priv fn sw_process_needs(mut rt: UpdatesRuntime, mut mb: MessageBox, mut c: bloodmt.Client, timestamp_ns: u64, now_ms: u64, config: SocketUpdatesConfig, needs: Vec<MessageBoxEntry>, mut queued: Vec<Vec<u8>>, mut report: SocketUpdatesReport) -> Option<UpdatesError> needs { std.sys.Net, bloodmt.events.Handler } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let account_needed = false
+    for i in 0..needs.len() {
+        match needs[i] {
+            .Account | .Secret => account_needed = true,
+            .Channel { .. } => {}
+        }
+    }
+    if account_needed {
+        match sw_fetch_account_difference(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, mut queued, mut report)? {
+            .Some(error) => return Option.Some(error),
+            .None => {}
+        }
+    }
+    for i in 0..needs.len() {
+        match needs[i] {
+            .Channel { channel_id } => {
+                let target: Option<ChannelDifferenceTarget> = Option.None
+                for j in 0..config.channel_targets.len() {
+                    if config.channel_targets[j].channel_id == channel_id {
+                        target = Option.Some(config.channel_targets[j].clone())
+                    }
+                }
+                match target {
+                    .Some(t) => match sw_fetch_channel_difference(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, t, mut queued, mut report)? {
+                        .Some(error) => return Option.Some(error),
+                        .None => {}
+                    },
+                    .None => {
+                        if !report.unresolved_channels.contains(channel_id) {
+                            report.unresolved_channels.push(channel_id)
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Option<UpdatesError>.None
+}
+
+priv fn sw_process_outcome(mut rt: UpdatesRuntime, mut mb: MessageBox, mut c: bloodmt.Client, timestamp_ns: u64, now_ms: u64, config: SocketUpdatesConfig, outcome: MessageBoxOutcome, mut queued: Vec<Vec<u8>>, mut report: SocketUpdatesReport) -> Option<UpdatesError> needs { std.sys.Net, bloodmt.events.Handler } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    sw_dispatch_mb_events(mut report, outcome, config.filter)
+    sw_process_needs(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, outcome.needs_difference, mut queued, mut report)?
+}
+
+priv fn sw_drain_queue(mut rt: UpdatesRuntime, mut mb: MessageBox, mut c: bloodmt.Client, timestamp_ns: u64, now_ms: u64, config: SocketUpdatesConfig, mut queued: Vec<Vec<u8>>, mut report: SocketUpdatesReport) -> Option<UpdatesError> needs { std.sys.Net, bloodmt.events.Handler } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    while queued.len() > 0u64 {
+        let payload = queued[0u64].clone()
+        let rest: Vec<Vec<u8>> = Vec.new()
+        for i in 1..queued.len() { rest.push(queued[i].clone()) }
+        queued = rest
+        report.updates_payloads += 1u64
+        match mb.feed_updates_payload(payload.view_of(), now_ms) {
+            .Some(outcome) => match sw_process_outcome(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, outcome, mut queued, mut report)? {
+                .Some(error) => return Option.Some(error),
+                .None => {}
+            },
+            .None => report.malformed_updates += 1u64,
+        }
+    }
+    Option<UpdatesError>.None
+}
+
+priv fn sw_sync_save(mut rt: UpdatesRuntime, mb: MessageBox, config: SocketUpdatesConfig) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    mb.sync_runtime(mut rt)
+    match config.save_path {
+        .Some(path) => rt.save(path)?,
+        .None => {}
+    }
+}
+
+/// Run the socket updates loop for at most `config.max_packets` packets:
+/// service expired deadlines and pending difference needs first, then feed
+/// each socket Updates payload through MessageBox, dispatch typed events,
+/// fetch differences on demand (queueing interleaved updates), ack
+/// content-related messages, and sync/persist state after every packet.
+pub fn run_socket_updates(mut rt: UpdatesRuntime, mut mb: MessageBox, mut c: bloodmt.Client, timestamp_ns: u64, now_ms: u64, config: SocketUpdatesConfig) -> SocketUpdatesReport needs { std.sys.Net, std.sys.Fs, bloodmt.events.Handler } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let report = sw_empty_report()
+    let queued: Vec<Vec<u8>> = Vec.new()
+    let pending_needs = mb.getting_difference_entries()
+    match sw_process_needs(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, pending_needs, mut queued, mut report)? {
+        .Some(error) => {
+            report.status = SocketRunStatus.Failed { error }
+            sw_sync_save(mut rt, mb, config)?
+            report.next_deadline_ms = mb.next_deadline_ms()
+            return report
+        }
+        .None => {}
+    }
+    let deadline_outcome = mb.check_deadlines(now_ms)
+    match sw_process_outcome(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, deadline_outcome, mut queued, mut report)? {
+        .Some(error) => {
+            report.status = SocketRunStatus.Failed { error }
+            sw_sync_save(mut rt, mb, config)?
+            report.next_deadline_ms = mb.next_deadline_ms()
+            return report
+        }
+        .None => {}
+    }
+    match sw_drain_queue(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, mut queued, mut report)? {
+        .Some(error) => {
+            report.status = SocketRunStatus.Failed { error }
+            sw_sync_save(mut rt, mb, config)?
+            report.next_deadline_ms = mb.next_deadline_ms()
+            return report
+        }
+        .None => {}
+    }
+    while report.packets < config.max_packets {
+        let status = c.receive_events_status()?
+        match status {
+            .Eof => {
+                report.status = SocketRunStatus.Eof
+                break
+            }
+            .Invalid => {
+                report.status = SocketRunStatus.Invalid
+                break
+            }
+            .Events(events) => {
+                report.packets += 1u64
+                sw_send_acks(mut c, timestamp_ns)?
+                let failed: Option<UpdatesError> = Option.None
+                for i in 0..events.len() {
+                    match events[i].clone() {
+                        .Updates { payload } => {
+                            report.updates_payloads += 1u64
+                            match mb.feed_updates_payload(payload.view_of(), now_ms) {
+                                .Some(outcome) => match sw_process_outcome(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, outcome, mut queued, mut report)? {
+                                    .Some(error) => failed = Option.Some(error),
+                                    .None => {}
+                                },
+                                .None => report.malformed_updates += 1u64,
+                            }
+                        }
+                        _ => report.other_events += 1u64,
+                    }
+                    if failed.is_some() { break }
+                }
+                match failed {
+                    .Some(error) => {
+                        report.status = SocketRunStatus.Failed { error }
+                        sw_sync_save(mut rt, mb, config)?
+                        report.next_deadline_ms = mb.next_deadline_ms()
+                        return report
+                    }
+                    .None => {}
+                }
+                match sw_drain_queue(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, mut queued, mut report)? {
+                    .Some(error) => {
+                        report.status = SocketRunStatus.Failed { error }
+                        sw_sync_save(mut rt, mb, config)?
+                        report.next_deadline_ms = mb.next_deadline_ms()
+                        return report
+                    }
+                    .None => {}
+                }
+                let expired = mb.check_deadlines(now_ms)
+                match sw_process_outcome(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, expired, mut queued, mut report)? {
+                    .Some(error) => {
+                        report.status = SocketRunStatus.Failed { error }
+                        sw_sync_save(mut rt, mb, config)?
+                        report.next_deadline_ms = mb.next_deadline_ms()
+                        return report
+                    }
+                    .None => {}
+                }
+                match sw_drain_queue(mut rt, mut mb, mut c, timestamp_ns, now_ms, config, mut queued, mut report)? {
+                    .Some(error) => {
+                        report.status = SocketRunStatus.Failed { error }
+                        sw_sync_save(mut rt, mb, config)?
+                        report.next_deadline_ms = mb.next_deadline_ms()
+                        return report
+                    }
+                    .None => {}
+                }
+                sw_sync_save(mut rt, mb, config)?
+            }
+        }
+    }
+    sw_sync_save(mut rt, mb, config)?
+    report.next_deadline_ms = mb.next_deadline_ms()
+    report
+}

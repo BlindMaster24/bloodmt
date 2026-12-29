@@ -28,7 +28,26 @@ pub enum IncomingEvent {
     BadMsgNotification { bad_msg_id: i64, bad_msg_seq_no: i32, error_code: i32 }
     Pong { msg_id: i64, ping_id: i64 }
     NewSessionCreated { first_message_id: i64, unique_id: i64, server_salt: i64 }
-    Other
+    /// Raw TL `Updates` payload (updates/updateShort/updatesCombined/
+    /// updatesTooLong and short forms), ready for MessageBox feeding.
+    Updates { payload: Vec<u8> }
+    /// Unrecognized or malformed payload, preserved instead of dropped.
+    Other { ctor: Option<u32>, payload: Vec<u8> }
+}
+
+/// Constructor ids of the TL `Updates` union surfaced as IncomingEvent.Updates.
+priv fn is_updates_ctor(ctor: u32) -> bool {
+    ctor == 0xe317af7eu32 || ctor == 0x313bc7f8u32 || ctor == 0x4d6deea5u32
+        || ctor == 0x78d4dec1u32 || ctor == 0x725b04c3u32 || ctor == 0x74ae4240u32
+        || ctor == 0x9015e101u32
+}
+
+priv fn other_event(data: [u8]) -> IncomingEvent {
+    let ctor: Option<u32> = if data.len >= 4u64 {
+        let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
+        try { Option.Some(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Option<u32>.None }
+    } else { Option<u32>.None }
+    IncomingEvent.Other { ctor, payload: copy_slice(data, 0u64) }
 }
 
 /// Client MTProto session state: auth key, session id, salt and message sequencing.
@@ -158,7 +177,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
         let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
         try { .Some(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Option<u32>.None }
     } else { Option<u32>.None }
-    let ctor = match first { .Some(v) => v, .None => { events.push(IncomingEvent.Other); return } }
+    let ctor = match first { .Some(v) => v, .None => { events.push(other_event(data)); return } }
     if ctor == RPC_RESULT_CTOR {
         match decode_rpc_result(data) {
             .Some(pair) => {
@@ -169,20 +188,20 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
                 if inner_first == Option.Some(RPC_ERROR_CTOR) {
                     match decode_rpc_error(pair.1.clone()) {
                         .Some(err) => events.push(IncomingEvent.RpcError { req_msg_id: pair.0, error: err }),
-                        .None => events.push(IncomingEvent.Other),
+                        .None => events.push(other_event(data)),
                     }
                 } else {
                     events.push(IncomingEvent.RpcResult { req_msg_id: pair.0, result: pair.1 })
                 }
             }
-            .None => events.push(IncomingEvent.Other),
+            .None => events.push(other_event(data)),
         }
         return
     }
     if ctor == MSGS_ACK_CTOR {
         match decode_ack(data) {
             .Some(ids) => events.push(IncomingEvent.Ack { msg_ids: ids }),
-            .None => events.push(IncomingEvent.Other),
+            .None => events.push(other_event(data)),
         }
         return
     }
@@ -192,7 +211,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
                 s.salt = quad.3
                 events.push(IncomingEvent.BadServerSalt { bad_msg_id: quad.0, bad_msg_seq_no: quad.1, error_code: quad.2, new_salt: quad.3 })
             }
-            .None => events.push(IncomingEvent.Other),
+            .None => events.push(other_event(data)),
         }
         return
     }
@@ -209,7 +228,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
         } catch { bloodmt.tl.TlError { .. } => Option.None }
         match parsed_bm {
             .Some(t) => events.push(IncomingEvent.BadMsgNotification { bad_msg_id: t.0, bad_msg_seq_no: t.1, error_code: t.2 }),
-            .None => events.push(IncomingEvent.Other),
+            .None => events.push(other_event(data)),
         }
         return
     }
@@ -225,7 +244,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
         } catch { bloodmt.tl.TlError { .. } => Option.None }
         match parsed_pong {
             .Some(t) => events.push(IncomingEvent.Pong { msg_id: t.0, ping_id: t.1 }),
-            .None => events.push(IncomingEvent.Other),
+            .None => events.push(other_event(data)),
         }
         return
     }
@@ -245,13 +264,13 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
                 s.salt = t.2
                 events.push(IncomingEvent.NewSessionCreated { first_message_id: t.0, unique_id: t.1, server_salt: t.2 })
             }
-            .None => events.push(IncomingEvent.Other),
+            .None => events.push(other_event(data)),
         }
         return
     }
     if ctor == CONTAINER_ID {
         if in_container {
-            events.push(IncomingEvent.Other)
+            events.push(other_event(data))
             return
         }
         match decode_container(data) {
@@ -261,11 +280,15 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
                     parse_plain_payload(mut s, entries[i].body.clone(), mut events, true)
                 }
             }
-            .None => events.push(IncomingEvent.Other),
+            .None => events.push(other_event(data)),
         }
         return
     }
-    events.push(IncomingEvent.Other)
+    if is_updates_ctor(ctor) {
+        events.push(IncomingEvent.Updates { payload: copy_slice(data, 0u64) })
+        return
+    }
+    events.push(other_event(data))
 }
 
 /// Decrypt and decode an incoming encrypted packet into events; updates salt on bad_server_salt.

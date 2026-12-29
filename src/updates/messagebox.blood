@@ -27,6 +27,10 @@ pub enum MessageBoxEntry {
 @derive(std.Show)
 pub struct MessageBoxEvent {
     pub event: ProcessedUpdate
+    /// Raw TL update when the event came from a decoded Update object;
+    /// None for short forms and affected-history observations. Typed
+    /// event dispatch uses this so callback/inline updates are not lost.
+    pub update: Option<bloodmt.tl.UpdateUnion>
     pub entry: MessageBoxEntry
     /// True when fed from an own RPC result rather than the socket.
     pub own: bool
@@ -44,6 +48,7 @@ pub struct MessageBoxOutcome {
 
 priv struct MbPending {
     event: ProcessedUpdate
+    update: Option<bloodmt.tl.UpdateUnion>
     entry: MessageBoxEntry
     pts: i32
     pts_count: i32
@@ -122,6 +127,18 @@ pub fn MessageBox.try_set_channel_state(mut mb: MessageBox, channel_id: i64, pts
     if mb.channels.contains(channel_id) { return false }
     mb.channels.insert(channel_id, MbChannel { pts, deadline_ms: now_ms + NO_UPDATES_TIMEOUT_MS })
     true
+}
+
+/// Set a channel pts unconditionally (after channel difference).
+pub fn MessageBox.set_channel_state(mut mb: MessageBox, channel_id: i64, pts: i32, now_ms: u64) -> bool {
+    if channel_id <= 0i64 || pts < 0i32 { return false }
+    mb.channels.insert(channel_id, MbChannel { pts, deadline_ms: now_ms + NO_UPDATES_TIMEOUT_MS })
+    true
+}
+
+/// Entries currently marked as getting difference, in marking order.
+pub fn MessageBox.getting_difference_entries(mb: MessageBox) -> Vec<MessageBoxEntry> {
+    mb.getting_diff.clone()
 }
 
 /// Current known pts for a channel, if tracked.
@@ -338,7 +355,7 @@ priv fn mb_apply_pending(mut mb: MessageBox, move pending: MbPending, now_ms: u6
         return
     }
     if pending.pts == 0i32 {
-        events.push(MessageBoxEvent { event: pending.event, entry: pending.entry, own: pending.own })
+        events.push(MessageBoxEvent { event: pending.event, update: pending.update, entry: pending.entry, own: pending.own })
         return
     }
     if !mb_entry_known(mb, pending.entry) {
@@ -350,7 +367,7 @@ priv fn mb_apply_pending(mut mb: MessageBox, move pending: MbPending, now_ms: u6
             pending.pts
         }
         mb_set_entry_pts(mut mb, pending.entry, initial, now_ms)
-        events.push(MessageBoxEvent { event: pending.event, entry: pending.entry, own: pending.own })
+        events.push(MessageBoxEvent { event: pending.event, update: pending.update, entry: pending.entry, own: pending.own })
         return
     }
     let local = mb_entry_pts(mb, pending.entry)
@@ -362,7 +379,7 @@ priv fn mb_apply_pending(mut mb: MessageBox, move pending: MbPending, now_ms: u6
         return
     }
     mb_set_entry_pts(mut mb, pending.entry, pending.pts, now_ms)
-    events.push(MessageBoxEvent { event: pending.event, entry: pending.entry, own: pending.own })
+    events.push(MessageBoxEvent { event: pending.event, update: pending.update, entry: pending.entry, own: pending.own })
 }
 
 priv fn mb_sort_pending(mut updates: Vec<MbPending>) {
@@ -407,6 +424,7 @@ priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Opt
     match update.clone() {
         .UpdateNewEncryptedMessage(x) => Option.Some(MbPending {
             event: ProcessedUpdate.Other,
+            update: Option.Some(update.clone()),
             entry: MessageBoxEntry.Secret,
             pts: x.qts,
             pts_count: 1i32,
@@ -414,6 +432,7 @@ priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Opt
         }),
         .UpdateNewChannelMessage(x) => Option.Some(MbPending {
             event: classify_update(update),
+            update: Option.Some(update.clone()),
             entry: MessageBoxEntry.Channel { channel_id: mb_message_channel_id(x.message) },
             pts: x.pts,
             pts_count: x.pts_count,
@@ -421,6 +440,7 @@ priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Opt
         }),
         .UpdateEditChannelMessage(x) => Option.Some(MbPending {
             event: classify_update(update),
+            update: Option.Some(update.clone()),
             entry: MessageBoxEntry.Channel { channel_id: mb_message_channel_id(x.message) },
             pts: x.pts,
             pts_count: x.pts_count,
@@ -428,6 +448,7 @@ priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Opt
         }),
         .UpdateDeleteChannelMessages(x) => Option.Some(MbPending {
             event: classify_update(update),
+            update: Option.Some(update.clone()),
             entry: MessageBoxEntry.Channel { channel_id: x.channel_id },
             pts: x.pts,
             pts_count: x.pts_count,
@@ -435,6 +456,7 @@ priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Opt
         }),
         .UpdateReadChannelInbox(x) => Option.Some(MbPending {
             event: classify_update(update),
+            update: Option.Some(update.clone()),
             entry: MessageBoxEntry.Channel { channel_id: x.channel_id },
             pts: x.pts,
             pts_count: 0i32,
@@ -442,6 +464,7 @@ priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Opt
         }),
         .UpdateReadChannelOutbox(x) => Option.Some(MbPending {
             event: classify_update(update),
+            update: Option.Some(update.clone()),
             entry: MessageBoxEntry.Channel { channel_id: x.channel_id },
             pts: 0i32,
             pts_count: 0i32,
@@ -450,6 +473,7 @@ priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Opt
         _ => match mb_account_pts(update) {
             .Some(pair) => Option.Some(MbPending {
                 event: classify_update(update),
+                update: Option.Some(update.clone()),
                 entry: MessageBoxEntry.Account,
                 pts: pair.0,
                 pts_count: pair.1,
@@ -457,6 +481,7 @@ priv fn mb_pending_from_update(update: bloodmt.tl.UpdateUnion, own: bool) -> Opt
             }),
             .None => Option.Some(MbPending {
                 event: classify_update(update),
+                update: Option.Some(update.clone()),
                 entry: MessageBoxEntry.Account,
                 pts: 0i32,
                 pts_count: 0i32,
@@ -585,7 +610,7 @@ priv fn mb_feed_updates_impl(mut mb: MessageBox, updates: bloodmt.tl.UpdatesUnio
 priv fn mb_feed_short(mut mb: MessageBox, move event: ProcessedUpdate, pts: i32, pts_count: i32, date: i32, own: bool, now_ms: u64) -> MessageBoxOutcome {
     let events: Vec<MessageBoxEvent> = Vec.new()
     let needs: Vec<MessageBoxEntry> = Vec.new()
-    mb_apply_pending(mut mb, move MbPending { event, entry: MessageBoxEntry.Account, pts, pts_count, own }, now_ms, mut events, mut needs)
+    mb_apply_pending(mut mb, move MbPending { event, update: Option.None, entry: MessageBoxEntry.Account, pts, pts_count, own }, now_ms, mut events, mut needs)
     mb_retry_gaps(mut mb, now_ms, mut events, mut needs)
     if date > mb.state.date { mb.state.date = date }
     mb_outcome(mb, move events, move needs)
@@ -597,6 +622,7 @@ pub fn MessageBox.feed_affected_history(mut mb: MessageBox, pts: i32, pts_count:
     let needs: Vec<MessageBoxEntry> = Vec.new()
     mb_apply_pending(mut mb, move MbPending {
         event: ProcessedUpdate.Other,
+        update: Option.None,
         entry: MessageBoxEntry.Account,
         pts,
         pts_count,

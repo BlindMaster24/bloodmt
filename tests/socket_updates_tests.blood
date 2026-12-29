@@ -1,0 +1,418 @@
+namespace bloodmt.tests
+
+priv fn sw_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    out
+}
+
+priv fn sw_state(pts: i32, qts: i32) -> bloodmt.updates.UpdatesState {
+    bloodmt.updates.UpdatesState { pts, qts, seq: 5i32, date: 100i32 }
+}
+
+priv fn sw_msg(id: i32, channel: Option<i64>) -> bloodmt.tl.MessageUnion {
+    let peer: Option<bloodmt.tl.PeerUnion> = match channel {
+        .Some(cid) => Option.Some(bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: cid })),
+        .None => Option.None,
+    }
+    bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id, peer_id: peer })
+}
+
+priv fn sw_new_msg(id: i32, pts: i32) -> bloodmt.tl.UpdateUnion {
+    bloodmt.tl.UpdateUnion.UpdateNewMessage(bloodmt.tl.UpdateNewMessage {
+        message: sw_msg(id, Option.None),
+        pts,
+        pts_count: 1i32,
+    })
+}
+
+priv fn sw_callback() -> bloodmt.tl.UpdateUnion {
+    bloodmt.tl.UpdateUnion.UpdateBotCallbackQuery(bloodmt.tl.UpdateBotCallbackQuery {
+        query_id: 99i64,
+        user_id: 7i64,
+        peer: bloodmt.tl.PeerUnion.PeerUser(bloodmt.tl.PeerUser { user_id: 7i64 }),
+        msg_id: 5i32,
+        chat_instance: 3i64,
+        data: Option.Some(sw_bytes("pay:1")),
+        game_short_name: Option.None,
+    })
+}
+
+priv fn sw_updates_payload(move updates: Vec<bloodmt.tl.UpdateUnion>, seq: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesUnion(bloodmt.tl.UpdatesUnion.Updates(bloodmt.tl.Updates {
+        updates,
+        users: Vec.new(),
+        chats: Vec.new(),
+        date: 200i32,
+        seq,
+    }), mut w)
+    w.buf
+}
+
+priv fn sw_difference_payload(pts: i32, qts: i32, seq: i32, move updates: Vec<bloodmt.tl.UpdateUnion>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifference(bloodmt.tl.UpdatesDifference {
+        topics: Option.None,
+        new_messages: Vec.new(),
+        new_encrypted_messages: Vec.new(),
+        other_updates: updates,
+        chats: Vec.new(),
+        users: Vec.new(),
+        state: bloodmt.tl.UpdatesState { pts, qts, date: 300i32, seq, unread_count: 0i32 },
+    }, mut w)
+    w.buf
+}
+
+priv fn sw_channel_difference_payload(pts: i32, id: i32, channel_id: i64) -> Vec<u8> {
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    msgs.push(sw_msg(id, Option.Some(channel_id)))
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifference(bloodmt.tl.UpdatesChannelDifference {
+        final: true,
+        pts,
+        timeout: Option.Some(30i32),
+        topics: Option.None,
+        new_messages: msgs,
+        other_updates: Vec.new(),
+        chats: Vec.new(),
+        users: Vec.new(),
+    }, mut w)
+    w.buf
+}
+
+priv fn sw_config(max_packets: u64) -> bloodmt.updates.SocketUpdatesConfig {
+    bloodmt.updates.SocketUpdatesConfig {
+        max_packets,
+        max_difference_steps: 4u64,
+        channel_targets: Vec.new(),
+        filter: bloodmt.events.new_filter(),
+        save_path: Option.None,
+    }
+}
+
+priv fn sw_is_ack(body: Vec<u8>) -> bool {
+    if body.len() < 4u64 { return false }
+    let r = bloodmt.tl.Reader.new(body.clone())
+    let ctor: Option<u32> = try { Option.Some(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Option<u32>.None }
+    ctor == Option.Some(0x62d6b459u32)
+}
+
+test "receive_packet surfaces raw updates and unknown payloads" {
+    let auth = bloodmt.test.test_auth_key(61u8)
+    let session = bloodmt.mtproto.Session.new(auth, 900i64, 17i64, 0i64)
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    updates.push(sw_new_msg(11i32, 11i32))
+    let payload = sw_updates_payload(move updates, 6i32)
+    let packet = bloodmt.mtproto.encode_server_packet(auth.view_of(), 17i64, 900i64, 1_700_000_000_000_000_004i64, 1i32, payload.view_of(), 0x5Au8) ?? return
+    let events = bloodmt.mtproto.receive_packet(mut session, packet.view_of()) ?? return
+    assert events.len() == 1u64
+    match events[0u64].clone() {
+        .Updates { payload: got } => assert got == payload,
+        _ => assert false,
+    }
+    let unknown = bloodmt.tl.Writer.new()
+    unknown.write_u32(0xdeadbeefu32)
+    unknown.write_i32(42i32)
+    let packet2 = bloodmt.mtproto.encode_server_packet(auth.view_of(), 17i64, 900i64, 1_700_000_000_000_000_008i64, 3i32, unknown.buf.view_of(), 0x5Au8) ?? return
+    let events2 = bloodmt.mtproto.receive_packet(mut session, packet2.view_of()) ?? return
+    assert events2.len() == 1u64
+    match events2[0u64].clone() {
+        .Other { ctor, payload: got } => assert ctor == Option.Some(0xdeadbeefu32) && got == unknown.buf,
+        _ => assert false,
+    }
+}
+
+priv fn sw_serve_dispatch(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x61u8)?
+        defer conn.close()
+        let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+        updates.push(sw_new_msg(11i32, 11i32))
+        updates.push(sw_callback())
+        conn.send_updates(sw_updates_payload(move updates, 6i32).view_of())?
+        let ack = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        sw_is_ack(ack.body)
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "socket runner dispatches sequenced socket updates and acks them" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let auth = bloodmt.test.test_auth_key(61u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth, 900i64, 17i64, 0i64)?
+        defer client.close()
+        let rt = bloodmt.updates.new_updates_runtime(sw_state(10i32, 0i32), 0i32)
+        let mb = bloodmt.updates.message_box_from_runtime(rt, 1_000u64)
+        let handle = bloodmt.events.open_recorder(Option.None, Option.None)
+        errdefer { let _seen = bloodmt.events.close_recorder(move handle) }
+        let (report, server_ok) = scope {
+            let srv = fork { sw_serve_dispatch(dc) }
+            errdefer srv.cancel()
+            let result = provide { bloodmt.events.Recorder(handle) } {
+                bloodmt.updates.run_socket_updates(mut rt, mut mb, mut client, 1_700_000_000_000_000_000u64, 1_000u64, sw_config(1u64))?
+            }
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        let seen = bloodmt.events.close_recorder(move handle)
+        assert server_ok
+        assert report.status is .PacketLimit
+        assert report.packets == 1u64 && report.updates_payloads == 1u64
+        assert report.dispatch.delivered == 2u64
+        assert report.dispatch.errors == 0u64
+        assert seen.len() == 2u64
+        assert seen[0u64] == bloodmt.events.EventKind.CallbackQuery
+        assert seen[1u64] == bloodmt.events.EventKind.NewMessage
+        assert mb.state.pts == 11i32 && mb.state.seq == 6i32
+        assert rt.state.pts == 11i32
+    }
+}
+
+priv fn sw_serve_gap_difference(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x62u8)?
+        defer conn.close()
+        let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+        updates.push(sw_new_msg(13i32, 13i32))
+        conn.send_updates(sw_updates_payload(move updates, 0i32).view_of())?
+        let ack = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        if !sw_is_ack(ack.body) { return false }
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let q = bloodmt.tl.decode_UpdatesGetDifference(mut r)?
+        if r.remaining() != 0u64 || q.pts != 10i32 || q.qts != 0i32 { return false }
+        let diff_updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+        diff_updates.push(sw_new_msg(11i32, 11i32))
+        diff_updates.push(sw_new_msg(12i32, 12i32))
+        diff_updates.push(sw_new_msg(13i32, 13i32))
+        conn.send_rpc_result(req.message_id, sw_difference_payload(13i32, 0i32, 6i32, move diff_updates).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "socket runner fetches difference when a possible gap deadline expires" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let auth = bloodmt.test.test_auth_key(62u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth, 900i64, 17i64, 0i64)?
+        defer client.close()
+        let rt = bloodmt.updates.new_updates_runtime(sw_state(10i32, 0i32), 0i32)
+        let mb = bloodmt.updates.message_box_from_runtime(rt, 1_000u64)
+        let handle = bloodmt.events.open_recorder(Option.None, Option.None)
+        errdefer { let _seen = bloodmt.events.close_recorder(move handle) }
+        let (first, second, server_ok) = scope {
+            let srv = fork { sw_serve_gap_difference(dc) }
+            errdefer srv.cancel()
+            let r1 = provide { bloodmt.events.Recorder(handle) } {
+                bloodmt.updates.run_socket_updates(mut rt, mut mb, mut client, 1_700_000_000_000_000_000u64, 1_000u64, sw_config(1u64))?
+            }
+            let r2 = provide { bloodmt.events.Recorder(handle) } {
+                bloodmt.updates.run_socket_updates(mut rt, mut mb, mut client, 1_700_000_001_000_000_000u64, 1_500u64, sw_config(0u64))?
+            }
+            let ok = srv.join_ok()
+            (r1, r2, ok)
+        }
+        let seen = bloodmt.events.close_recorder(move handle)
+        assert server_ok
+        assert first.dispatch.delivered == 0u64 && first.next_deadline_ms == Option.Some(1_500u64)
+        assert second.difference_fetches == 1u64
+        assert second.dispatch.delivered == 3u64
+        assert seen.len() == 3u64
+        assert mb.state.pts == 13i32 && !mb.is_getting_difference(bloodmt.updates.MessageBoxEntry.Account)
+        assert rt.state.pts == 13i32
+    }
+}
+
+priv fn sw_serve_silence_difference(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x63u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let q = bloodmt.tl.decode_UpdatesGetDifference(mut r)?
+        if r.remaining() != 0u64 || q.pts != 10i32 || q.qts != 3i32 { return false }
+        let w = bloodmt.tl.Writer.new()
+        bloodmt.tl.encode_UpdatesDifferenceEmpty(bloodmt.tl.UpdatesDifferenceEmpty { date: 400i32, seq: 7i32 }, mut w)
+        conn.send_rpc_result(req.message_id, w.buf.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "socket runner fetches difference on the silence deadline without a packet" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let auth = bloodmt.test.test_auth_key(63u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth, 900i64, 17i64, 0i64)?
+        defer client.close()
+        let rt = bloodmt.updates.new_updates_runtime(sw_state(10i32, 3i32), 0i32)
+        let mb = bloodmt.updates.message_box_from_runtime(rt, 0u64)
+        let handle = bloodmt.events.open_recorder(Option.None, Option.None)
+        errdefer { let _seen = bloodmt.events.close_recorder(move handle) }
+        let (report, server_ok) = scope {
+            let srv = fork { sw_serve_silence_difference(dc) }
+            errdefer srv.cancel()
+            let result = provide { bloodmt.events.Recorder(handle) } {
+                bloodmt.updates.run_socket_updates(mut rt, mut mb, mut client, 1_700_000_000_000_000_000u64, 900_000u64, sw_config(0u64))?
+            }
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        let seen = bloodmt.events.close_recorder(move handle)
+        assert server_ok
+        assert report.packets == 0u64 && report.difference_fetches == 1u64
+        assert report.dispatch.delivered == 0u64 && seen.len() == 0u64
+        assert mb.state.seq == 7i32 && mb.state.date == 400i32
+        assert !mb.is_getting_difference(bloodmt.updates.MessageBoxEntry.Account)
+        assert !mb.is_getting_difference(bloodmt.updates.MessageBoxEntry.Secret)
+    }
+}
+
+priv fn sw_channel_too_long_payload() -> Vec<u8> {
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    updates.push(bloodmt.tl.UpdateUnion.UpdateChannelTooLong(bloodmt.tl.UpdateChannelTooLong {
+        channel_id: 111i64,
+        pts: Option.Some(90i32),
+        last_msg_id: Option.None,
+        last_msg_date: Option.None,
+        last_message: Option.None,
+    }))
+    sw_updates_payload(move updates, 0i32)
+}
+
+priv fn sw_serve_channel_difference(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x64u8)?
+        defer conn.close()
+        conn.send_updates(sw_channel_too_long_payload().view_of())?
+        let ack = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        if !sw_is_ack(ack.body) { return false }
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let q = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r)?
+        let channel_ok = match q.channel {
+            .InputChannel(c) => c.channel_id == 111i64 && c.access_hash == 222i64,
+            _ => false,
+        }
+        if r.remaining() != 0u64 || !channel_ok || q.pts != 40i32 { return false }
+        conn.send_rpc_result(req.message_id, sw_channel_difference_payload(50i32, 70i32, 111i64).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "socket runner fetches channel difference for a configured target" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let auth = bloodmt.test.test_auth_key(64u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth, 900i64, 17i64, 0i64)?
+        defer client.close()
+        let rt = bloodmt.updates.new_updates_runtime(sw_state(10i32, 0i32), 0i32)
+        assert rt.set_channel_state(bloodmt.updates.ChannelUpdatesState { channel_id: 111i64, pts: 40i32, timeout: Option.None })
+        let mb = bloodmt.updates.message_box_from_runtime(rt, 0u64)
+        let config = sw_config(1u64)
+        config.channel_targets.push(bloodmt.updates.ChannelDifferenceTarget {
+            channel_id: 111i64,
+            channel: bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 }),
+            filter: bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {}),
+            limit: 100i32,
+        })
+        let handle = bloodmt.events.open_recorder(Option.None, Option.None)
+        errdefer { let _seen = bloodmt.events.close_recorder(move handle) }
+        let (report, server_ok) = scope {
+            let srv = fork { sw_serve_channel_difference(dc) }
+            errdefer srv.cancel()
+            let result = provide { bloodmt.events.Recorder(handle) } {
+                bloodmt.updates.run_socket_updates(mut rt, mut mb, mut client, 1_700_000_000_000_000_000u64, 0u64, config)?
+            }
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        let seen = bloodmt.events.close_recorder(move handle)
+        assert server_ok
+        assert report.difference_fetches == 1u64 && report.unresolved_channels.len() == 0u64
+        assert report.dispatch.delivered == 1u64
+        assert seen.len() == 1u64 && seen[0u64] == bloodmt.events.EventKind.NewMessage
+        assert mb.channel_pts(111i64) == Option.Some(50i32)
+        let stored = rt.channel_state(111i64) ?? return
+        assert stored.pts == 50i32 && stored.timeout == Option.Some(30i32)
+    }
+}
+
+priv fn sw_serve_unresolved_channel(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x65u8)?
+        defer conn.close()
+        conn.send_updates(sw_channel_too_long_payload().view_of())?
+        let ack = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        sw_is_ack(ack.body)
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "socket runner reports channels without a difference target" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let auth = bloodmt.test.test_auth_key(65u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth, 900i64, 17i64, 0i64)?
+        defer client.close()
+        let rt = bloodmt.updates.new_updates_runtime(sw_state(10i32, 0i32), 0i32)
+        assert rt.set_channel_state(bloodmt.updates.ChannelUpdatesState { channel_id: 111i64, pts: 40i32, timeout: Option.None })
+        let mb = bloodmt.updates.message_box_from_runtime(rt, 0u64)
+        let handle = bloodmt.events.open_recorder(Option.None, Option.None)
+        errdefer { let _seen = bloodmt.events.close_recorder(move handle) }
+        let (report, server_ok) = scope {
+            let srv = fork { sw_serve_unresolved_channel(dc) }
+            errdefer srv.cancel()
+            let result = provide { bloodmt.events.Recorder(handle) } {
+                bloodmt.updates.run_socket_updates(mut rt, mut mb, mut client, 1_700_000_000_000_000_000u64, 0u64, sw_config(1u64))?
+            }
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        let _seen = bloodmt.events.close_recorder(move handle)
+        assert server_ok
+        assert report.difference_fetches == 0u64
+        assert report.unresolved_channels.len() == 1u64 && report.unresolved_channels[0u64] == 111i64
+        assert mb.is_getting_difference(bloodmt.updates.MessageBoxEntry.Channel { channel_id: 111i64 })
+    }
+}
