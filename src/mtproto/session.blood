@@ -306,15 +306,25 @@ pub fn call_over_tcp(mut t: bloodmt.transport.TcpTransport, mut s: Session, time
 
 /// Build and encrypt one message container (outer seq even) with content-related inner entries.
 pub fn next_container(mut s: Session, timestamp_ns: u64, bodies: Vec<Vec<u8>>) -> Option<SentRequest> {
-    if bodies.len() == 0u64 { return Option<SentRequest>.None }
+    match next_container_tracked(mut s, timestamp_ns, bodies) {
+        .Some(pair) => Option.Some(pair.0),
+        .None => Option<SentRequest>.None,
+    }
+}
+
+/// Like next_container, but also returns the inner entry msg_ids in body order for correlation.
+pub fn next_container_tracked(mut s: Session, timestamp_ns: u64, bodies: Vec<Vec<u8>>) -> Option<(SentRequest, Vec<i64>)> {
+    if bodies.len() == 0u64 { return Option<(SentRequest, Vec<i64>)>.None }
     let entries: Vec<ContainerEntry> = Vec.new()
+    let inner_ids: Vec<i64> = Vec.new()
     for i in 0..bodies.len() {
-        let inner_id = next_msg_id(mut s.msg_state, timestamp_ns) ?? return Option<SentRequest>.None
+        let inner_id = next_msg_id(mut s.msg_state, timestamp_ns) ?? return Option<(SentRequest, Vec<i64>)>.None
         let inner_seq = next_seq_no(mut s.msg_state, true)
+        inner_ids.push(inner_id.to_i64())
         entries.push(ContainerEntry { msg_id: inner_id.to_i64(), seq_no: inner_seq.to_i32(), body: bodies[i].clone() })
     }
     let container_body = encode_container(entries)
-    let outer_id = next_msg_id(mut s.msg_state, timestamp_ns) ?? return Option<SentRequest>.None
+    let outer_id = next_msg_id(mut s.msg_state, timestamp_ns) ?? return Option<(SentRequest, Vec<i64>)>.None
     let outer_seq = next_seq_no(mut s.msg_state, false)
     let outgoing = OutgoingMessage {
         salt: s.salt,
@@ -324,8 +334,8 @@ pub fn next_container(mut s: Session, timestamp_ns: u64, bodies: Vec<Vec<u8>>) -
         payload: container_body.clone(),
     }
     let pad = padding_len_for(container_body.len())
-    let packet = encode_encrypted(s.auth_key, outgoing, true, pad, s.padding_seed) ?? return Option<SentRequest>.None
-    Option.Some(SentRequest { msg_id: outer_id.to_i64(), packet })
+    let packet = encode_encrypted(s.auth_key, outgoing, true, pad, s.padding_seed) ?? return Option<(SentRequest, Vec<i64>)>.None
+    Option.Some((SentRequest { msg_id: outer_id.to_i64(), packet }, inner_ids))
 }
 
 /// Apply a server future_salts response, updating salt when one is valid at unix_time.

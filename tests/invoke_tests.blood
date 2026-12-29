@@ -1,0 +1,259 @@
+namespace bloodmt.tests
+
+priv fn iv_body(tag: u32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(tag)
+    w.buf
+}
+
+priv fn iv_result_tag(outcome: bloodmt.InvokeOutcome) -> u32 {
+    match outcome {
+        .Result { result } => {
+            if result.len() < 4u64 { return 0u32 }
+            let r = bloodmt.tl.Reader.new(result.clone())
+            try { r.read_u32()? } catch { bloodmt.tl.TlError { .. } => 0u32 }
+        }
+        _ => 0u32,
+    }
+}
+
+/// Serve one container (or single request) and answer entries in reverse order.
+priv fn iv_serve_reverse(dc: bloodmt.test.FakeDc, expect_entries: u64) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xA1u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let entries = match bloodmt.mtproto.decode_container(req.body.clone()) {
+            .Some(es) => es,
+            .None => return false,
+        }
+        if entries.len() != expect_entries { return false }
+        let i = entries.len()
+        while i > 0u64 {
+            i -= 1u64
+            let e = entries[i].clone()
+            conn.send_rpc_result(e.msg_id, e.body.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+
+priv fn iv_serve_drop(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xA2u8)?
+        defer conn.close()
+        let _ = conn.recv_request()?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+priv fn iv_serve_bad_msg(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xA3u8)?
+        defer conn.close()
+        let first = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let bad = iv_bad_msg_payload(first.message_id, 16i32)
+        let _ = conn.send_payload(bad.view_of(), false)?
+        let second = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let entries = match bloodmt.mtproto.decode_container(second.body.clone()) {
+            .Some(es) => es,
+            .None => return false,
+        }
+        if entries.len() != 2u64 { return false }
+        for i in 0..entries.len() {
+            let e = entries[i].clone()
+            conn.send_rpc_result(e.msg_id, e.body.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+
+priv fn iv_run_actor(port: u16, auth: Vec<u8>, session_id: i64, rx: std.sync.Channel<bloodmt.InvokeRequest>) -> bloodmt.InvokeActorReport needs { std.sys.Net, std.tasks.Tasks } {
+    let connected: Option<bloodmt.Client> = try {
+        Option.Some(bloodmt.Client.connect(0x7f000001u32, port, auth, session_id, 17i64, 0i64)?)
+    } catch {
+        std.sys.IoError { .. } => Option<bloodmt.Client>.None,
+    }
+    match connected {
+        .Some(client) => bloodmt.run_invoke_actor(move client, rx, bloodmt.InvokeConfig {}),
+        .None => {
+            rx.close()
+            loop {
+                match rx.try_recv() {
+                    .Ok(req) => req.reject(move bloodmt.InvokeOutcome.Disconnected),
+                    .Err(_) => break,
+                }
+            }
+            bloodmt.InvokeActorReport {}
+        }
+    }
+}
+
+test "invoke actor batches queued requests into one container and correlates out-of-order replies" {
+    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(201u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 910i64, 17i64)?
+        defer dc.close()
+                let (handle, rx) = bloodmt.invoke_channel(bloodmt.InvokeConfig {})
+        let ts = 1_700_000_000_000_000_000u64
+        let h0 = match handle.submit(ts, move iv_body(0x11111111u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+        let h1 = match handle.submit(ts, move iv_body(0x22222222u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+        let h2 = match handle.submit(ts, move iv_body(0x33333333u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+        let (report, server_ok, t0, t1, t2) = scope {
+            let srv = fork { iv_serve_reverse(dc, 3u64) }
+            errdefer srv.cancel()
+            let actor = fork { iv_run_actor(dc.port, auth.clone(), 910i64, rx) }
+            errdefer actor.cancel()
+            let a = h0.wait()
+            let b = h1.wait()
+            let c = h2.wait()
+            handle.close()
+            let rep = actor.join_ok()
+            rx.close_drain { move req => req.reject(move bloodmt.InvokeOutcome.Disconnected) }
+            let ok = srv.join_ok()
+            (rep, ok, iv_result_tag(a), iv_result_tag(b), iv_result_tag(c))
+        }
+        assert server_ok
+        assert t0 == 0x11111111u32 && t1 == 0x22222222u32 && t2 == 0x33333333u32
+        assert report.requests == 3u64 && report.resolved == 3u64 && report.batches == 1u64
+    }
+}
+
+test "invoke submit fails fast with the body back when the bounded queue is full" {
+    let config = bloodmt.InvokeConfig { queue_capacity: 1u64 }
+    let (handle, rx) = bloodmt.invoke_channel(config)
+    let ts = 1_700_000_000_000_000_000u64
+    let first = handle.submit(ts, move iv_body(0xAAAAAAAAu32))
+    assert first is .Ok(_)
+    match handle.submit(ts, move iv_body(0xBBBBBBBBu32)) {
+        .Err(.QueueFull { body }) => assert body.len() == 4u64,
+        .Ok(h) => { h.release(); assert false },
+        .Err(.Closed { .. }) => assert false,
+    }
+    handle.close()
+    match first {
+        .Ok(h) => h.release(),
+        .Err(_) => assert false,
+    }
+    rx.close_drain { move req => req.reject(move bloodmt.InvokeOutcome.Disconnected) }
+}
+
+test "invoke actor resolves every pending reply as disconnected when the server drops" {
+    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(202u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 911i64, 17i64)?
+        defer dc.close()
+                let (handle, rx) = bloodmt.invoke_channel(bloodmt.InvokeConfig {})
+        let ts = 1_700_000_000_000_000_000u64
+        let h0 = match handle.submit(ts, move iv_body(0x11111111u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+        let h1 = match handle.submit(ts, move iv_body(0x22222222u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+        let (report, o0, o1) = scope {
+            let srv = fork { iv_serve_drop(dc) }
+            errdefer srv.cancel()
+            let actor = fork { iv_run_actor(dc.port, auth.clone(), 911i64, rx) }
+            errdefer actor.cancel()
+            let a = h0.wait()
+            let b = h1.wait()
+            handle.close()
+            let rep = actor.join_ok()
+            rx.close_drain { move req => req.reject(move bloodmt.InvokeOutcome.Disconnected) }
+            let _ = srv.join_ok()
+            (rep, a, b)
+        }
+        assert o0 is .Disconnected
+        assert o1 is .Disconnected
+        assert report.disconnected == 2u64 && report.resolved == 0u64
+    }
+}
+
+priv fn iv_bad_msg_payload(bad_msg_id: i64, code: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xa7eff811u32)
+    w.write_i64(bad_msg_id)
+    w.write_i32(0i32)
+    w.write_i32(code)
+    w.buf
+}
+
+test "invoke actor resends a container once after bad_msg_notification" {
+    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(203u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 912i64, 17i64)?
+        defer dc.close()
+                let (handle, rx) = bloodmt.invoke_channel(bloodmt.InvokeConfig {})
+        let ts = 1_700_000_000_000_000_000u64
+        let h0 = match handle.submit(ts, move iv_body(0x11111111u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+        let h1 = match handle.submit(ts, move iv_body(0x22222222u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+        let (report, server_ok, t0, t1) = scope {
+            let srv = fork { iv_serve_bad_msg(dc) }
+            errdefer srv.cancel()
+            let actor = fork { iv_run_actor(dc.port, auth.clone(), 912i64, rx) }
+            errdefer actor.cancel()
+            let a = h0.wait()
+            let b = h1.wait()
+            handle.close()
+            let rep = actor.join_ok()
+            rx.close_drain { move req => req.reject(move bloodmt.InvokeOutcome.Disconnected) }
+            let ok = srv.join_ok()
+            (rep, ok, iv_result_tag(a), iv_result_tag(b))
+        }
+        assert server_ok
+        assert t0 == 0x11111111u32 && t1 == 0x22222222u32
+        assert report.resent == 2u64 && report.resolved == 2u64
+    }
+}
+
+test "pool_width keeps one slot for the waiting owner" {
+    assert bloodmt.pool_width(1u64, 8u64) == 1u64
+    assert bloodmt.pool_width(2u64, 8u64) == 1u64
+    assert bloodmt.pool_width(4u64, 8u64) == 3u64
+    assert bloodmt.pool_width(8u64, 3u64) == 3u64
+    assert bloodmt.pool_width(8u64, 0u64) == 1u64
+}
+
+priv fn iv_spec(port: u16, auth: [u8], session_id: i64) -> bloodmt.RpcWorkerSpec {
+    let key: Vec<u8> = Vec.new()
+    for i in 0..auth.len { key.push(auth[i]) }
+    bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port, auth_key: key, session_id, salt: 17i64, time_offset_seconds: 0i64 }
+}
+
+test "invoke_pooled pipelines across connections and preserves submission order" {
+    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(204u8)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 920i64, 17i64)?
+        defer dc0.close()
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 921i64, 17i64)?
+        defer dc1.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(iv_spec(dc0.port, auth.view_of(), 920i64))
+        specs.push(iv_spec(dc1.port, auth.view_of(), 921i64))
+        let bodies: Vec<Vec<u8>> = Vec.new()
+        for i in 0..6u64 { bodies.push(iv_body(0x10000000u32 + i.to_u32())) }
+        let ts = 1_700_000_000_000_000_000u64
+        let (outcomes, ok0, ok1) = scope {
+            let srv0 = fork { iv_serve_reverse(dc0, 3u64) }
+            errdefer srv0.cancel()
+            let srv1 = fork { iv_serve_reverse(dc1, 3u64) }
+            errdefer srv1.cancel()
+            let out = bloodmt.invoke_pooled(specs, bodies, ts, bloodmt.InvokeConfig {})
+            let a = srv0.join_ok()
+            let b = srv1.join_ok()
+            (out, a, b)
+        }
+        assert ok0 && ok1
+        assert outcomes.len() == 6u64
+        for i in 0..6u64 {
+            assert iv_result_tag(outcomes[i].clone()) == 0x10000000u32 + i.to_u32()
+        }
+    }
+}

@@ -1,0 +1,441 @@
+/// Concurrent pooled invoke: actor-owned session, container batching, msg_id correlation.
+///
+/// One actor task owns a Client (session + transport) so message sequencing
+/// has exactly one writer. Callers submit request bodies through a bounded
+/// channel and receive a linear ReplyHandle: linearity makes exactly-one
+/// answer a type property, stronger than a oneshot convention. The actor
+/// drains whatever is queued into one msg_container (up to max_batch),
+/// correlates rpc_result/rpc_error by req_msg_id (replies may arrive out of
+/// order or inside containers), resends a batch once after a resendable
+/// bad_msg_notification, and resolves every pending reply as Disconnected
+/// when the transport drops. Non-RPC events are counted in the report, not
+/// delivered; updates routing stays with the updates runtime.
+namespace bloodmt
+
+/// Outcome of one invoked request, delivered exactly once via ReplyHandle.
+@derive(std.Show)
+pub enum InvokeOutcome {
+    Result { result: Vec<u8> }
+    RpcError { error: bloodmt.mtproto.RpcCallError }
+    /// Transport dropped or the actor stopped before an answer arrived.
+    Disconnected
+    /// Packet budget exhausted without a matching answer.
+    NoResponse
+    /// Request could not be framed (invalid timestamp or body).
+    InvalidRequest
+}
+
+/// Tuning for the invoke actor and pooled invoke.
+@derive(std.Show, std.Eq, Copy)
+pub struct InvokeConfig {
+    /// Max requests packed into one msg_container.
+    pub max_batch: u64 = 16u64
+    /// Bounded submit queue; submit fails fast instead of blocking.
+    pub queue_capacity: u64 = 64u64
+    /// Max packets read while resolving one batch before NoResponse.
+    pub max_packets: u64 = 128u64
+}
+
+/// Counters from one run_invoke_actor lifetime.
+@derive(std.Show, std.Eq, Copy)
+pub struct InvokeActorReport {
+    pub batches: u64 = 0u64
+    pub requests: u64 = 0u64
+    pub resolved: u64 = 0u64
+    pub disconnected: u64 = 0u64
+    pub resent: u64 = 0u64
+    pub other_events: u64 = 0u64
+}
+
+/// Why a submit was rejected; the body is handed back to the caller.
+@derive(std.Show)
+pub enum SubmitError {
+    QueueFull { body: Vec<u8> }
+    Closed { body: Vec<u8> }
+}
+
+/// One queued invoke request travelling to the actor.
+pub linear struct InvokeRequest {
+    pub id: u64
+    pub timestamp_ns: u64
+    pub body: Vec<u8>
+    priv reply: std.sync.Sink<InvokeOutcome>
+}
+
+/// Answer a queued request without running it (actor shutdown paths).
+pub fn InvokeRequest.reject(move req: InvokeRequest, move outcome: InvokeOutcome) {
+    let InvokeRequest { reply, .. } = req
+    let _ = reply.try_send(move outcome)
+    reply.release()
+}
+
+/// Linear handle for exactly one invoke answer.
+pub linear struct ReplyHandle {
+    pub id: u64
+    priv rx: std.sync.Channel<InvokeOutcome>
+}
+
+/// Wait for the single answer; Disconnected if the actor vanished first.
+pub fn ReplyHandle.wait(move h: ReplyHandle) -> InvokeOutcome {
+    let ReplyHandle { rx, .. } = h
+    let outcome = try { rx.recv()? } catch { std.sync.ChannelClosed { .. } => InvokeOutcome.Disconnected }
+    rx.release()
+    outcome
+}
+
+/// Abandon the answer without waiting.
+pub fn ReplyHandle.release(move h: ReplyHandle) {
+    let ReplyHandle { rx, .. } = h
+    rx.release()
+}
+
+/// Cloneable submit side of an invoke actor.
+pub linear struct InvokeHandle {
+    priv sink: std.sync.Sink<InvokeRequest>
+    priv counter: std.sync.Shared<std.sync.Atomic<u64>>
+}
+
+/// Create the submit handle and the actor's request channel.
+pub fn invoke_channel(config: InvokeConfig) -> (InvokeHandle, std.sync.Channel<InvokeRequest>) {
+    let capacity = if config.queue_capacity == 0u64 { 1u64 } else { config.queue_capacity }
+    let ch = std.sync.Channel.new<InvokeRequest>(capacity)
+    let handle = InvokeHandle { sink: ch.sink(), counter: std.sync.Shared.new_atomic<u64>(1u64) }
+    (handle, ch)
+}
+
+/// Share the submit handle for another task.
+pub fn InvokeHandle.share(h: InvokeHandle) -> InvokeHandle {
+    InvokeHandle { sink: h.sink.share(), counter: h.counter.share() }
+}
+
+/// Queue one request body; fails fast with the body back when full or closed.
+pub fn InvokeHandle.submit(h: InvokeHandle, timestamp_ns: u64, move body: Vec<u8>) -> Result<ReplyHandle, SubmitError> {
+    let id = h.counter.with { a => a.fetch_add(1u64, std.sync.Ordering.Relaxed) }
+    let reply_ch = std.sync.Channel.new<InvokeOutcome>(1u64)
+    let request = InvokeRequest { id, timestamp_ns, body, reply: reply_ch.sink() }
+    match h.sink.try_send(move request) {
+        .Ok(()) => Result.Ok(ReplyHandle { id, rx: reply_ch }),
+        .Err(.Full { item }) => {
+            reply_ch.release()
+            let InvokeRequest { body: returned, reply, .. } = item
+            reply.release()
+            Result.Err(SubmitError.QueueFull { body: returned })
+        }
+        .Err(.Closed { item }) => {
+            reply_ch.release()
+            let InvokeRequest { body: returned, reply, .. } = item
+            reply.release()
+            Result.Err(SubmitError.Closed { body: returned })
+        }
+    }
+}
+
+/// Close the submit queue; the actor exits after resolving queued work.
+/// Other shared handles keep the queue open until they close or release.
+pub fn InvokeHandle.close(move h: InvokeHandle) {
+    let InvokeHandle { sink, counter } = h
+    sink.close()
+    sink.release()
+    std.sync.Shared.release_atomic(move counter)
+}
+
+/// Release a submit handle without closing the queue for other handles.
+pub fn InvokeHandle.release(move h: InvokeHandle) {
+    let InvokeHandle { sink, counter } = h
+    sink.release()
+    std.sync.Shared.release_atomic(move counter)
+}
+
+priv linear struct PendingInvoke {
+    msg_id: i64
+    container_id: i64
+    timestamp_ns: u64
+    body: Vec<u8>
+    reply: std.sync.Sink<InvokeOutcome>
+    resent: bool
+}
+
+priv fn iv_answer(move pending: PendingInvoke, move outcome: InvokeOutcome) {
+    let PendingInvoke { reply, .. } = pending
+    let _ = reply.try_send(move outcome)
+    reply.release()
+}
+
+priv fn iv_fail_all(move pending: Vec<PendingInvoke>, move outcome: InvokeOutcome, mut report: InvokeActorReport, disconnected: bool) {
+    pending.drain_with { move p =>
+        iv_answer(move p, move outcome.clone())
+        if disconnected { report.disconnected += 1u64 }
+    }
+}
+
+/// Send one drained batch (container when >1) and resolve every reply.
+priv fn iv_run_batch(mut client: bloodmt.Client, move batch: Vec<InvokeRequest>, config: InvokeConfig, mut report: InvokeActorReport) needs { std.sys.Net } {
+    report.batches += 1u64
+    report.requests += batch.len()
+    let bodies: Vec<Vec<u8>> = Vec.new()
+    let timestamp_ns = if batch.len() > 0u64 { batch[0u64].timestamp_ns } else { 0u64 }
+    for i in 0..batch.len() { bodies.push(batch[i].body.clone()) }
+    let sent = if batch.len() == 1u64 {
+        match bloodmt.mtproto.next_request(mut client.session, timestamp_ns, bodies[0u64].clone()) {
+            .Some(s) => Option.Some((s, [s.msg_id].to_vec())),
+            .None => Option<(bloodmt.mtproto.SentRequest, Vec<i64>)>.None,
+        }
+    } else {
+        bloodmt.mtproto.next_container_tracked(mut client.session, timestamp_ns, bodies)
+    }
+    let (request, inner_ids) = match sent {
+        .Some(pair) => pair,
+        .None => {
+            batch.drain_with { move req => req.reject(move InvokeOutcome.InvalidRequest) }
+            return
+        }
+    }
+    let pending: Vec<PendingInvoke> = Vec.new()
+    batch.drain_with { move req =>
+        let index = pending.len()
+        let InvokeRequest { timestamp_ns: req_ts, body: req_body, reply: req_reply, .. } = req
+        pending.push_linear(PendingInvoke {
+            msg_id: inner_ids[index],
+            container_id: request.msg_id,
+            timestamp_ns: req_ts,
+            body: req_body,
+            reply: req_reply,
+            resent: false,
+        })
+    }
+    let send_ok = try {
+        client.transport.send_packet(request.packet.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+    if !send_ok {
+        iv_fail_all(move pending, InvokeOutcome.Disconnected, mut report, true)
+        return
+    }
+    let packets = 0u64
+    while pending.len() > 0u64 && packets < config.max_packets {
+        let status = try {
+            client.receive_events_status()?
+        } catch {
+            std.sys.IoError { .. } => bloodmt.ClientReceive.Eof,
+        }
+        match status {
+            .Eof | .Invalid => {
+                iv_fail_all(move pending, InvokeOutcome.Disconnected, mut report, true)
+                return
+            }
+            .Events(events) => {
+                for i in 0..events.len() {
+                    match events[i].clone() {
+                        .RpcResult { req_msg_id, result } => {
+                            iv_resolve(mut pending, req_msg_id, InvokeOutcome.Result { result }, mut report)
+                        }
+                        .RpcError { req_msg_id, error } => {
+                            iv_resolve(mut pending, req_msg_id, InvokeOutcome.RpcError { error }, mut report)
+                        }
+                        .BadMsgNotification { bad_msg_id, error_code, .. } => {
+                            iv_bad_msg(mut client, mut pending, bad_msg_id, error_code, mut report)
+                        }
+                        _ => report.other_events += 1u64,
+                    }
+                }
+            }
+        }
+        packets += 1u64
+    }
+    iv_fail_all(move pending, InvokeOutcome.NoResponse, mut report, false)
+}
+
+priv fn iv_resolve(mut pending: Vec<PendingInvoke>, req_msg_id: i64, move outcome: InvokeOutcome, mut report: InvokeActorReport) {
+    for i in 0..pending.len() {
+        if pending[i].msg_id == req_msg_id {
+            let p = pending.remove(i) ?? return
+            iv_answer(move p, move outcome)
+            report.resolved += 1u64
+            return
+        }
+    }
+    report.other_events += 1u64
+}
+
+/// Resend matching pending requests once for resendable bad_msg codes
+/// (16/17 msg_id too low/high, 48 incorrect server salt after salt update).
+priv fn iv_bad_msg(mut client: bloodmt.Client, mut pending: Vec<PendingInvoke>, bad_msg_id: i64, error_code: i32, mut report: InvokeActorReport) needs { std.sys.Net } {
+    let resendable = error_code == 16i32 || error_code == 17i32 || error_code == 48i32
+    if !resendable {
+        report.other_events += 1u64
+        return
+    }
+    let affected: Vec<PendingInvoke> = Vec.new()
+    let i = 0u64
+    while i < pending.len() {
+        if (pending[i].msg_id == bad_msg_id || pending[i].container_id == bad_msg_id) && !pending[i].resent {
+            let p = pending.remove(i) ?? break
+            affected.push_linear(move p)
+        } else {
+            i += 1u64
+        }
+    }
+    if affected.len() == 0u64 {
+        report.other_events += 1u64
+        affected.drain_with { move p => iv_answer(move p, move InvokeOutcome.Disconnected) }
+        return
+    }
+    let bodies: Vec<Vec<u8>> = Vec.new()
+    for j in 0..affected.len() { bodies.push(affected[j].body.clone()) }
+    let timestamp_ns = affected[0u64].timestamp_ns
+    let sent = if affected.len() == 1u64 {
+        match bloodmt.mtproto.next_request(mut client.session, timestamp_ns, bodies[0u64].clone()) {
+            .Some(s) => Option.Some((s, [s.msg_id].to_vec())),
+            .None => Option<(bloodmt.mtproto.SentRequest, Vec<i64>)>.None,
+        }
+    } else {
+        bloodmt.mtproto.next_container_tracked(mut client.session, timestamp_ns, bodies)
+    }
+    let (request, inner_ids) = match sent {
+        .Some(pair) => pair,
+        .None => {
+            iv_fail_all(move affected, InvokeOutcome.InvalidRequest, mut report, false)
+            return
+        }
+    }
+    let send_ok = try {
+        client.transport.send_packet(request.packet.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+    if !send_ok {
+        iv_fail_all(move affected, InvokeOutcome.Disconnected, mut report, true)
+        return
+    }
+    report.resent += affected.len()
+    let index = 0u64
+    affected.drain_with { move p =>
+        let PendingInvoke { timestamp_ns: p_ts, body: p_body, reply: p_reply, .. } = p
+        pending.push_linear(PendingInvoke {
+            msg_id: inner_ids[index],
+            container_id: request.msg_id,
+            timestamp_ns: p_ts,
+            body: p_body,
+            reply: p_reply,
+            resent: true,
+        })
+        index += 1u64
+    }
+}
+
+/// Run the invoke actor until every submit handle closes.
+///
+/// The actor owns the client; fork it inside a scope and keep submitting
+/// through shared InvokeHandles from other tasks.
+pub fn run_invoke_actor(move client: bloodmt.Client, rx: std.sync.Channel<InvokeRequest>, config: InvokeConfig) -> InvokeActorReport needs { std.sys.Net, std.tasks.Tasks } {
+    let report = InvokeActorReport {}
+    let max_batch = if config.max_batch == 0u64 { 1u64 } else { config.max_batch }
+    loop {
+        let first = try { rx.recv()? } catch { std.sync.ChannelClosed { .. } => break }
+        let batch: Vec<InvokeRequest> = Vec.new()
+        batch.push_linear(move first)
+        while batch.len() < max_batch {
+            match rx.try_recv() {
+                .Ok(req) => batch.push_linear(move req),
+                .Err(_) => break,
+            }
+        }
+        iv_run_batch(mut client, move batch, config, mut report)
+    }
+    client.close()
+    rx.close()
+    loop {
+        match rx.try_recv() {
+            .Ok(req) => req.reject(move InvokeOutcome.Disconnected),
+            .Err(_) => break,
+        }
+    }
+    report
+}
+
+/// Worker count for pooled invoke: one PoolTasks slot belongs to the
+/// waiting owner, so long-lived workers are capped at width - 1.
+pub fn pool_width(width: u64, requested: u64) -> u64 {
+    if requested == 0u64 || width <= 1u64 { return 1u64 }
+    let cap = width - 1u64
+    if requested < cap { requested } else { cap }
+}
+
+priv fn iv_worker(spec: RpcWorkerSpec, bodies: Vec<Vec<u8>>, timestamp_ns: u64, config: InvokeConfig) -> Vec<InvokeOutcome> needs { std.sys.Net } {
+    let outcomes: Vec<InvokeOutcome> = Vec.new()
+    let connected: Option<bloodmt.Client> = try {
+        Option.Some(bloodmt.Client.connect(spec.addr, spec.port, spec.auth_key, spec.session_id, spec.salt, spec.time_offset_seconds)?)
+    } catch {
+        std.sys.IoError { .. } => Option<bloodmt.Client>.None,
+    }
+    let client = match connected {
+        .Some(c) => c,
+        .None => {
+            for i in 0..bodies.len() { outcomes.push(InvokeOutcome.Disconnected) }
+            return outcomes
+        }
+    }
+    let (handle, rx) = invoke_channel(InvokeConfig { max_batch: config.max_batch, queue_capacity: bodies.len() + 1u64, max_packets: config.max_packets })
+    let handles: Vec<ReplyHandle> = Vec.new()
+    for i in 0..bodies.len() {
+        match handle.submit(timestamp_ns, move bodies[i].clone()) {
+            .Ok(h) => handles.push_linear(move h),
+            .Err(_) => outcomes.push(InvokeOutcome.Disconnected),
+        }
+    }
+    handle.close()
+    // Drain the queue through the same batch core the actor uses.
+    let report = InvokeActorReport {}
+    let max_batch = if config.max_batch == 0u64 { 1u64 } else { config.max_batch }
+    loop {
+        let first = try { rx.recv()? } catch { std.sync.ChannelClosed { .. } => break }
+        let batch: Vec<InvokeRequest> = Vec.new()
+        batch.push_linear(move first)
+        while batch.len() < max_batch {
+            match rx.try_recv() {
+                .Ok(req) => batch.push_linear(move req),
+                .Err(_) => break,
+            }
+        }
+        iv_run_batch(mut client, move batch, config, mut report)
+    }
+    rx.close_drain { move req => req.reject(move InvokeOutcome.Disconnected) }
+    client.close()
+    handles.drain_with { move h => outcomes.push(h.wait()) }
+    outcomes
+}
+
+/// Invoke many bodies concurrently across independent connections.
+///
+/// Bodies are assigned round-robin to at most pool_width(width, specs.len)
+/// workers; outcomes come back in submission order. Each worker pipelines
+/// its share through container batches on its own session.
+pub fn invoke_pooled(specs: Vec<RpcWorkerSpec>, bodies: Vec<Vec<u8>>, timestamp_ns: u64, config: InvokeConfig) -> Vec<InvokeOutcome> needs { std.tasks.Tasks, std.sys.Net } {
+    let outcomes: Vec<InvokeOutcome> = Vec.new()
+    if specs.len() == 0u64 {
+        for i in 0..bodies.len() { outcomes.push(InvokeOutcome.Disconnected) }
+        return outcomes
+    }
+    let workers = pool_width(std.tasks.Tasks.width(), specs.len())
+    let active = if workers < bodies.len() { workers } else if bodies.len() == 0u64 { 1u64 } else { bodies.len() }
+    let per_worker: Vec<Vec<InvokeOutcome>> = std.tasks.run_workers(active, |worker_index: u64| -> Vec<InvokeOutcome> {
+        let mine: Vec<Vec<u8>> = Vec.new()
+        let i = worker_index
+        while i < bodies.len() {
+            mine.push(bodies[i].clone())
+            i += active
+        }
+        iv_worker(specs[worker_index].clone(), mine, timestamp_ns, config)
+    })
+    for i in 0..bodies.len() {
+        let worker = i % active
+        let slot = i / active
+        outcomes.push(per_worker[worker][slot].clone())
+    }
+    outcomes
+}

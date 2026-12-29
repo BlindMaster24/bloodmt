@@ -25,6 +25,7 @@ batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 265 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 271 tests, closure 1,291 structs / 150 unions/enums.
+batch. Current `main`: 265 tests, closure 1,291 structs / 150 unions/enums.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
@@ -59,6 +60,7 @@ batch. Current `main`: 271 tests, closure 1,291 structs / 150 unions/enums.
 - [x] Parallel download with fileref recovery: `parallel_download_file` (width - 1 concurrency, per-worker CDN redirect/reupload, final hash verification, FILE_REFERENCE_EXPIRED recovery via refreshed location); 267 tests.
 - [x] QR login flow: pure state machine plus blocking export/poll/import drivers with DC migrate and SRP 2FA handoff; 262 tests.
 - [x] Friendly API layer: IterBuffer-style message/dialog item iterators with limit-aware paging and collect-with-total, send/forward/read/typing/fetch-by-id wrappers; 262 tests.
+- [x] Concurrent pooled invoke first slice: actor-owned session, bounded submit queue with linear reply handles, container batching, msg_id correlation, bad_msg resend-once, disconnect resolution, `invoke_pooled` with width-1 worker cap; 265 tests.
 - [x] Handshake correctness fixes: `HandshakeResult.server_time` carries the ServerDHInnerData value, `dh_gen_retry`/`dh_gen_fail` fail closed instead of finishing with a dead key, `encode_pool` writes keys sorted by DC id; 259 tests.
 - [x] Difference recovery completeness: `recover_updates` resumes from persisted pts/qts/date/seq with per-batch persistence, account/channel TooLong advances and persists pts (dialog pts), persisted-state validation, `unsafe_rpc_next_step` reconciliation; 264 tests.
 - [x] Multi-DC live suite: opt-in unauthenticated probe across DCs (`parse_live_suite_config`/`run_live_suite`/`suite_summary`/`format_suite_report`, `examples/live_multi_dc.blood` with per-DC report and exit codes), offline harness tests; 263 tests.
@@ -69,7 +71,7 @@ batch. Current `main`: 271 tests, closure 1,291 structs / 150 unions/enums.
 
 ## In progress
 
-- [~] Non-blocking/client runtime expansion (blocking reconnect, multi-DC pool and parallel upload done; full async runtime remains).
+- [~] Non-blocking/client runtime expansion (blocking reconnect, multi-DC pool, parallel upload and pooled invoke actor done; ping/keepalive, updates delivery from the actor and typed RPC over it remain).
 
 ## Pending (post-1.1 backlog)
 
