@@ -17,8 +17,17 @@ pub struct TcpTransport {
 
 /// Connect to a server and create a transport with the chosen framing.
 pub fn TcpTransport.connect(addr: u32, port: u16, kind: TransportKind) -> TcpTransport needs { std.sys.Net } fails { std.sys.IoError } {
-    let sa = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port)
+    TcpTransport.connect_addr(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port), kind)?
+}
+
+/// Connect to an IPv4 or IPv6 socket address and create a transport.
+pub fn TcpTransport.connect_addr(sa: std.sys.SocketAddr, kind: TransportKind) -> TcpTransport needs { std.sys.Net } fails { std.sys.IoError } {
     let fd = std.sys.Net.connect(sa, Option.None)?
+    TcpTransport { fd, stream: new_stream(kind), full_seq: 0u32 }
+}
+
+/// Wrap an already-connected socket (for example after a proxy handshake).
+pub fn TcpTransport.from_fd(move fd: std.os.Fd, kind: TransportKind) -> TcpTransport {
     TcpTransport { fd, stream: new_stream(kind), full_seq: 0u32 }
 }
 
@@ -27,6 +36,7 @@ pub fn TcpTransport.send_packet(mut t: TcpTransport, payload: [u8]) -> () needs 
     let frame: Vec<u8> = match t.stream.kind {
         .Abridged => encode_abridged(payload) ?? fail bloodmt.tl.TlError { at: 0u64 }
         .Intermediate => encode_intermediate(payload) ?? fail bloodmt.tl.TlError { at: 0u64 }
+        .RandomizedIntermediate => encode_randomized_intermediate(payload, []) ?? fail bloodmt.tl.TlError { at: 0u64 }
         .Full => {
             let body: Vec<u8> = Vec.new()
             for i in 0..payload.len { body.push(payload[i]) }

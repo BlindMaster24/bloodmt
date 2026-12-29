@@ -9,7 +9,12 @@ pub struct ObfuscatedClient {
 
 /// Connect via obfuscated2 TCP (abridged framing inside AES-CTR).
 pub fn ObfuscatedClient.connect(addr: u32, port: u16, auth_key: Vec<u8>, random64: [u8], session_id: i64, salt: i64, time_offset_seconds: i64) -> ObfuscatedClient needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
-    let t = bloodmt.transport.ObfuscatedTransport.connect(addr, port, random64)?
+    ObfuscatedClient.connect_addr(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port), auth_key, random64, session_id, salt, time_offset_seconds)?
+}
+
+/// Connect via obfuscated2 TCP to an IPv4 or IPv6 socket address.
+pub fn ObfuscatedClient.connect_addr(sa: std.sys.SocketAddr, auth_key: Vec<u8>, random64: [u8], session_id: i64, salt: i64, time_offset_seconds: i64) -> ObfuscatedClient needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let t = bloodmt.transport.ObfuscatedTransport.connect_addr(sa, random64)?
     ObfuscatedClient { session: bloodmt.mtproto.Session.new(auth_key, session_id, salt, time_offset_seconds), transport: t }
 }
 

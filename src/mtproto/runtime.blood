@@ -1,19 +1,59 @@
 /// Blocking reconnect policy and multi-DC session-pool runtime helpers.
 namespace bloodmt.mtproto
 
-/// Explicit IPv4 endpoint for a DC used by blocking clients.
-@derive(std.Show, std.Eq, Copy)
+/// Explicit IP endpoint for a DC used by blocking clients (IPv4 or IPv6).
+@derive(std.Eq, Copy)
 pub struct DcEndpoint {
     pub dc_id: i32
-    pub addr: u32
+    pub ip: std.sys.IpAddr
     pub port: u16
 }
 
-/// Build a DC endpoint from a DcOption when its host is a valid dotted IPv4 address.
+priv fn dc_ip_unspecified(ip: std.sys.IpAddr) -> bool {
+    match ip {
+        .V4(a) => a.bits() == 0u32,
+        .V6(a) => a == std.sys.Ipv6Addr.UNSPECIFIED,
+    }
+}
+
+/// Build a validated IPv4 DC endpoint from address bits; None for dc_id <= 0,
+/// port 0 or the unspecified address.
+pub fn DcEndpoint.v4(dc_id: i32, addr: u32, port: u16) -> Option<DcEndpoint> {
+    if dc_id <= 0i32 || port == 0u16 || addr == 0u32 { return Option<DcEndpoint>.None }
+    Option.Some(DcEndpoint { dc_id, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.from_bits(addr)), port })
+}
+
+/// Build a validated IPv6 DC endpoint; None for dc_id <= 0, port 0 or the
+/// unspecified address.
+pub fn DcEndpoint.v6(dc_id: i32, addr: std.sys.Ipv6Addr, port: u16) -> Option<DcEndpoint> {
+    if dc_id <= 0i32 || port == 0u16 || addr == std.sys.Ipv6Addr.UNSPECIFIED { return Option<DcEndpoint>.None }
+    Option.Some(DcEndpoint { dc_id, ip: std.sys.IpAddr.V6(addr), port })
+}
+
+/// True when this endpoint is an IPv6 address.
+pub fn DcEndpoint.is_ipv6(ep: DcEndpoint) -> bool {
+    match ep.ip { .V6(_) => true, .V4(_) => false }
+}
+
+/// Socket address for connecting to this endpoint.
+pub fn DcEndpoint.socket_addr(ep: DcEndpoint) -> std.sys.SocketAddr {
+    std.sys.SocketAddr.from_ip(ep.ip, ep.port)
+}
+
+/// Build a DC endpoint from a DcOption whose host is an IPv4 or IPv6 literal
+/// (IPv6 may be bracketed, as in "[2001:db8::1]"). Hostnames and malformed or
+/// unspecified addresses are rejected fail-closed; resolve names explicitly
+/// before constructing an endpoint.
 pub fn DcEndpoint.from_option(option: DcOption) -> Option<DcEndpoint> {
     if option.id <= 0i32 || option.port == 0u16 { return Option<DcEndpoint>.None }
-    let ip = try { std.sys.Ipv4Addr.parse(option.host)? } catch { std.Malformed { .. } => return Option<DcEndpoint>.None }
-    Option.Some(DcEndpoint { dc_id: option.id, addr: ip.bits(), port: option.port })
+    let host = option.host
+    if host.len() >= 2u64 && host.byte(0u64) == '[' {
+        if host.byte(host.len() - 1u64) != ']' { return Option<DcEndpoint>.None }
+        host = host[1u64..host.len() - 1u64]
+    }
+    let ip = try { std.sys.IpAddr.parse(host)? } catch { std.Malformed { .. } => return Option<DcEndpoint>.None }
+    if dc_ip_unspecified(ip) { return Option<DcEndpoint>.None }
+    Option.Some(DcEndpoint { dc_id: option.id, ip, port: option.port })
 }
 
 /// Deterministic reconnect/backoff policy for blocking clients.
@@ -52,7 +92,7 @@ pub fn ReconnectPolicy.delay_for_attempt(policy: ReconnectPolicy, attempt: u32) 
     Option.Some(delay)
 }
 
-/// Multi-DC blocking client factory combining a SessionPool with an IPv4 endpoint table.
+/// Multi-DC blocking client factory combining a SessionPool with an IP endpoint table.
 pub struct DcPool {
     pub sessions: SessionPool
     pub endpoints: Map<i32, DcEndpoint>
@@ -64,12 +104,12 @@ pub fn DcPool.new(main_dc: i32, media_dc: i32) -> DcPool {
 
 /// Store a validated endpoint (dc_id > 0 and port > 0); false if invalid.
 pub fn DcPool.set_endpoint(mut p: DcPool, endpoint: DcEndpoint) -> bool {
-    if endpoint.dc_id <= 0i32 || endpoint.port == 0u16 { return false }
+    if endpoint.dc_id <= 0i32 || endpoint.port == 0u16 || dc_ip_unspecified(endpoint.ip) { return false }
     p.endpoints.insert(endpoint.dc_id, endpoint)
     true
 }
 
-/// Store a DcOption endpoint when its host parses as IPv4; false if invalid.
+/// Store a DcOption endpoint when its host parses as an IP literal; false if invalid.
 pub fn DcPool.set_option(mut p: DcPool, option: DcOption) -> bool {
     match DcEndpoint.from_option(option) {
         .Some(ep) => p.set_endpoint(ep),
@@ -86,7 +126,7 @@ pub fn DcPool.endpoint(p: DcPool, dc_id: i32) -> Option<DcEndpoint> {
 pub fn DcPool.connect(p: DcPool, dc_id: i32, session_id: i64, salt: i64, time_offset_seconds: i64) -> Option<bloodmt.Client> needs { std.sys.Net } fails { std.sys.IoError } {
     let key = p.sessions.auth_key(dc_id) ?? return Option<bloodmt.Client>.None
     let ep = p.endpoint(dc_id) ?? return Option<bloodmt.Client>.None
-    let client = bloodmt.Client.connect(ep.addr, ep.port, key, session_id, salt, time_offset_seconds)?
+    let client = bloodmt.Client.connect_addr(ep.socket_addr(), key, session_id, salt, time_offset_seconds)?
     Option.Some(client)
 }
 
@@ -105,7 +145,7 @@ pub fn DcPool.connect_upload(p: DcPool, session_id: i64, salt: i64, time_offset_
 /// Reconnect an existing Client using the stored endpoint for dc_id and policy (session state preserved).
 pub fn DcPool.reconnect_client(p: DcPool, mut c: bloodmt.Client, dc_id: i32, policy: ReconnectPolicy = ReconnectPolicy {}) -> bool needs { std.sys.Net, std.sys.Clock } {
     let ep = p.endpoint(dc_id) ?? return false
-    bloodmt.Client.reconnect_with_policy(mut c, ep.addr, ep.port, policy)
+    bloodmt.Client.reconnect_with_policy_addr(mut c, ep.socket_addr(), policy)
 }
 
 /// Connect a blocking Client with safe connection-setup retries under policy.
@@ -120,7 +160,7 @@ pub fn DcPool.connect_with_policy(p: DcPool, dc_id: i32, session_id: i64, salt: 
             std.time.sleep(std.time.Duration { ns: (delay * 1_000_000u64).to_i64() })
         }
         let maybe: Option<bloodmt.Client> = try {
-            Option.Some(bloodmt.Client.connect(ep.addr, ep.port, key, session_id, salt, time_offset_seconds)?)
+            Option.Some(bloodmt.Client.connect_addr(ep.socket_addr(), key, session_id, salt, time_offset_seconds)?)
         } catch {
             std.sys.IoError { .. } => Option<bloodmt.Client>.None,
         }
@@ -136,5 +176,5 @@ pub fn DcPool.connect_with_policy(p: DcPool, dc_id: i32, session_id: i64, salt: 
 /// Run a reconnect-aware RPC using the endpoint stored for dc_id in the pool.
 pub fn DcPool.rpc_reconnecting(p: DcPool, mut c: bloodmt.Client, dc_id: i32, policy: ReconnectPolicy, timestamp_ns: u64, body: [u8], retry_safe: bool) -> bloodmt.RpcReconnectOutcome needs { std.sys.Net, std.sys.Clock } fails { bloodmt.tl.TlError } {
     let ep = p.endpoint(dc_id) ?? return bloodmt.RpcReconnectOutcome.NoEndpoint
-    bloodmt.Client.rpc_reconnecting(mut c, ep.addr, ep.port, policy, timestamp_ns, body, retry_safe)?
+    bloodmt.Client.rpc_reconnecting_addr(mut c, ep.socket_addr(), policy, timestamp_ns, body, retry_safe)?
 }

@@ -1,0 +1,489 @@
+/// SOCKS5 and HTTP CONNECT proxy support for blocking TCP transports.
+///
+/// Pure handshake codecs are separated from socket I/O: encode/parse helpers
+/// validate fail-closed and never guess, `connect_via` is the only function
+/// that touches the network. Proxy credentials are never logged or included
+/// in errors.
+namespace bloodmt.transport
+
+/// Proxy protocol spoken to the proxy server.
+@derive(std.Eq, Copy)
+pub enum ProxyKind {
+    Socks5
+    HttpConnect
+}
+
+/// Validated proxy configuration. Build with `ProxyConfig.socks5`,
+/// `ProxyConfig.socks5_auth`, `ProxyConfig.http` or `ProxyConfig.http_auth`;
+/// struct literals are re-validated by `connect_via` before any I/O.
+pub struct ProxyConfig {
+    pub kind: ProxyKind
+    pub host: str
+    pub port: u16
+    pub username: Option<str> = Option.None
+    pub password: Option<str> = Option.None
+}
+
+/// Target of a proxied connection: an IP socket address or a domain name the
+/// proxy resolves (SOCKS5 domain form / HTTP CONNECT authority).
+pub enum ProxyTarget {
+    Ip(std.sys.SocketAddr)
+    Domain { host: str, port: u16 }
+}
+
+/// Outcome of parsing a proxy handshake reply from a byte buffer.
+@derive(std.Eq, Copy)
+pub enum ProxyReply {
+    /// Handshake step accepted; `consumed` bytes belong to the reply, any
+    /// remaining bytes are already tunneled stream data.
+    Ok { consumed: u64 }
+    /// Valid prefix; read more bytes.
+    NeedMore
+    /// Malformed reply; fail closed.
+    Invalid
+    /// Well-formed refusal (SOCKS5 reply code or HTTP status).
+    Rejected { code: u32 }
+}
+
+priv fn px_str(data: [u8]) -> Option<str> {
+    try { Option.Some(std.bytes.to_str(data)?) } catch { std.Malformed { .. } => Option<str>.None }
+}
+
+priv fn px_is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+priv fn px_is_alpha(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
+
+/// Hostname syntax: dot-separated labels of letters/digits/hyphens, labels
+/// 1..63 bytes not starting or ending with a hyphen, total <= 253 bytes.
+/// Purely numeric dotted strings are rejected here (they must parse as IPv4).
+pub fn valid_proxy_hostname(host: str) -> bool {
+    if host.len() == 0u64 || host.len() > 253u64 { return false }
+    let label_len: u64 = 0u64
+    let all_numeric_labels = true
+    let label_numeric = true
+    for i in 0..host.len() {
+        let b = host.byte(i)
+        if b == '.' {
+            if label_len == 0u64 || label_len > 63u64 { return false }
+            if host.byte(i - 1u64) == '-' { return false }
+            if !label_numeric { all_numeric_labels = false }
+            label_len = 0u64
+            label_numeric = true
+        } else if px_is_alpha(b) || px_is_digit(b) || b == '-' {
+            if label_len == 0u64 && b == '-' { return false }
+            if !px_is_digit(b) { label_numeric = false }
+            label_len += 1u64
+        } else {
+            return false
+        }
+    }
+    if label_len == 0u64 || label_len > 63u64 { return false }
+    if host.byte(host.len() - 1u64) == '-' { return false }
+    if !label_numeric { all_numeric_labels = false }
+    !all_numeric_labels
+}
+
+/// A proxy host is an IPv4/IPv6 literal (IPv6 optionally bracketed) or a
+/// syntactically valid hostname. Unspecified IPs are rejected.
+pub fn valid_proxy_host(host: str) -> bool {
+    if host.len() == 0u64 { return false }
+    let bare = host
+    if host.byte(0u64) == '[' {
+        if host.len() < 3u64 || host.byte(host.len() - 1u64) != ']' { return false }
+        bare = host[1u64..host.len() - 1u64]
+        let ip = try { std.sys.Ipv6Addr.parse(bare)? } catch { std.Malformed { .. } => return false }
+        return ip != std.sys.Ipv6Addr.UNSPECIFIED
+    }
+    let has_colon = false
+    for i in 0..host.len() { if host.byte(i) == ':' { has_colon = true } }
+    if has_colon {
+        let ip = try { std.sys.Ipv6Addr.parse(host)? } catch { std.Malformed { .. } => return false }
+        return ip != std.sys.Ipv6Addr.UNSPECIFIED
+    }
+    let v4 = try { std.sys.Ipv4Addr.parse(host)? } catch { std.Malformed { .. } => return valid_proxy_hostname(host) }
+    v4.bits() != 0u32
+}
+
+priv fn px_valid_credential(s: str) -> bool {
+    if s.len() == 0u64 || s.len() > 255u64 { return false }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b < 0x20u8 || b == 0x7fu8 { return false }
+    }
+    true
+}
+
+/// Full validation of a proxy configuration, applied by every constructor
+/// and again by `connect_via` (struct literals cannot bypass it).
+pub fn ProxyConfig.is_valid(c: ProxyConfig) -> bool {
+    if c.port == 0u16 || !valid_proxy_host(c.host) { return false }
+    match c.username {
+        .Some(u) => if !px_valid_credential(u) { return false },
+        .None => {}
+    }
+    match c.password {
+        .Some(p) => {
+            if !px_valid_credential(p) { return false }
+            if c.username is .None { return false }
+        }
+        .None => if c.username is .Some(_) { return false },
+    }
+    true
+}
+
+priv fn px_config(kind: ProxyKind, host: str, port: u16, username: Option<str>, password: Option<str>) -> Option<ProxyConfig> {
+    let c = ProxyConfig { kind, host: host.clone(), port, username: username.clone(), password: password.clone() }
+    if c.is_valid() { Option.Some(c) } else { Option<ProxyConfig>.None }
+}
+
+/// SOCKS5 proxy without authentication.
+pub fn ProxyConfig.socks5(host: str, port: u16) -> Option<ProxyConfig> {
+    px_config(ProxyKind.Socks5, host, port, Option.None, Option.None)
+}
+
+/// SOCKS5 proxy with RFC 1929 username/password authentication.
+pub fn ProxyConfig.socks5_auth(host: str, port: u16, username: str, password: str) -> Option<ProxyConfig> {
+    px_config(ProxyKind.Socks5, host, port, Option.Some(username.clone()), Option.Some(password.clone()))
+}
+
+/// HTTP CONNECT proxy without authentication.
+pub fn ProxyConfig.http(host: str, port: u16) -> Option<ProxyConfig> {
+    px_config(ProxyKind.HttpConnect, host, port, Option.None, Option.None)
+}
+
+/// HTTP CONNECT proxy with Basic authentication.
+pub fn ProxyConfig.http_auth(host: str, port: u16, username: str, password: str) -> Option<ProxyConfig> {
+    px_config(ProxyKind.HttpConnect, host, port, Option.Some(username.clone()), Option.Some(password.clone()))
+}
+
+/// Validate a proxy target (nonzero port, non-unspecified IP or valid domain).
+pub fn ProxyTarget.is_valid(t: ProxyTarget) -> bool {
+    match t {
+        .Ip(sa) => {
+            if sa.port() == 0u16 { return false }
+            match sa.ip() {
+                .V4(a) => a.bits() != 0u32,
+                .V6(a) => a != std.sys.Ipv6Addr.UNSPECIFIED,
+            }
+        }
+        .Domain { host, port } => port != 0u16 && valid_proxy_hostname(host),
+    }
+}
+
+priv fn px_push_str(mut out: Vec<u8>, s: str) {
+    for i in 0..s.len() { out.push(s.byte(i)) }
+}
+
+priv fn px_push_port(mut out: Vec<u8>, port: u16) {
+    out.push((port >> 8u16).to_u8())
+    out.push((port & 0xFFu16).to_u8())
+}
+
+/// SOCKS5 greeting offering no-auth and/or username/password.
+pub fn socks5_greeting(with_auth: bool) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    out.push(0x05u8)
+    if with_auth {
+        out.push(0x02u8)
+        out.push(0x00u8)
+        out.push(0x02u8)
+    } else {
+        out.push(0x01u8)
+        out.push(0x00u8)
+    }
+    out
+}
+
+/// Parse the SOCKS5 method-selection reply. Returns the chosen method
+/// (0x00 no-auth, 0x02 username/password) via `Ok` consumed=2 and the method
+/// in `Rejected` code form is not used; use `socks5_greeting_method`.
+pub fn socks5_parse_greeting(bytes: [u8], with_auth: bool) -> ProxyReply {
+    if bytes.len < 2u64 { return ProxyReply.NeedMore }
+    if bytes[0] != 0x05u8 { return ProxyReply.Invalid }
+    let method = bytes[1]
+    if method == 0xFFu8 { return ProxyReply.Rejected { code: 0xFFu32 } }
+    if method == 0x00u8 { return ProxyReply.Ok { consumed: 2u64 } }
+    if method == 0x02u8 && with_auth { return ProxyReply.Ok { consumed: 2u64 } }
+    ProxyReply.Invalid
+}
+
+/// Chosen SOCKS5 auth method from a greeting reply, if it parsed Ok.
+pub fn socks5_greeting_method(bytes: [u8]) -> Option<u8> {
+    if bytes.len < 2u64 || bytes[0] != 0x05u8 { return Option<u8>.None }
+    Option.Some(bytes[1])
+}
+
+/// RFC 1929 username/password sub-negotiation request.
+pub fn socks5_auth_request(username: str, password: str) -> Option<Vec<u8>> {
+    if !px_valid_credential(username) || !px_valid_credential(password) { return Option<Vec<u8>>.None }
+    let out: Vec<u8> = Vec.new()
+    out.push(0x01u8)
+    out.push(username.len().to_u8())
+    px_push_str(mut out, username)
+    out.push(password.len().to_u8())
+    px_push_str(mut out, password)
+    Option.Some(out)
+}
+
+/// Parse the RFC 1929 auth reply (version 1, status 0 = success).
+pub fn socks5_parse_auth(bytes: [u8]) -> ProxyReply {
+    if bytes.len < 2u64 { return ProxyReply.NeedMore }
+    if bytes[0] != 0x01u8 { return ProxyReply.Invalid }
+    if bytes[1] != 0x00u8 { return ProxyReply.Rejected { code: bytes[1].to_u32() } }
+    ProxyReply.Ok { consumed: 2u64 }
+}
+
+/// SOCKS5 CONNECT request for an IP or domain target.
+pub fn socks5_connect_request(target: ProxyTarget) -> Option<Vec<u8>> {
+    if !target.is_valid() { return Option<Vec<u8>>.None }
+    let out: Vec<u8> = Vec.new()
+    out.push(0x05u8)
+    out.push(0x01u8)
+    out.push(0x00u8)
+    match target {
+        .Ip(sa) => {
+            match sa.ip() {
+                .V4(a) => {
+                    out.push(0x01u8)
+                    let octets = a.octets()
+                    for i in 0..4u64 { out.push(octets[i]) }
+                }
+                .V6(a) => {
+                    out.push(0x04u8)
+                    let octets = a.octets()
+                    for i in 0..16u64 { out.push(octets[i]) }
+                }
+            }
+            px_push_port(mut out, sa.port())
+        }
+        .Domain { host, port } => {
+            if host.len() > 255u64 { return Option<Vec<u8>>.None }
+            out.push(0x03u8)
+            out.push(host.len().to_u8())
+            px_push_str(mut out, host)
+            px_push_port(mut out, port)
+        }
+    }
+    Option.Some(out)
+}
+
+/// Parse the SOCKS5 CONNECT reply, validating version, reserved byte,
+/// address type and bound address length fail-closed.
+pub fn socks5_parse_connect(bytes: [u8]) -> ProxyReply {
+    if bytes.len < 4u64 { return ProxyReply.NeedMore }
+    if bytes[0] != 0x05u8 || bytes[2] != 0x00u8 { return ProxyReply.Invalid }
+    let addr_len: u64 = match bytes[3] {
+        0x01u8 => 4u64,
+        0x04u8 => 16u64,
+        0x03u8 => {
+            if bytes.len < 5u64 { return ProxyReply.NeedMore }
+            if bytes[4] == 0u8 { return ProxyReply.Invalid }
+            1u64 + bytes[4].to_u64()
+        }
+        _ => return ProxyReply.Invalid,
+    }
+    let total = 4u64 + addr_len + 2u64
+    if bytes.len < total { return ProxyReply.NeedMore }
+    if bytes[1] != 0x00u8 { return ProxyReply.Rejected { code: bytes[1].to_u32() } }
+    ProxyReply.Ok { consumed: total }
+}
+
+priv const PX_B64: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+/// Standard base64 encoding (with padding) for HTTP Basic credentials.
+pub fn base64_encode(data: [u8]) -> str {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i < data.len {
+        let b0 = data[i].to_u32()
+        let b1 = if i + 1u64 < data.len { data[i + 1u64].to_u32() } else { 0u32 }
+        let b2 = if i + 2u64 < data.len { data[i + 2u64].to_u32() } else { 0u32 }
+        out.push(PX_B64.byte(((b0 >> 2u32) & 0x3Fu32).to_u64()))
+        out.push(PX_B64.byte((((b0 << 4u32) | (b1 >> 4u32)) & 0x3Fu32).to_u64()))
+        if i + 1u64 < data.len {
+            out.push(PX_B64.byte((((b1 << 2u32) | (b2 >> 6u32)) & 0x3Fu32).to_u64()))
+        } else {
+            out.push('=')
+        }
+        if i + 2u64 < data.len {
+            out.push(PX_B64.byte((b2 & 0x3Fu32).to_u64()))
+        } else {
+            out.push('=')
+        }
+        i += 3u64
+    }
+    px_str(out.view_of()) ?? ""
+}
+
+priv fn px_authority(target: ProxyTarget) -> Option<str> {
+    match target {
+        .Ip(sa) => Option.Some(sa.text()),
+        .Domain { host, port } => Option.Some("${host}:${port}"),
+    }
+}
+
+/// HTTP CONNECT request. Credentials, when present, go in a Basic
+/// Proxy-Authorization header; the target authority is validated first so
+/// no CR/LF can be smuggled into the request line.
+pub fn http_connect_request(config: ProxyConfig, target: ProxyTarget) -> Option<Vec<u8>> {
+    if config.kind != ProxyKind.HttpConnect || !config.is_valid() || !target.is_valid() {
+        return Option<Vec<u8>>.None
+    }
+    let authority = px_authority(target) ?? return Option<Vec<u8>>.None
+    let text = "CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n"
+    match config.username {
+        .Some(user) => {
+            let pass = config.password ?? return Option<Vec<u8>>.None
+            let raw: Vec<u8> = Vec.new()
+            px_push_str(mut raw, user)
+            raw.push(':')
+            px_push_str(mut raw, pass)
+            text = "${text}Proxy-Authorization: Basic ${base64_encode(raw.view_of())}\r\n"
+        }
+        .None => {}
+    }
+    text = "${text}\r\n"
+    let out: Vec<u8> = Vec.new()
+    px_push_str(mut out, text)
+    Option.Some(out)
+}
+
+/// Parse an HTTP CONNECT response: only a 2xx status with a complete header
+/// block (<= 16 KiB) is accepted; anything else is rejected or invalid.
+pub fn http_parse_connect(bytes: [u8]) -> ProxyReply {
+    if bytes.len > 16384u64 { return ProxyReply.Invalid }
+    let end: u64 = 0u64
+    let found = false
+    let i: u64 = 0u64
+    while i + 4u64 <= bytes.len {
+        if bytes[i] == '\r' && bytes[i + 1u64] == '\n' && bytes[i + 2u64] == '\r' && bytes[i + 3u64] == '\n' {
+            end = i + 4u64
+            found = true
+            break
+        }
+        i += 1u64
+    }
+    if !found {
+        if bytes.len >= 16384u64 { return ProxyReply.Invalid }
+        return ProxyReply.NeedMore
+    }
+    // Status line: HTTP/1.x SP 3-digit code (SP reason)? CRLF
+    if end < 12u64 { return ProxyReply.Invalid }
+    if bytes[0] != 'H' || bytes[1] != 'T' || bytes[2] != 'T' || bytes[3] != 'P' || bytes[4] != '/' {
+        return ProxyReply.Invalid
+    }
+    if bytes[5] != '1' || bytes[6] != '.' || !px_is_digit(bytes[7]) || bytes[8] != ' ' {
+        return ProxyReply.Invalid
+    }
+    if !px_is_digit(bytes[9]) || !px_is_digit(bytes[10]) || !px_is_digit(bytes[11]) {
+        return ProxyReply.Invalid
+    }
+    let code = (bytes[9] - '0').to_u32() * 100u32 + (bytes[10] - '0').to_u32() * 10u32 + (bytes[11] - '0').to_u32()
+    if end > 12u64 && bytes[12] != ' ' && bytes[12] != '\r' { return ProxyReply.Invalid }
+    if code < 200u32 || code >= 300u32 { return ProxyReply.Rejected { code } }
+    ProxyReply.Ok { consumed: end }
+}
+
+priv fn px_resolve_proxy(config: ProxyConfig) -> Option<std.sys.SocketAddr> {
+    let bare = config.host
+    if bare.len() >= 2u64 && bare.byte(0u64) == '[' {
+        bare = bare[1u64..bare.len() - 1u64]
+    }
+    let ip = try { std.sys.IpAddr.parse(bare)? } catch { std.Malformed { .. } => std.sys.IpAddr.V4(std.sys.Ipv4Addr.UNSPECIFIED) }
+    match ip {
+        .V4(a) => if a.bits() != 0u32 { return Option.Some(std.sys.SocketAddr.from_ip(ip, config.port)) },
+        .V6(_) => return Option.Some(std.sys.SocketAddr.from_ip(ip, config.port)),
+    }
+    let hosts: Vec<str> = Vec.new()
+    hosts.push(config.host.clone())
+    let addrs = try { std.sys.SocketAddr.from_dns(hosts, config.port)? } catch { std.Malformed { .. } => return Option<std.sys.SocketAddr>.None }
+    if addrs.len() == 0u64 { return Option<std.sys.SocketAddr>.None }
+    Option.Some(addrs[0])
+}
+
+priv fn px_read_reply(fd: std.os.Fd, mut buf: Vec<u8>, parse_kind: u8, with_auth: bool) -> ProxyReply needs { std.sys.Net } fails { std.sys.IoError } {
+    loop {
+        let status = match parse_kind {
+            0u8 => socks5_parse_greeting(buf.view_of(), with_auth),
+            1u8 => socks5_parse_auth(buf.view_of()),
+            2u8 => socks5_parse_connect(buf.view_of()),
+            _ => http_parse_connect(buf.view_of()),
+        }
+        match status {
+            .NeedMore => {
+                if buf.len() >= 16384u64 { return ProxyReply.Invalid }
+                let scratch = std.bytes.Bytes.new()
+                let n = std.sys.Net.recv(fd, mut scratch)?
+                if n == 0u64 { return ProxyReply.Invalid }
+                for i in 0..scratch.view_of().len { buf.push(scratch.view_of()[i]) }
+            }
+            _ => return status,
+        }
+    }
+}
+
+priv fn px_drain(buf: Vec<u8>, consumed: u64) -> Vec<u8> {
+    let rest: Vec<u8> = Vec.new()
+    for i in consumed..buf.len() { rest.push(buf[i]) }
+    rest
+}
+
+/// Connect to `target` through the proxy and return a framed transport.
+/// Any bytes the proxy already tunneled past its handshake reply are kept in
+/// the transport stream buffer. Invalid configuration, malformed replies and
+/// refusals fail closed (TlError) without leaking credentials.
+pub fn connect_via(config: ProxyConfig, target: ProxyTarget, kind: TransportKind) -> TcpTransport needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    if !config.is_valid() || !target.is_valid() { fail bloodmt.tl.TlError { at: 0u64 } }
+    let proxy_addr = px_resolve_proxy(config) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    let fd = std.sys.Net.connect(proxy_addr, Option.None)?
+    let leftover = try {
+        px_handshake(fd, config, target)?
+    } catch {
+        e => {
+            std.sys.Net.close_quiet(move fd)
+            fail e
+        }
+    }
+    let transport = TcpTransport.from_fd(move fd, kind)
+    push_bytes(mut transport.stream, leftover.view_of())
+    transport
+}
+
+priv fn px_handshake(fd: std.os.Fd, config: ProxyConfig, target: ProxyTarget) -> Vec<u8> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let leftover: Vec<u8> = Vec.new()
+    {
+        match config.kind {
+            .Socks5 => {
+                let with_auth = config.username is .Some(_)
+                std.sys.Net.send(fd, socks5_greeting(with_auth))?
+                let buf: Vec<u8> = Vec.new()
+                let greeting = px_read_reply(fd, mut buf, 0u8, with_auth)?
+                let consumed = match greeting { .Ok { consumed } => consumed, _ => fail bloodmt.tl.TlError { at: 0u64 } }
+                let method = socks5_greeting_method(buf.view_of()) ?? fail bloodmt.tl.TlError { at: 0u64 }
+                leftover = px_drain(buf, consumed)
+                if method == 0x02u8 {
+                    let user = config.username ?? fail bloodmt.tl.TlError { at: 0u64 }
+                    let pass = config.password ?? fail bloodmt.tl.TlError { at: 0u64 }
+                    let req = socks5_auth_request(user, pass) ?? fail bloodmt.tl.TlError { at: 0u64 }
+                    std.sys.Net.send(fd, req)?
+                    let auth = px_read_reply(fd, mut leftover, 1u8, with_auth)?
+                    let used = match auth { .Ok { consumed } => consumed, _ => fail bloodmt.tl.TlError { at: 0u64 } }
+                    leftover = px_drain(leftover, used)
+                }
+                let req = socks5_connect_request(target) ?? fail bloodmt.tl.TlError { at: 0u64 }
+                std.sys.Net.send(fd, req)?
+                let reply = px_read_reply(fd, mut leftover, 2u8, with_auth)?
+                let used = match reply { .Ok { consumed } => consumed, _ => fail bloodmt.tl.TlError { at: 0u64 } }
+                leftover = px_drain(leftover, used)
+            }
+            .HttpConnect => {
+                let req = http_connect_request(config, target) ?? fail bloodmt.tl.TlError { at: 0u64 }
+                std.sys.Net.send(fd, req)?
+                let buf: Vec<u8> = Vec.new()
+                let reply = px_read_reply(fd, mut buf, 3u8, false)?
+                let used = match reply { .Ok { consumed } => consumed, _ => fail bloodmt.tl.TlError { at: 0u64 } }
+                leftover = px_drain(buf, used)
+            }
+        }
+    }
+    leftover
+}

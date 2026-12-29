@@ -4,7 +4,7 @@
 
 MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood) programming language, pinned to Telegram API layer **237** and built on **Blood 0.0.26**.
 
-`bloodmt` provides deterministic Telegram TL codecs, MTProto cryptography, authentication handshakes, TCP transports (including obfuscated2), an encrypted session layer, updates state persistence and high-level blocking clients.
+`bloodmt` provides deterministic Telegram TL codecs, MTProto cryptography, authentication handshakes, TCP transports (including obfuscated2, SOCKS5/HTTP CONNECT proxies and MTProxy), an encrypted session layer, updates state persistence and high-level blocking clients.
 
 ## Status
 
@@ -14,6 +14,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 `v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **262 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 `v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **265 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 `v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **262 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **271 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -51,7 +52,7 @@ The crypto and network layers are implemented from published specifications and 
 ### Session and MTProto messages
 - Encrypted RPC requests/decoding, RPC results and errors, containers (`encode_container`, `next_container`), acknowledgements (`msgs_ack`), bad server salt, bad message notifications, future salts, time-offset adjustment.
 - Ping/pong, `new_session_created` events and server packet encoding for fake servers/tests.
-- Binary persistence for sessions, `SessionPool` (with file helpers) and production/test DC option tables; `DcEndpoint` and `DcPool` map pooled auth keys to IPv4 endpoints for blocking multi-DC connects and pooled reconnects; `ReconnectPolicy` provides deterministic validated backoff schedules.
+- Binary persistence for sessions, `SessionPool` (with file helpers) and production/test DC option tables; `DcEndpoint` and `DcPool` map pooled auth keys to IPv4/IPv6 endpoints for blocking multi-DC connects and pooled reconnects; `ReconnectPolicy` provides deterministic validated backoff schedules.
 
 ### Updates and clients
 - `UpdatesState` helpers (`check_pts`, `advance_pts`, `check_seq`, `advance_seq`, `advance_date`) with binary and file persistence.
@@ -143,7 +144,7 @@ let value = r.read_i64()?
 | `src/tl/` | TL `Reader`/`Writer` and scalar codec helpers |
 | `src/generated/` | Generated TL codecs (`api.blood`, `mtproto.blood`) — never edit by hand |
 | `src/crypto/` | AES modes, MTProto 2.0 crypto, RSA, BigInt math, constant-time helpers |
-| `src/transport/` | Framing, `TcpTransport`, obfuscated2 streams and transport |
+| `src/transport/` | Framing, `TcpTransport`, obfuscated2, SOCKS5/HTTP proxy and MTProxy transports |
 | `src/mtproto/` | Session, envelopes, containers, salts, msg ids, errors, DC options, pool, persistence |
 | `src/auth/` | DH handshake, exchange helpers, auth request builders, login flow orchestration |
 | `src/updates/` | Updates state, persistence, difference builders and blocking updates runtime |

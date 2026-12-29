@@ -130,6 +130,40 @@ pub fn decode_intermediate(bytes: [u8]) -> DecodeStatus {
     DecodeStatus.Frame { payload, consumed: 4u64 + n }
 }
 
+/// Encode with randomized intermediate framing: intermediate length prefix
+/// over payload plus 0..3 padding bytes (dd-secret MTProxy). Padding content
+/// is caller-supplied so encoding stays deterministic under test.
+pub fn encode_randomized_intermediate(payload: [u8], padding: [u8]) -> Option<Vec<u8>> {
+    if payload.len == 0u64 || payload.len % 4u64 != 0u64 || padding.len > 3u64 { return Option<Vec<u8>>.None }
+    if payload.len + padding.len > MAX_FRAME_BYTES { return Option<Vec<u8>>.None }
+    let body: Vec<u8> = Vec.new()
+    for i in 0..payload.len { body.push(payload[i]) }
+    for i in 0..padding.len { body.push(padding[i]) }
+    let out: Vec<u8> = Vec.new()
+    let n = body.len()
+    out.push((n & 0xFFu64).to_u8())
+    out.push(((n >> 8u64) & 0xFFu64).to_u8())
+    out.push(((n >> 16u64) & 0xFFu64).to_u8())
+    out.push(((n >> 24u64) & 0xFFu64).to_u8())
+    for i in 0..n { out.push(body[i]) }
+    .Some(out)
+}
+
+/// Decode one randomized intermediate frame, trimming the 0..3 padding bytes
+/// implied by the length modulo 4. Payloads that would trim to empty or a
+/// non-multiple-of-4 MTProto packet are invalid.
+pub fn decode_randomized_intermediate(bytes: [u8]) -> DecodeStatus {
+    if bytes.len < 4u64 { return DecodeStatus.NeedMore }
+    let n = bytes[0].to_u64() | (bytes[1].to_u64() << 8u64) | (bytes[2].to_u64() << 16u64) | (bytes[3].to_u64() << 24u64)
+    if n == 0u64 || n > MAX_FRAME_BYTES { return DecodeStatus.Invalid }
+    if bytes.len < 4u64 + n { return DecodeStatus.NeedMore }
+    let payload_len = n - (n % 4u64)
+    if payload_len == 0u64 { return DecodeStatus.Invalid }
+    let payload: Vec<u8> = Vec.new()
+    for i in 0..payload_len { payload.push(bytes[4u64 + i]) }
+    DecodeStatus.Frame { payload, consumed: 4u64 + n }
+}
+
 /// Encode a full-transport frame with CRC-32.
 pub fn encode_full(frame: FullFrame) -> Option<Vec<u8>> {
     if frame.payload.len() == 0u64 || frame.payload.len() > MAX_FRAME_BYTES || frame.payload.len() % 4u64 != 0u64 { return Option<Vec<u8>>.None }
@@ -181,10 +215,11 @@ pub fn decode_full(bytes: [u8]) -> DecodeStatus {
 }
 
 /// Transport framing mode for a byte stream.
-@derive(Copy)
+@derive(std.Eq, Copy)
 pub enum TransportKind {
     Abridged
     Intermediate
+    RandomizedIntermediate
     Full
 }
 
@@ -209,6 +244,7 @@ pub fn take_frame(mut s: FrameStream) -> DecodeStatus {
     let status = match s.kind {
         .Abridged => decode_abridged(s.buf),
         .Intermediate => decode_intermediate(s.buf),
+        .RandomizedIntermediate => decode_randomized_intermediate(s.buf),
         .Full => decode_full(s.buf),
     }
     match status {

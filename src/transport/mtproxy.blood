@@ -1,0 +1,273 @@
+/// MTProxy secret parsing and obfuscated transport.
+///
+/// Secret forms (hex or base64/base64url text, or raw bytes):
+/// - plain: 16 secret bytes (intermediate/abridged obfuscation);
+/// - `dd` prefix + 16 bytes: randomized intermediate framing;
+/// - `ee` prefix + 16 bytes + domain: fake-TLS. Parsing/validation is
+///   supported, but the fake-TLS handshake itself is not implemented, so
+///   connecting with an `ee` secret fails closed instead of silently
+///   downgrading to plain obfuscation (see docs/PLAN.md).
+///
+/// Header derivation follows the MTProxy obfuscated2 variant: AES-CTR keys
+/// are SHA-256(random slice || secret), bytes 56..60 carry the framing tag
+/// and bytes 60..62 the signed little-endian DC id (negative for media DCs),
+/// then bytes 56..64 are encrypted in place. Telethon/grammers are design
+/// references only; this follows Blood idioms.
+namespace bloodmt.transport
+
+/// Kind of MTProxy secret.
+@derive(std.Eq, Copy)
+pub enum MtProxySecretKind {
+    Plain
+    Randomized
+    FakeTls
+}
+
+/// Parsed MTProxy secret: 16 secret bytes plus kind and fake-TLS domain.
+pub struct MtProxySecret {
+    pub kind: MtProxySecretKind
+    pub secret: Vec<u8>
+    pub domain: Option<str> = Option.None
+}
+
+priv fn mp_str(data: [u8]) -> Option<str> {
+    try { Option.Some(std.bytes.to_str(data)?) } catch { std.Malformed { .. } => Option<str>.None }
+}
+
+priv fn mp_from_bytes(bytes: [u8]) -> Option<MtProxySecret> {
+    if bytes.len == 16u64 {
+        let secret: Vec<u8> = Vec.new()
+        for i in 0..16u64 { secret.push(bytes[i]) }
+        return Option.Some(MtProxySecret { kind: MtProxySecretKind.Plain, secret })
+    }
+    if bytes.len == 17u64 && bytes[0] == 0xDDu8 {
+        let secret: Vec<u8> = Vec.new()
+        for i in 0..16u64 { secret.push(bytes[1u64 + i]) }
+        return Option.Some(MtProxySecret { kind: MtProxySecretKind.Randomized, secret })
+    }
+    if bytes.len > 17u64 && bytes[0] == 0xEEu8 {
+        let secret: Vec<u8> = Vec.new()
+        for i in 0..16u64 { secret.push(bytes[1u64 + i]) }
+        let domain_bytes: Vec<u8> = Vec.new()
+        for i in 17u64..bytes.len { domain_bytes.push(bytes[i]) }
+        let domain = mp_str(domain_bytes.view_of()) ?? return Option<MtProxySecret>.None
+        if !valid_proxy_hostname(domain) { return Option<MtProxySecret>.None }
+        return Option.Some(MtProxySecret { kind: MtProxySecretKind.FakeTls, secret, domain: Option.Some(domain) })
+    }
+    Option<MtProxySecret>.None
+}
+
+/// Parse an MTProxy secret from raw bytes (16 plain, 17 with `dd` prefix,
+/// or `ee` prefix + 16 bytes + ASCII domain). Anything else is rejected.
+pub fn parse_mtproxy_secret_bytes(bytes: [u8]) -> Option<MtProxySecret> {
+    mp_from_bytes(bytes)
+}
+
+priv fn mp_hex_decode(s: str) -> Option<Vec<u8>> {
+    if s.len() == 0u64 || s.len() % 2u64 != 0u64 { return Option<Vec<u8>>.None }
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i < s.len() {
+        let hi = std.enc.hex_nibble(s.byte(i)) ?? return Option<Vec<u8>>.None
+        let lo = std.enc.hex_nibble(s.byte(i + 1u64)) ?? return Option<Vec<u8>>.None
+        out.push((hi << 4u8) | lo)
+        i += 2u64
+    }
+    Option.Some(out)
+}
+
+priv fn mp_b64_value(b: u8) -> Option<u32> {
+    if b >= 'A' && b <= 'Z' { return Option.Some((b - 'A').to_u32()) }
+    if b >= 'a' && b <= 'z' { return Option.Some((b - 'a').to_u32() + 26u32) }
+    if b >= '0' && b <= '9' { return Option.Some((b - '0').to_u32() + 52u32) }
+    if b == '+' || b == '-' { return Option.Some(62u32) }
+    if b == '/' || b == '_' { return Option.Some(63u32) }
+    Option<u32>.None
+}
+
+priv fn mp_base64_decode(s: str) -> Option<Vec<u8>> {
+    let n = s.len()
+    if n == 0u64 { return Option<Vec<u8>>.None }
+    let pad: u64 = 0u64
+    if s.byte(n - 1u64) == '=' { pad += 1u64 }
+    if n >= 2u64 && s.byte(n - 2u64) == '=' { pad += 1u64 }
+    if pad > 0u64 && n % 4u64 != 0u64 { return Option<Vec<u8>>.None }
+    let body_len = n - pad
+    if body_len % 4u64 == 1u64 { return Option<Vec<u8>>.None }
+    let out: Vec<u8> = Vec.new()
+    let acc: u32 = 0u32
+    let acc_bits: u32 = 0u32
+    for i in 0..body_len {
+        let v = mp_b64_value(s.byte(i)) ?? return Option<Vec<u8>>.None
+        acc = (acc << 6u32) | v
+        acc_bits += 6u32
+        if acc_bits >= 8u32 {
+            acc_bits -= 8u32
+            out.push(((acc >> acc_bits) & 0xFFu32).to_u8())
+        }
+    }
+    if acc_bits > 0u32 && (acc & ((1u32 << acc_bits) - 1u32)) != 0u32 {
+        return Option<Vec<u8>>.None
+    }
+    Option.Some(out)
+}
+
+/// Parse an MTProxy secret from hex or base64/base64url text. Hex is tried
+/// first when the text is even-length hex; malformed input, wrong lengths
+/// and invalid fake-TLS domains are rejected fail-closed.
+pub fn parse_mtproxy_secret(s: str) -> Option<MtProxySecret> {
+    if s.len() == 0u64 || s.len() > 512u64 { return Option<MtProxySecret>.None }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b <= 0x20u8 || b == 0x7fu8 { return Option<MtProxySecret>.None }
+    }
+    match mp_hex_decode(s) {
+        .Some(bytes) => return mp_from_bytes(bytes.view_of()),
+        .None => {}
+    }
+    let bytes = mp_base64_decode(s) ?? return Option<MtProxySecret>.None
+    mp_from_bytes(bytes.view_of())
+}
+
+priv fn mp_tag(kind: MtProxySecretKind, framing: TransportKind) -> Option<Vec<u8>> {
+    let tag: Vec<u8> = Vec.new()
+    match kind {
+        .Randomized => {
+            if framing != TransportKind.RandomizedIntermediate { return Option<Vec<u8>>.None }
+            for _ in 0..4u64 { tag.push(0xDDu8) }
+        }
+        .Plain => match framing {
+            .Abridged => for _ in 0..4u64 { tag.push(0xEFu8) },
+            .Intermediate => for _ in 0..4u64 { tag.push(0xEEu8) },
+            _ => return Option<Vec<u8>>.None,
+        },
+        .FakeTls => return Option<Vec<u8>>.None,
+    }
+    Option.Some(tag)
+}
+
+/// Build an MTProxy obfuscated header from 64 random bytes. `dc_id` is the
+/// signed DC id (negative for media DCs) and must be nonzero. Fake-TLS
+/// secrets and framing/kind mismatches return None.
+pub fn init_mtproxy_header(random: [u8], secret: MtProxySecret, dc_id: i32, framing: TransportKind) -> Option<ObfuscatedHeader> {
+    if random.len != 64u64 || secret.secret.len() != 16u64 { return Option<ObfuscatedHeader>.None }
+    if dc_id == 0i32 || dc_id < -32768i32 || dc_id > 32767i32 { return Option<ObfuscatedHeader>.None }
+    let tag = mp_tag(secret.kind, framing) ?? return Option<ObfuscatedHeader>.None
+    if random[0] == 0xEFu8 { return Option<ObfuscatedHeader>.None }
+    let b0 = random[0]
+    let b1 = random[1]
+    let b2 = random[2]
+    let b3 = random[3]
+    if (b0 == 'P' && b1 == 'V' && b2 == 'r' && b3 == 'G')
+        || (b0 == 'G' && b1 == 'E' && b2 == 'T' && b3 == ' ')
+        || (b0 == 'P' && b1 == 'O' && b2 == 'S' && b3 == 'T')
+        || (b0 == 0xEEu8 && b1 == 0xEEu8 && b2 == 0xEEu8 && b3 == 0xEEu8)
+        || (b0 == 0xDDu8 && b1 == 0xDDu8 && b2 == 0xDDu8 && b3 == 0xDDu8) {
+        return Option<ObfuscatedHeader>.None
+    }
+    if random[4] == 0u8 && random[5] == 0u8 && random[6] == 0u8 && random[7] == 0u8 {
+        return Option<ObfuscatedHeader>.None
+    }
+    let enc_seed: Vec<u8> = Vec.new()
+    for i in 8u64..40u64 { enc_seed.push(random[i]) }
+    for i in 0..16u64 { enc_seed.push(secret.secret[i]) }
+    let enc_key = std.crypto.sha256(enc_seed.view_of())
+    let enc_iv: [u8; 16] = [0u8; 16]
+    for j in 0..16u64 { enc_iv[j] = random[40u64 + j] }
+    let reversed: Vec<u8> = Vec.new()
+    let idx: u64 = 55u64
+    loop {
+        reversed.push(random[idx])
+        if idx == 8u64 { break }
+        idx -= 1u64
+    }
+    let dec_seed: Vec<u8> = Vec.new()
+    for i in 0..32u64 { dec_seed.push(reversed[i]) }
+    for i in 0..16u64 { dec_seed.push(secret.secret[i]) }
+    let dec_key = std.crypto.sha256(dec_seed.view_of())
+    let dec_iv: [u8; 16] = [0u8; 16]
+    for j in 0..16u64 { dec_iv[j] = reversed[32u64 + j] }
+    let encrypt = bloodmt.crypto.CtrStream.new(enc_key, enc_iv) ?? return Option<ObfuscatedHeader>.None
+    let decrypt = bloodmt.crypto.CtrStream.new(dec_key, dec_iv) ?? return Option<ObfuscatedHeader>.None
+    let header: Vec<u8> = Vec.new()
+    for i in 0..64u64 { header.push(random[i]) }
+    for j in 0..4u64 { header[56u64 + j] = tag[j] }
+    let dc_bits = dc_id.to_u32()
+    header[60u64] = (dc_bits & 0xFFu32).to_u8()
+    header[61u64] = ((dc_bits >> 8u32) & 0xFFu32).to_u8()
+    let encrypted = bloodmt.crypto.CtrStream.apply(mut encrypt, header.clone()) ?? return Option<ObfuscatedHeader>.None
+    for j in 56u64..64u64 { header[j] = encrypted[j] }
+    Option.Some(ObfuscatedHeader { header, encrypt, decrypt })
+}
+
+/// Blocking MTProxy connection (plain or dd-randomized secret).
+pub struct MtProxyTransport {
+    pub inner: TcpTransport
+    pub encrypt: bloodmt.crypto.CtrStream
+    pub decrypt: bloodmt.crypto.CtrStream
+    pub framing: TransportKind
+}
+
+/// Connect to an MTProxy server at an IPv4/IPv6 socket address and send the
+/// obfuscated header. Fake-TLS (`ee`) secrets fail closed.
+pub fn MtProxyTransport.connect(sa: std.sys.SocketAddr, secret: MtProxySecret, dc_id: i32, random: [u8]) -> MtProxyTransport needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let framing = match secret.kind {
+        .Randomized => TransportKind.RandomizedIntermediate,
+        .Plain => TransportKind.Intermediate,
+        .FakeTls => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    MtProxyTransport.connect_framing(sa, secret, dc_id, random, framing)?
+}
+
+/// MtProxyTransport.connect with explicit framing (abridged/intermediate for
+/// plain secrets; randomized intermediate is required for dd secrets).
+pub fn MtProxyTransport.connect_framing(sa: std.sys.SocketAddr, secret: MtProxySecret, dc_id: i32, random: [u8], framing: TransportKind) -> MtProxyTransport needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let h = init_mtproxy_header(random, secret, dc_id, framing) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    let inner = TcpTransport.connect_addr(sa, framing)?
+    try {
+        std.sys.Net.send(inner.fd, h.header)?
+    } catch { e => {
+        TcpTransport.close(move inner)
+        fail e
+    } }
+    MtProxyTransport { inner, encrypt: h.encrypt, decrypt: h.decrypt, framing }
+}
+
+/// Frame, encrypt and send one packet. For dd secrets `padding` (0..3 bytes)
+/// is appended inside the randomized intermediate frame; pass fresh random
+/// padding in production, fixed padding under test.
+pub fn MtProxyTransport.send_packet_padded(mut t: MtProxyTransport, payload: [u8], padding: [u8]) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let frame = match t.framing {
+        .Abridged => encode_abridged(payload) ?? fail bloodmt.tl.TlError { at: 0u64 },
+        .Intermediate => encode_intermediate(payload) ?? fail bloodmt.tl.TlError { at: 0u64 },
+        .RandomizedIntermediate => encode_randomized_intermediate(payload, padding) ?? fail bloodmt.tl.TlError { at: 0u64 },
+        .Full => fail bloodmt.tl.TlError { at: 0u64 },
+    }
+    let enc = bloodmt.crypto.CtrStream.apply(mut t.encrypt, frame) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    std.sys.Net.send(t.inner.fd, enc)?
+}
+
+/// Frame, encrypt and send one packet without randomized padding.
+pub fn MtProxyTransport.send_packet(mut t: MtProxyTransport, payload: [u8]) -> () needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    t.send_packet_padded(payload, [])?
+}
+
+/// Receive, decrypt and decode one packet.
+pub fn MtProxyTransport.recv_packet(mut t: MtProxyTransport) -> RecvStatus needs { std.sys.Net } fails { std.sys.IoError } {
+    loop {
+        match take_frame(mut t.inner.stream) {
+            .Frame { payload, .. } => return .Frame(payload),
+            .Invalid => return .Invalid,
+            .NeedMore => {}
+        }
+        let scratch = std.bytes.Bytes.new()
+        let n = std.sys.Net.recv(t.inner.fd, mut scratch)?
+        if n == 0u64 { return .Eof }
+        let dec = bloodmt.crypto.CtrStream.apply(mut t.decrypt, scratch.view_of()) ?? return .Invalid
+        push_bytes(mut t.inner.stream, dec.view_of())
+    }
+}
+
+pub fn MtProxyTransport.close(move t: MtProxyTransport) needs { std.sys.Net } {
+    TcpTransport.close(move t.inner)
+}

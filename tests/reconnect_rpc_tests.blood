@@ -213,7 +213,7 @@ test "rpc_reconnecting reports policy exhaustion and connect_with_policy fails c
         assert outcome is .Disconnected { phase: .Response, retry_safe: true, reconnected: false }
         let pool = bloodmt.mtproto.DcPool.new(2i32, 0i32)
         pool.sessions.set_key(2i32, auth.clone())
-        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: dead_port })
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST), port: dead_port })
         let maybe_client = pool.connect_with_policy(2i32, 900i64, 17i64, 0i64, policy)
         match maybe_client {
             .None => assert true,
@@ -234,7 +234,7 @@ test "DcPool endpoint switching reconnects safe RPCs to a replacement endpoint" 
         defer dc_b.close()
         let pool = bloodmt.mtproto.DcPool.new(2i32, 0i32)
         pool.sessions.set_key(2i32, auth.clone())
-        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: dc_a.port })
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST), port: dc_a.port })
         let policy = bloodmt.mtproto.ReconnectPolicy.new(3u32, 0u64, 0u64, 2u32) ?? return
         let client_opt = pool.connect_with_policy(2i32, 900i64, 17i64, 0i64, policy)
         let client = match client_opt {
@@ -242,7 +242,7 @@ test "DcPool endpoint switching reconnects safe RPCs to a replacement endpoint" 
             .None => return,
         }
         defer client.close()
-        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: dc_b.port })
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST), port: dc_b.port })
         let body = bloodmt.mtproto.encode_ping(5i64)
         let reply = rst_bytes([0x99u8, 0xAAu8, 0xBBu8, 0xCCu8])
         let (outcome, ok_a, ok_b) = scope {

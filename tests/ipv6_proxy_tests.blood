@@ -1,0 +1,315 @@
+namespace bloodmt.tests
+
+test "DcEndpoint parses IPv4 and IPv6 DcOption hosts" {
+    let v4 = bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "149.154.167.51", port: 443u16 }) ?? return
+    assert !v4.is_ipv6()
+    assert v4.socket_addr().text() == "149.154.167.51:443"
+    let v6 = bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "2001:db8::1", port: 443u16 }) ?? return
+    assert v6.is_ipv6()
+    assert v6.socket_addr().is_v6()
+    assert v6.socket_addr().port() == 443u16
+    let bracketed = bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "[2001:db8::2]", port: 8443u16 }) ?? return
+    assert bracketed.is_ipv6()
+    assert bracketed.port == 8443u16
+}
+
+test "DcEndpoint rejects malformed hosts and invalid ids fail-closed" {
+    assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "2001:db8:::1", port: 443u16 }) is .None
+    assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "[2001:db8::1", port: 443u16 }) is .None
+    assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "example.com", port: 443u16 }) is .None
+    assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "0.0.0.0", port: 443u16 }) is .None
+    assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "::", port: 443u16 }) is .None
+    assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: -1i32, host: "::1", port: 443u16 }) is .None
+    assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "::1", port: 0u16 }) is .None
+}
+
+test "DcEndpoint constructors validate dc id port and unspecified address" {
+    let ep = bloodmt.mtproto.DcEndpoint.v6(4i32, std.sys.Ipv6Addr.LOCALHOST, 443u16) ?? return
+    assert ep.is_ipv6()
+    assert bloodmt.mtproto.DcEndpoint.v6(0i32, std.sys.Ipv6Addr.LOCALHOST, 443u16) is .None
+    assert bloodmt.mtproto.DcEndpoint.v6(4i32, std.sys.Ipv6Addr.UNSPECIFIED, 443u16) is .None
+    assert bloodmt.mtproto.DcEndpoint.v4(4i32, 0u32, 443u16) is .None
+    let v4 = bloodmt.mtproto.DcEndpoint.v4(4i32, 0x7f000001u32, 443u16) ?? return
+    assert v4.socket_addr().text() == "127.0.0.1:443"
+}
+
+priv fn px_test_str(data: [u8]) -> Option<str> {
+    try { Option.Some(std.bytes.to_str(data)?) } catch { std.Malformed { .. } => Option<str>.None }
+}
+
+priv fn px_hex(bytes: [u8]) -> str {
+    let digits = "0123456789abcdef"
+    let out: Vec<u8> = Vec.new()
+    for i in 0..bytes.len {
+        out.push(digits.byte((bytes[i] >> 4u8).to_u64()))
+        out.push(digits.byte((bytes[i] & 0x0Fu8).to_u64()))
+    }
+    px_test_str(out.view_of()) ?? ""
+}
+
+priv fn px_bytes(hex: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i: u64 = 0u64
+    while i + 2u64 <= hex.len() {
+        let hi = std.enc.hex_nibble(hex.byte(i)) ?? 0u8
+        let lo = std.enc.hex_nibble(hex.byte(i + 1u64)) ?? 0u8
+        out.push((hi << 4u8) | lo)
+        i += 2u64
+    }
+    out
+}
+
+test "ProxyConfig constructors validate host port and credentials fail-closed" {
+    assert bloodmt.transport.ProxyConfig.socks5("127.0.0.1", 1080u16) is .Some(_)
+    assert bloodmt.transport.ProxyConfig.socks5("proxy.example.com", 1080u16) is .Some(_)
+    assert bloodmt.transport.ProxyConfig.socks5("[2001:db8::1]", 1080u16) is .Some(_)
+    assert bloodmt.transport.ProxyConfig.socks5("2001:db8::1", 1080u16) is .Some(_)
+    assert bloodmt.transport.ProxyConfig.socks5("0.0.0.0", 1080u16) is .None
+    assert bloodmt.transport.ProxyConfig.socks5("::", 1080u16) is .None
+    assert bloodmt.transport.ProxyConfig.socks5("bad host", 1080u16) is .None
+    assert bloodmt.transport.ProxyConfig.socks5("-bad.example.com", 1080u16) is .None
+    assert bloodmt.transport.ProxyConfig.socks5("bad..example.com", 1080u16) is .None
+    assert bloodmt.transport.ProxyConfig.socks5("999.1.1.1", 1080u16) is .None
+    assert bloodmt.transport.ProxyConfig.socks5("127.0.0.1", 0u16) is .None
+    assert bloodmt.transport.ProxyConfig.socks5_auth("127.0.0.1", 1080u16, "user", "pass") is .Some(_)
+    assert bloodmt.transport.ProxyConfig.socks5_auth("127.0.0.1", 1080u16, "", "pass") is .None
+    assert bloodmt.transport.ProxyConfig.socks5_auth("127.0.0.1", 1080u16, "us\ner", "pass") is .None
+    assert bloodmt.transport.ProxyConfig.http_auth("127.0.0.1", 8080u16, "user", "p\r\nass") is .None
+    let literal = bloodmt.transport.ProxyConfig { kind: bloodmt.transport.ProxyKind.Socks5, host: "127.0.0.1", port: 1080u16, username: Option.Some("user") }
+    assert !literal.is_valid()
+}
+
+test "SOCKS5 greeting auth and connect codecs validate replies" {
+    assert px_hex(bloodmt.transport.socks5_greeting(false)) == "050100"
+    assert px_hex(bloodmt.transport.socks5_greeting(true)) == "05020002"
+    assert bloodmt.transport.socks5_parse_greeting(px_bytes("0500"), false) == bloodmt.transport.ProxyReply.Ok { consumed: 2u64 }
+    assert bloodmt.transport.socks5_parse_greeting(px_bytes("05ff"), false) is .Rejected(_)
+    assert bloodmt.transport.socks5_parse_greeting(px_bytes("0502"), false) is .Invalid
+    assert bloodmt.transport.socks5_parse_greeting(px_bytes("04"), false) is .NeedMore
+    let auth = bloodmt.transport.socks5_auth_request("user", "pass") ?? return
+    assert px_hex(auth) == "0104757365720470617373"
+    assert bloodmt.transport.socks5_parse_auth(px_bytes("0100")) is .Ok(_)
+    assert bloodmt.transport.socks5_parse_auth(px_bytes("0101")) is .Rejected(_)
+    assert bloodmt.transport.socks5_parse_auth(px_bytes("0500")) is .Invalid
+    let target = bloodmt.transport.ProxyTarget.Ip(std.sys.SocketAddr.localhost(443u16))
+    let req = bloodmt.transport.socks5_connect_request(target) ?? return
+    assert px_hex(req) == "050100017f00000101bb"
+    let v6target = bloodmt.transport.ProxyTarget.Ip(std.sys.SocketAddr.localhost_v6(443u16))
+    let req6 = bloodmt.transport.socks5_connect_request(v6target) ?? return
+    assert px_hex(req6) == "050100040000000000000000000000000000000101bb"
+    let domain = bloodmt.transport.ProxyTarget.Domain { host: "example.com", port: 443u16 }
+    let reqd = bloodmt.transport.socks5_connect_request(domain) ?? return
+    assert px_hex(reqd) == "050100030b6578616d706c652e636f6d01bb"
+    assert bloodmt.transport.socks5_connect_request(bloodmt.transport.ProxyTarget.Domain { host: "bad host", port: 443u16 }) is .None
+    assert bloodmt.transport.socks5_parse_connect(px_bytes("050000017f00000101bb")) == bloodmt.transport.ProxyReply.Ok { consumed: 10u64 }
+    assert bloodmt.transport.socks5_parse_connect(px_bytes("050500017f00000101bb")) is .Rejected(_)
+    assert bloodmt.transport.socks5_parse_connect(px_bytes("050001017f00000101bb")) is .Invalid
+    assert bloodmt.transport.socks5_parse_connect(px_bytes("05000009")) is .Invalid
+    assert bloodmt.transport.socks5_parse_connect(px_bytes("050000017f00")) is .NeedMore
+}
+
+test "HTTP CONNECT request and response parsing fail closed" {
+    let config = bloodmt.transport.ProxyConfig.http_auth("127.0.0.1", 8080u16, "user", "pass") ?? return
+    let target = bloodmt.transport.ProxyTarget.Domain { host: "example.com", port: 443u16 }
+    let req = bloodmt.transport.http_connect_request(config, target) ?? return
+    let text = px_test_str(req.view_of()) ?? return
+    assert text == "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\nProxy-Authorization: Basic dXNlcjpwYXNz\r\n\r\n"
+    assert bloodmt.transport.base64_encode(px_bytes("666f6f626172")) == "Zm9vYmFy"
+    assert bloodmt.transport.http_parse_connect(px_bytes("485454502f312e312032303020436f6e6e656374696f6e2045737461626c69736865640d0a0d0a")) is .Ok(_)
+    assert bloodmt.transport.http_parse_connect(px_bytes("485454502f312e312034303320466f7262696464656e0d0a0d0a")) is .Rejected(_)
+    assert bloodmt.transport.http_parse_connect(px_bytes("485454502f312e31203230300d0a")) is .NeedMore
+    assert bloodmt.transport.http_parse_connect(px_bytes("474554202f20485454502f312e310d0a0d0a")) is .Invalid
+    let socks = bloodmt.transport.ProxyConfig.socks5("127.0.0.1", 1080u16) ?? return
+    assert bloodmt.transport.http_connect_request(socks, target) is .None
+}
+
+test "MTProxy secret parsing accepts plain dd and ee forms and rejects malformed" {
+    let plain = bloodmt.transport.parse_mtproxy_secret("00112233445566778899aabbccddeeff") ?? return
+    assert plain.kind == bloodmt.transport.MtProxySecretKind.Plain
+    assert plain.secret.len() == 16u64
+    let dd = bloodmt.transport.parse_mtproxy_secret("dd00112233445566778899aabbccddeeff") ?? return
+    assert dd.kind == bloodmt.transport.MtProxySecretKind.Randomized
+    assert px_hex(dd.secret) == "00112233445566778899aabbccddeeff"
+    let ee = bloodmt.transport.parse_mtproxy_secret("ee00112233445566778899aabbccddeeff6578616d706c652e636f6d") ?? return
+    assert ee.kind == bloodmt.transport.MtProxySecretKind.FakeTls
+    assert ee.domain == Option.Some("example.com")
+    let b64 = bloodmt.transport.parse_mtproxy_secret("ABEiM0RVZneImaq7zN3u/w==") ?? return
+    assert b64.kind == bloodmt.transport.MtProxySecretKind.Plain
+    assert bloodmt.transport.parse_mtproxy_secret("") is .None
+    assert bloodmt.transport.parse_mtproxy_secret("0011") is .None
+    assert bloodmt.transport.parse_mtproxy_secret("zz112233445566778899aabbccddeeff") is .None
+    assert bloodmt.transport.parse_mtproxy_secret("dd0011") is .None
+    assert bloodmt.transport.parse_mtproxy_secret("ee00112233445566778899aabbccddeeff") is .None
+    assert bloodmt.transport.parse_mtproxy_secret("ee00112233445566778899aabbccddeeff62616420646f6d61696e") is .None
+    assert bloodmt.transport.parse_mtproxy_secret_bytes(px_bytes("00112233")) is .None
+}
+
+priv fn px_random64() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..64u64 { out.push(((i * 29u64 + 11u64) % 256u64).to_u8()) }
+    out
+}
+
+test "MTProxy header carries tag and signed dc id under secret-derived keys" {
+    let secret = bloodmt.transport.parse_mtproxy_secret("00112233445566778899aabbccddeeff") ?? return
+    let random = px_random64()
+    let h = bloodmt.transport.init_mtproxy_header(random.view_of(), secret, -2i32, bloodmt.transport.TransportKind.Intermediate) ?? return
+    assert h.header.len() == 64u64
+    for i in 0..56u64 { assert h.header[i] == random[i] }
+    let seed: Vec<u8> = Vec.new()
+    for i in 8u64..40u64 { seed.push(random[i]) }
+    for i in 0..16u64 { seed.push(secret.secret[i]) }
+    let key = std.crypto.sha256(seed.view_of())
+    let iv: [u8; 16] = [0u8; 16]
+    for j in 0..16u64 { iv[j] = random[40u64 + j] }
+    let dec = bloodmt.crypto.CtrStream.new(key, iv) ?? return
+    let plain = bloodmt.crypto.CtrStream.apply(mut dec, h.header.clone()) ?? return
+    assert plain[56u64] == 0xEEu8 && plain[57u64] == 0xEEu8 && plain[58u64] == 0xEEu8 && plain[59u64] == 0xEEu8
+    assert plain[60u64] == 0xFEu8 && plain[61u64] == 0xFFu8
+    assert bloodmt.transport.init_mtproxy_header(random.view_of(), secret, 0i32, bloodmt.transport.TransportKind.Intermediate) is .None
+    assert bloodmt.transport.init_mtproxy_header(random.view_of(), secret, 2i32, bloodmt.transport.TransportKind.RandomizedIntermediate) is .None
+    let dd = bloodmt.transport.parse_mtproxy_secret("dd00112233445566778899aabbccddeeff") ?? return
+    assert bloodmt.transport.init_mtproxy_header(random.view_of(), dd, 2i32, bloodmt.transport.TransportKind.Intermediate) is .None
+    assert bloodmt.transport.init_mtproxy_header(random.view_of(), dd, 2i32, bloodmt.transport.TransportKind.RandomizedIntermediate) is .Some(_)
+    let ee = bloodmt.transport.parse_mtproxy_secret("ee00112233445566778899aabbccddeeff6578616d706c652e636f6d") ?? return
+    assert bloodmt.transport.init_mtproxy_header(random.view_of(), ee, 2i32, bloodmt.transport.TransportKind.Intermediate) is .None
+}
+
+test "randomized intermediate framing trims padding and rejects bad lengths" {
+    let payload = px_bytes("0102030405060708")
+    let frame = bloodmt.transport.encode_randomized_intermediate(payload.view_of(), px_bytes("aabbcc")) ?? return
+    assert frame.len() == 15u64
+    let stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.RandomizedIntermediate)
+    bloodmt.transport.push_bytes(mut stream, frame.view_of())
+    match bloodmt.transport.take_frame(mut stream) {
+        .Frame { payload: got, consumed } => {
+            assert consumed == 15u64
+            assert px_hex(got) == "0102030405060708"
+        }
+        _ => assert false,
+    }
+    assert bloodmt.transport.encode_randomized_intermediate(payload.view_of(), px_bytes("aabbccdd")) is .None
+    assert bloodmt.transport.decode_randomized_intermediate(px_bytes("02000000aabb")) is .Invalid
+    assert bloodmt.transport.decode_randomized_intermediate(px_bytes("00000000")) is .Invalid
+}
+
+priv fn px_listener() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 8 })?
+    let p = try { std.sys.Net.local_port(l)? } catch { err => { std.sys.Net.close_quiet(move l); fail err } }
+    (l, p)
+}
+
+priv fn px_recv_exact(fd: std.os.Fd, n: u64) -> Vec<u8> needs { std.sys.Net } fails { std.sys.IoError } {
+    let out: Vec<u8> = Vec.new()
+    while out.len() < n {
+        let scratch = std.bytes.Bytes.new()
+        let got = std.sys.Net.recv(fd, mut scratch)?
+        if got == 0u64 { break }
+        for i in 0..scratch.view_of().len { out.push(scratch.view_of()[i]) }
+    }
+    out
+}
+
+priv fn px_serve_socks5(listener: std.os.Fd) -> bool needs { std.sys.Net } {
+    try {
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        let greeting = px_recv_exact(server, 3u64)?
+        if px_hex(greeting) != "050100" { return false }
+        std.sys.Net.send(server, px_bytes("0500"))?
+        let request = px_recv_exact(server, 10u64)?
+        if px_hex(request) != "050100017f00000101bb" { return false }
+        std.sys.Net.send(server, px_bytes("050000017f00000101bb"))?
+        let frame = px_recv_exact(server, 5u64)?
+        if px_hex(frame) != "0101020304" { return false }
+        std.sys.Net.send(server, px_bytes("0105060708"))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+test "connect_via tunnels through a SOCKS5 proxy over loopback" {
+    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let (listener, port) = px_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let config = bloodmt.transport.ProxyConfig.socks5("127.0.0.1", port) ?? return
+        let target = bloodmt.transport.ProxyTarget.Ip(std.sys.SocketAddr.localhost(443u16))
+        let (ok, server_ok) = scope {
+            let srv = fork { px_serve_socks5(listener) }
+            let ok = try {
+                let transport = bloodmt.transport.connect_via(config, target, bloodmt.transport.TransportKind.Abridged)?
+                defer transport.close()
+                transport.send_packet(px_bytes("01020304"))?
+                let status = transport.recv_packet()?
+                match status { .Frame(v) => px_hex(v) == "05060708", _ => false }
+            } catch {
+                std.sys.IoError { .. } => false,
+                bloodmt.tl.TlError { .. } => false,
+            }
+            (ok, srv.join()?)
+        }
+        assert ok && server_ok
+    }
+}
+
+priv fn px_serve_http(listener: std.os.Fd) -> bool needs { std.sys.Net } {
+    try {
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        let request = px_recv_exact(server, 59u64)?
+        let text = px_test_str(request.view_of()) ?? return false
+        if text != "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n" { return false }
+        let reply: Vec<u8> = Vec.new()
+        let head = "HTTP/1.1 200 Connection Established\r\n\r\n"
+        for i in 0..head.len() { reply.push(head.byte(i)) }
+        for b in px_bytes("01090a0b0c") { reply.push(b) }
+        std.sys.Net.send(server, reply)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+test "connect_via tunnels through an HTTP CONNECT proxy keeping tunneled bytes" {
+    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let (listener, port) = px_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let config = bloodmt.transport.ProxyConfig.http("127.0.0.1", port) ?? return
+        let target = bloodmt.transport.ProxyTarget.Domain { host: "example.com", port: 443u16 }
+        let (ok, server_ok) = scope {
+            let srv = fork { px_serve_http(listener) }
+            let ok = try {
+                let transport = bloodmt.transport.connect_via(config, target, bloodmt.transport.TransportKind.Abridged)?
+                defer transport.close()
+                let status = transport.recv_packet()?
+                match status { .Frame(v) => px_hex(v) == "090a0b0c", _ => false }
+            } catch {
+                std.sys.IoError { .. } => false,
+                bloodmt.tl.TlError { .. } => false,
+            }
+            (ok, srv.join()?)
+        }
+        assert ok && server_ok
+    }
+}
+
+test "TcpTransport connects over IPv6 loopback when available" {
+    provide { std.sys.Net.Live } {
+        let listener = try {
+            std.sys.Net.listen(std.sys.SocketAddr.localhost_v6(0u16), std.sys.ListenOptions { backlog: 8 })?
+        } catch {
+            std.sys.IoError { .. } => return,
+        }
+        defer std.sys.Net.close_quiet(move listener)
+        let port = std.sys.Net.local_port(listener)?
+        let endpoint = bloodmt.mtproto.DcEndpoint.v6(2i32, std.sys.Ipv6Addr.LOCALHOST, port) ?? return
+        let client = bloodmt.transport.TcpTransport.connect_addr(endpoint.socket_addr(), bloodmt.transport.TransportKind.Abridged)?
+        defer client.close()
+        let server: std.os.Fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move server)
+        client.send_packet(px_bytes("01020304"))?
+        let got = px_recv_exact(server, 5u64)?
+        assert px_hex(got) == "0101020304"
+    }
+}

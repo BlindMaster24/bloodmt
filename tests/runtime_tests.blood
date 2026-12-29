@@ -134,15 +134,15 @@ test "DcPool connects pooled DCs and reconnects clients across endpoints" {
         let pool = bloodmt.mtproto.DcPool.new(2i32, 4i32)
         pool.sessions.set_key(2i32, auth2.clone())
         pool.sessions.set_key(4i32, auth4.clone())
-        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: dc2.port })
-        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 4i32, addr: 0x7f000001u32, port: dc4.port })
-        assert !pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 0i32, addr: 0x7f000001u32, port: 443u16 })
-        assert !pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: 0u16 })
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST), port: dc2.port })
+        assert pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 4i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST), port: dc4.port })
+        assert !pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 0i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST), port: 443u16 })
+        assert !pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST), port: 0u16 })
         let ep2 = pool.endpoint(2i32) ?? return
-        assert ep2.dc_id == 2i32 && ep2.addr == 0x7f000001u32 && ep2.port == dc2.port
+        assert ep2.dc_id == 2i32 && ep2.ip == std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST) && ep2.port == dc2.port
         assert pool.endpoint(9i32) is .None
         let from_opt = bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "127.0.0.1", port: 443u16 }) ?? return
-        assert from_opt.dc_id == 2i32 && from_opt.addr == 0x7f000001u32 && from_opt.port == 443u16
+        assert from_opt.dc_id == 2i32 && from_opt.ip == std.sys.IpAddr.V4(std.sys.Ipv4Addr.LOCALHOST) && from_opt.port == 443u16
         assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "not-an-ip", port: 443u16 }) is .None
         assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 2i32, host: "127.0.0.1", port: 0u16 }) is .None
         assert bloodmt.mtproto.DcEndpoint.from_option(bloodmt.mtproto.DcOption { id: 0i32, host: "127.0.0.1", port: 443u16 }) is .None

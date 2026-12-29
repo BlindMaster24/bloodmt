@@ -7,7 +7,7 @@
 - TL schema parsing and deterministic code generation.
 - Cryptography required by MTProto (AES-256 modes, MTProto 2.0 KDF, RSA/PKCS#1, BigInt operations).
 - Plain DH authorization handshake and auth request builders.
-- Transport framing (abridged, intermediate, full/CRC) over TCP and obfuscated2.
+- Transport framing (abridged, intermediate, randomized intermediate, full/CRC) over TCP, obfuscated2, SOCKS5/HTTP CONNECT proxies and MTProxy.
 - Encrypted session layer (message ids, sequence numbers, acks, errors, salts, containers).
 - Updates state persistence and difference request builders.
 - Blocking high-level clients using `std.sys.Net`, `std.sys.Fs` and `pkg/http` for WebSocket/TLS.
@@ -61,6 +61,7 @@ src/test/fake_dc, live_probe           deterministic harness, opt-in probe
 - Framing is incremental: `FrameStream` buffers bytes, `push_bytes` appends and `take_frame` extracts one frame at a time. Malformed/oversized frames return `Invalid`.
 - `TcpTransport` maps framing to `std.sys.Net` reads/writes with `RecvStatus`.
 - Obfuscated2 derives two AES-CTR streams from 64 random bytes and a tag per Telegram's spec; `ObfuscatedTransport` sends the 64-byte header once and then runs abridged framing through the encrypted streams.
+- `DcEndpoint` carries a `std.sys.IpAddr`, so DC endpoints, `TcpTransport.connect_addr`, `Client.connect_addr`/`reconnect_addr` and pooled connects work over IPv6 as well as IPv4; hostname DC hosts are rejected fail-closed (resolve explicitly first). Proxy support (`src/transport/proxy.blood`) separates pure SOCKS5/HTTP CONNECT handshake codecs from socket I/O in `connect_via`; configuration is re-validated before I/O so struct literals cannot bypass validation, credentials never appear in errors, and bytes tunneled past the proxy reply are preserved in the stream buffer. MTProxy (`src/transport/mtproxy.blood`) parses plain/`dd`/`ee` secrets (hex or base64) and derives header keys as SHA-256(random slice || secret) with framing tag and signed DC id at bytes 56..62; `dd` uses randomized intermediate framing. Intentional deviation: fake-TLS (`ee`) secrets are parsed/validated but connecting fails closed — Telethon silently drops the domain and downgrades, bloodmt does not.
 - WSS: `WssTransport` wraps `http.WsConn` from `pkg/http` (pinned by `package.lock` to Blood v0.0.26). `pkg/http` supplies the RFC 6455 handshake/frame state machine, WebSocket TLS 1.3 layer (`pkg/tls`/`pkg/tls.io`), SSRF checks and masking RNG. MTProto over WebSocket carries one raw MTProto packet per binary message without an additional TCP length prefix; `WssTransport` validates non-empty 4-byte-aligned frames and maps text frames/control events to `RecvStatus`. TLS and insecure defaults are delegated to `WsDialConfig`; tests cover loopback `ws://` framing/RPC with `allow_insecure`/`allow_private_ips`, fail-closed defaults, and TLS ClientHello emission for `wss://`.
 
 ## Session

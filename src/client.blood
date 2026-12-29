@@ -9,7 +9,12 @@ pub struct Client {
 
 /// Connect over abridged TCP and initialize a session with the given auth key.
 pub fn Client.connect(addr: u32, port: u16, auth_key: Vec<u8>, session_id: i64, salt: i64, time_offset_seconds: i64) -> Client needs { std.sys.Net } fails { std.sys.IoError } {
-    let t = bloodmt.transport.TcpTransport.connect(addr, port, bloodmt.transport.TransportKind.Abridged)?
+    Client.connect_addr(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port), auth_key, session_id, salt, time_offset_seconds)?
+}
+
+/// Connect to an IPv4 or IPv6 socket address over abridged TCP.
+pub fn Client.connect_addr(sa: std.sys.SocketAddr, auth_key: Vec<u8>, session_id: i64, salt: i64, time_offset_seconds: i64) -> Client needs { std.sys.Net } fails { std.sys.IoError } {
+    let t = bloodmt.transport.TcpTransport.connect_addr(sa, bloodmt.transport.TransportKind.Abridged)?
     Client { session: bloodmt.mtproto.Session.new(auth_key, session_id, salt, time_offset_seconds), transport: t }
 }
 
@@ -59,13 +64,23 @@ pub fn Client.close(move c: Client) needs { std.sys.Net } {
 /// Reconnect the underlying TCP transport to addr/port while preserving Session state.
 /// A failed connect leaves the previous transport untouched.
 pub fn Client.reconnect(mut c: Client, addr: u32, port: u16) -> () needs { std.sys.Net } fails { std.sys.IoError } {
-    let new_t = bloodmt.transport.TcpTransport.connect(addr, port, bloodmt.transport.TransportKind.Abridged)?
+    Client.reconnect_addr(mut c, std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port))?
+}
+
+/// Reconnect to an IPv4 or IPv6 socket address, preserving Session state.
+pub fn Client.reconnect_addr(mut c: Client, sa: std.sys.SocketAddr) -> () needs { std.sys.Net } fails { std.sys.IoError } {
+    let new_t = bloodmt.transport.TcpTransport.connect_addr(sa, bloodmt.transport.TransportKind.Abridged)?
     c.transport.close()
     c.transport = new_t
 }
 
 /// Retry Client.reconnect according to a deterministic backoff policy; true when reconnected.
 pub fn Client.reconnect_with_policy(mut c: Client, addr: u32, port: u16, policy: bloodmt.mtproto.ReconnectPolicy) -> bool needs { std.sys.Net, std.sys.Clock } {
+    Client.reconnect_with_policy_addr(mut c, std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port), policy)
+}
+
+/// Retry Client.reconnect_addr according to a deterministic backoff policy.
+pub fn Client.reconnect_with_policy_addr(mut c: Client, sa: std.sys.SocketAddr, policy: bloodmt.mtproto.ReconnectPolicy) -> bool needs { std.sys.Net, std.sys.Clock } {
     let attempt = 1u32
     while attempt <= policy.max_attempts {
         let delay = policy.delay_for_attempt(attempt) ?? 0u64
@@ -73,7 +88,7 @@ pub fn Client.reconnect_with_policy(mut c: Client, addr: u32, port: u16, policy:
             std.time.sleep(std.time.Duration { ns: (delay * 1_000_000u64).to_i64() })
         }
         let ok = try {
-            bloodmt.Client.reconnect(mut c, addr, port)?
+            bloodmt.Client.reconnect_addr(mut c, sa)?
             true
         } catch {
             std.sys.IoError { .. } => false,
@@ -136,6 +151,11 @@ pub enum RpcReconnectOutcome {
 /// resending because the request may have executed on the server; the client still attempts one
 /// reconnect under policy so the connection can be reused after caller reconciliation.
 pub fn Client.rpc_reconnecting(mut c: Client, addr: u32, port: u16, policy: bloodmt.mtproto.ReconnectPolicy, timestamp_ns: u64, body: [u8], retry_safe: bool) -> RpcReconnectOutcome needs { std.sys.Net, std.sys.Clock } fails { bloodmt.tl.TlError } {
+    Client.rpc_reconnecting_addr(mut c, std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port), policy, timestamp_ns, body, retry_safe)?
+}
+
+/// Client.rpc_reconnecting to an IPv4 or IPv6 socket address.
+pub fn Client.rpc_reconnecting_addr(mut c: Client, sa: std.sys.SocketAddr, policy: bloodmt.mtproto.ReconnectPolicy, timestamp_ns: u64, body: [u8], retry_safe: bool) -> RpcReconnectOutcome needs { std.sys.Net, std.sys.Clock } fails { bloodmt.tl.TlError } {
     if policy.max_attempts == 0u32 { return RpcReconnectOutcome.InvalidPolicy }
     let attempt = 1u32
     while attempt <= policy.max_attempts {
@@ -192,13 +212,13 @@ pub fn Client.rpc_reconnecting(mut c: Client, addr: u32, port: u16, policy: bloo
         }
         if transport_failed {
             if !retry_safe {
-                let reconnected = c.reconnect_with_policy(addr, port, policy)
+                let reconnected = c.reconnect_with_policy_addr(sa, policy)
                 return RpcReconnectOutcome.Disconnected { phase: failed_phase, retry_safe: false, reconnected }
             }
             if attempt >= policy.max_attempts {
                 return RpcReconnectOutcome.Disconnected { phase: failed_phase, retry_safe: true, reconnected: false }
             }
-            if !c.reconnect_with_policy(addr, port, policy) {
+            if !c.reconnect_with_policy_addr(sa, policy) {
                 return RpcReconnectOutcome.Disconnected { phase: failed_phase, retry_safe: true, reconnected: false }
             }
         }

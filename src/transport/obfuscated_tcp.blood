@@ -10,13 +10,18 @@ pub struct ObfuscatedTransport {
 
 /// Connect and send the obfuscated2 header derived from 64 random bytes.
 pub fn ObfuscatedTransport.connect(addr: u32, port: u16, random: [u8]) -> ObfuscatedTransport needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    ObfuscatedTransport.connect_addr(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(addr), port), random)?
+}
+
+/// Connect to an IPv4 or IPv6 socket address and send the obfuscated2 header.
+pub fn ObfuscatedTransport.connect_addr(sa: std.sys.SocketAddr, random: [u8]) -> ObfuscatedTransport needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
     let tag: Vec<u8> = Vec.new()
     tag.push(0xefu8)
     tag.push(0xefu8)
     tag.push(0xefu8)
     tag.push(0xefu8)
     let h = init_obfuscated2(random, tag) ?? fail bloodmt.tl.TlError { at: 0u64 }
-    let inner = TcpTransport.connect(addr, port, TransportKind.Abridged)?
+    let inner = TcpTransport.connect_addr(sa, TransportKind.Abridged)?
     try {
         std.sys.Net.send(inner.fd, h.header)?
     } catch { e => {
