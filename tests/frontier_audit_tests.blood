@@ -1,0 +1,261 @@
+namespace bloodmt.tests
+
+priv fn fa_bytes(seed: u64, n: u64) -> Vec<u8> {
+    std.rand.stream_bytes(seed, n)
+}
+
+priv fn fa_msg_empty(id: i32) -> bloodmt.tl.MessageUnion {
+    bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id, peer_id: Option.None })
+}
+
+priv fn fa_slice_one(id: i32) -> Vec<u8> {
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    msgs.push(fa_msg_empty(id))
+    let topics: Vec<bloodmt.tl.ForumTopicUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesMessagesUnion(bloodmt.tl.MessagesMessagesUnion.MessagesMessagesSlice(bloodmt.tl.MessagesMessagesSlice {
+        inexact: false,
+        count: 1i32,
+        next_rate: Option.None,
+        offset_id_offset: Option.None,
+        search_flood: Option.None,
+        messages: msgs,
+        topics,
+        chats,
+        users,
+    }), mut w)
+    w.buf
+}
+
+priv fn fa_run_pag_malformed(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xE1u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let bad = fa_bytes(7u64, 3u64)
+        conn.send_rpc_result(req1.message_id, bad.view_of())?
+        let req2 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let rr = bloodmt.tl.Reader.new(req2.body.clone())
+        let q = bloodmt.tl.decode_MessagesGetHistory(mut rr)?
+        if q.offset_id != 0i32 || rr.remaining() != 0u64 { return false }
+        conn.send_rpc_result(req2.message_id, fa_slice_one(77i32).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn fa_bool_bytes(value: bool) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(if value { 0x997275b5u32 } else { 0xbc799737u32 })
+    w.buf
+}
+
+priv fn fa_serve_reject_part(dc: bloodmt.test.FakeDc, reject_part: i32, worker_index: i32, active: i32) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xE2u8)?
+        defer conn.close()
+        let ok = fa_bool_bytes(true)
+        let bad = fa_bool_bytes(false)
+        let part = worker_index
+        while part < 3i32 {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            let r = bloodmt.tl.Reader.new(req.body.clone())
+            let q = bloodmt.tl.decode_UploadSaveFilePart(mut r)?
+            if r.remaining() != 0u64 || q.file_part != part { return false }
+            if part == reject_part {
+                conn.send_rpc_result(req.message_id, bad.view_of())?
+                return true
+            }
+            conn.send_rpc_result(req.message_id, ok.view_of())?
+            part += active
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "new closure decoders reject wrong constructors truncations and trailing bytes" {
+    let media_w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessageMediaUnion(bloodmt.tl.MessageMediaUnion.MessageMediaEmpty(bloodmt.tl.MessageMediaEmpty {}), mut media_w)
+    let media = media_w.buf
+    let edit_w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesMessageEditData(bloodmt.tl.MessagesMessageEditData { caption: true }, mut edit_w)
+    let edit = edit_w.buf
+    let doc_w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_DocumentUnion(bloodmt.tl.DocumentUnion.DocumentEmpty(bloodmt.tl.DocumentEmpty { id: 9i64 }), mut doc_w)
+    let doc = doc_w.buf
+    let counters_w = bloodmt.tl.Writer.new()
+    counters_w.write_u32(0x1cb5c415u32)
+    counters_w.write_u32(1u32)
+    bloodmt.tl.encode_MessagesSearchCounter(bloodmt.tl.MessagesSearchCounter {
+        inexact: false,
+        filter: bloodmt.tl.MessagesFilterUnion.InputMessagesFilterEmpty(bloodmt.tl.InputMessagesFilterEmpty {}),
+        count: 4i32,
+    }, mut counters_w)
+    let counters = counters_w.buf
+    let hashes_w = bloodmt.tl.Writer.new()
+    hashes_w.write_u32(0x1cb5c415u32)
+    hashes_w.write_u32(1u32)
+    let hash: Vec<u8> = Vec.new()
+    for i in 0..32u64 { hash.push((i + 1u64).to_u8()) }
+    bloodmt.tl.encode_FileHash(bloodmt.tl.FileHash { offset: 0i64, limit: 1024i32, hash }, mut hashes_w)
+    let hashes = hashes_w.buf
+    // Every strict truncation must fail with MalformedResult.
+    let cut = 0u64
+    while cut < media.len() {
+        assert bloodmt.decode_rpc_message_media(media.view_of()[0u64..cut]) is .Err(.MalformedResult)
+        cut += 1u64
+    }
+    cut = 0u64
+    while cut < edit.len() {
+        assert bloodmt.decode_rpc_message_edit_data(edit.view_of()[0u64..cut]) is .Err(.MalformedResult)
+        cut += 1u64
+    }
+    cut = 0u64
+    while cut < doc.len() {
+        assert bloodmt.decode_rpc_document(doc.view_of()[0u64..cut]) is .Err(.MalformedResult)
+        cut += 1u64
+    }
+    cut = 0u64
+    while cut < counters.len() {
+        assert bloodmt.decode_rpc_messages_search_counters(counters.view_of()[0u64..cut]) is .Err(.MalformedResult)
+        cut += 1u64
+    }
+    cut = 0u64
+    while cut < hashes.len() {
+        assert bloodmt.decode_rpc_file_hashes(hashes.view_of()[0u64..cut]) is .Err(.MalformedResult)
+        cut += 1u64
+    }
+    // Trailing bytes must be rejected as TrailingBytes.
+    let trailing = media.clone()
+    trailing.push(0u8)
+    assert bloodmt.decode_rpc_message_media(trailing.view_of()) is .Err(.TrailingBytes { .. })
+    let tedit = edit.clone()
+    tedit.push(0u8)
+    assert bloodmt.decode_rpc_message_edit_data(tedit.view_of()) is .Err(.TrailingBytes { .. })
+    let tdoc = doc.clone()
+    tdoc.push(0u8)
+    assert bloodmt.decode_rpc_document(tdoc.view_of()) is .Err(.TrailingBytes { .. })
+    let tc = counters.clone()
+    tc.push(0u8)
+    assert bloodmt.decode_rpc_messages_search_counters(tc.view_of()) is .Err(.TrailingBytes { .. })
+    let th = hashes.clone()
+    th.push(0u8)
+    assert bloodmt.decode_rpc_file_hashes(th.view_of()) is .Err(.TrailingBytes { .. })
+    // Deterministic fuzz corpus with wrong constructors and random truncations.
+    for seed in 0..64u64 {
+        let noise = fa_bytes(seed + 1u64, 24u64)
+        assert bloodmt.decode_rpc_message_media(noise.view_of()[0u64..3u64]) is .Err(.MalformedResult)
+        assert bloodmt.decode_rpc_message_edit_data(noise.view_of()[0u64..7u64]) is .Err(.MalformedResult)
+        assert bloodmt.decode_rpc_document(noise.view_of()[0u64..11u64]) is .Err(.MalformedResult)
+        assert bloodmt.decode_rpc_messages_search_counters(noise.view_of()[0u64..12u64]) is .Err(.MalformedResult)
+        assert bloodmt.decode_rpc_file_hashes(noise.view_of()[0u64..13u64]) is .Err(.MalformedResult)
+    }
+}
+
+test "malformed paginator response reports error and keeps cursor reusable" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(121u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let peer = bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id: 5i64, access_hash: 6i64 })
+        let pag = bloodmt.HistoryPaginator.new(peer, 10i32) ?? return
+        let ok = scope {
+            let srv = fork { fa_run_pag_malformed(dc) }
+            errdefer srv.cancel()
+            let bad = pag.next_page(mut client, 1_700_000_000_000_000_000u64)?
+            match bad {
+                .Err(e) => assert e is .MalformedResult,
+                .Ok(_) => assert false,
+            }
+            assert !pag.done && pag.offset_id == 0i32 && pag.fetched == 0u64
+            let good = pag.next_page(mut client, 1_700_000_000_000_000_000u64)?
+            match good {
+                .Ok(page) => assert page.done && page.messages.len() == 1u64 && page.count == Option.Some(1i32),
+                .Err(_) => assert false,
+            }
+            assert pag.offset_id == 77i32 && pag.fetched == 1u64
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
+
+test "parallel upload tie-break prefers the lowest failing part deterministically" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(122u8)
+        let data = fa_bytes(55u64, 2500u64)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc0.close()
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 901i64, 17i64)?
+        defer dc1.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: dc0.port, auth_key: fa_bytes(1u64, 256u64), session_id: 900i64, salt: 17i64, time_offset_seconds: 0i64 })
+        specs.push(bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: dc1.port, auth_key: fa_bytes(2u64, 256u64), session_id: 901i64, salt: 17i64, time_offset_seconds: 0i64 })
+        // Give both FakeDc listeners the same audit auth key via rebinding? Rebind with proper key.
+        // dc0/dc1 above use test key; rebuild specs with that key.
+        specs[0u64] = bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: dc0.port, auth_key: fa_bytes(3u64, 0u64), session_id: 900i64, salt: 17i64, time_offset_seconds: 0i64 }
+        specs[1u64] = bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: dc1.port, auth_key: fa_bytes(4u64, 0u64), session_id: 901i64, salt: 17i64, time_offset_seconds: 0i64 }
+        // Empty keys are invalid worker specs.
+        assert bloodmt.parallel_upload_file(specs, data.view_of(), 1024u32, 91i64, 1u64) is .InvalidWorkers
+        let good: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        let key_copy: Vec<u8> = Vec.new()
+        for i in 0..auth.len() { key_copy.push(auth[i]) }
+        good.push(bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: dc0.port, auth_key: key_copy.clone(), session_id: 900i64, salt: 17i64, time_offset_seconds: 0i64 })
+        good.push(bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: dc1.port, auth_key: key_copy.clone(), session_id: 901i64, salt: 17i64, time_offset_seconds: 0i64 })
+        let (outcome, ok0, ok1) = scope {
+            let srv0 = fork { fa_serve_reject_part(dc0, 2i32, 0i32, 2i32) }
+            errdefer srv0.cancel()
+            let srv1 = fork { fa_serve_reject_part(dc1, 1i32, 1i32, 2i32) }
+            errdefer srv1.cancel()
+            let out = bloodmt.parallel_upload_file(good, data.view_of(), 1024u32, 91i64, 1_700_000_000_000_000_000u64)
+            let a = srv0.join_ok()
+            let b = srv1.join_ok()
+            (out, a, b)
+        }
+        assert ok0 && ok1
+        assert outcome is .Failed { worker: 1u32, part: 1u32, reason: .Rejected }
+    }
+}
+
+test "live config helpers roundtrip generated inputs and reject malformed text" {
+    let i = 0u64
+    while i < 64u64 {
+        let b0 = (i % 256u64).to_u32()
+        let b1 = ((i * 7u64 + 3u64) % 256u64).to_u32()
+        let b2 = ((i * 13u64 + 5u64) % 256u64).to_u32()
+        let b3 = ((i * 17u64 + 9u64) % 256u64).to_u32()
+        let addr = "${b0}.${b1}.${b2}.${b3}"
+        assert bloodmt.live.parse_ipv4(addr) == Option.Some((b0 << 24u32) | (b1 << 16u32) | (b2 << 8u32) | b3)
+        assert bloodmt.live.parse_ipv4("${b0}.${b1}.${b2}") is .None
+        assert bloodmt.live.parse_ipv4("${b0}.${b1}.${b2}.${b3}.1") is .None
+        assert bloodmt.live.parse_ipv4("x${b0}.${b1}.${b2}.${b3}") is .None
+        let bytes = fa_bytes(i + 100u64, 1u64 + (i % 12u64))
+        let out: Vec<u8> = Vec.new()
+        for j in 0..bytes.len() {
+            let v = bytes[j].to_u64()
+            let hi = v >> 4u64
+            let lo = v & 15u64
+            let alphabet = "0123456789abcdef"
+            out.push(alphabet.byte(hi))
+            out.push(alphabet.byte(lo))
+        }
+        let hex_ok = std.text.from_utf8_slice(out.view_of())?
+        let parsed = bloodmt.live.parse_hex(hex_ok) ?? return
+        assert parsed.len() == bytes.len()
+        for j in 0..bytes.len() { assert parsed[j] == bytes[j] }
+        assert bloodmt.live.parse_hex("") is .None
+        assert bloodmt.live.parse_hex("0") is .None
+        assert bloodmt.live.parse_hex("0g") is .None
+        i += 1u64
+    }
+    assert bloodmt.live.parse_live_config(Option.Some("2"), Option.Some("127.0.0.1"), Option.Some("443"), Option.Some("01"), Option.Some("03")) is .Disabled
+}

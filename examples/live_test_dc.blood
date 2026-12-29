@@ -1,0 +1,42 @@
+/// Opt-in live test-DC probe example; disabled unless explicitly configured.
+namespace bloodmt.examples.live_test_dc
+
+priv fn env(name: str) -> Option<str> needs { std.sys.Env } {
+    std.sys.Env.var_non_empty(name)
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let parsed = bloodmt.live.parse_live_config(
+            env("BLOODMT_LIVE_TEST_DC"),
+            env("BLOODMT_LIVE_DC_ADDR"),
+            env("BLOODMT_LIVE_DC_PORT"),
+            env("BLOODMT_LIVE_SERVER_KEY_N"),
+            env("BLOODMT_LIVE_SERVER_KEY_E"),
+        )
+        match parsed {
+            .Disabled => std.sys.Stdio.write_out("live test-DC probe disabled (set BLOODMT_LIVE_TEST_DC=1 plus BLOODMT_LIVE_DC_ADDR, BLOODMT_LIVE_SERVER_KEY_N, BLOODMT_LIVE_SERVER_KEY_E; optional BLOODMT_LIVE_DC_PORT=443, BLOODMT_LIVE_TIMESTAMP_NS)\n")?,
+            .Missing { field } => std.sys.Stdio.write_out("live test-DC probe misconfigured: missing ${field}\n")?,
+            .Invalid { field } => std.sys.Stdio.write_out("live test-DC probe misconfigured: invalid ${field}\n")?,
+            .Ready(cfg) => {
+                let ts = match env("BLOODMT_LIVE_TIMESTAMP_NS") {
+                    .Some(v) => try { std.num.parse_u64(v.clone())? } catch { std.Malformed { .. } => 0u64, std.Overflow { .. } => 0u64 },
+                    .None => std.sys.Clock.now(),
+                }
+                if ts == 0u64 {
+                    std.sys.Stdio.write_out("live test-DC probe misconfigured: timestamp is zero\n")?
+                } else {
+                    let result = bloodmt.live.probe_live_test_dc(cfg, ts)
+                    match result {
+                        .Ok { test_mode, this_dc, dc_options } => std.sys.Stdio.write_out("live test-DC ok test_mode=${test_mode} this_dc=${this_dc} dc_options=${dc_options}\n")?,
+                        .HandshakeFailed => std.sys.Stdio.write_out("live test-DC probe failed: handshake\n")?,
+                        .TransportFailed => std.sys.Stdio.write_out("live test-DC probe failed: transport\n")?,
+                        .RpcError { error } => std.sys.Stdio.write_out("live test-DC probe failed: rpc ${error.code} ${error.message}\n")?,
+                        .NoResponse => std.sys.Stdio.write_out("live test-DC probe failed: no response\n")?,
+                        .MalformedResponse => std.sys.Stdio.write_out("live test-DC probe failed: malformed config response\n")?,
+                    }
+                }
+            }
+        }
+    }
+}

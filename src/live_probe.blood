@@ -1,0 +1,251 @@
+/// Opt-in live test-DC probe configuration, disabled by default.
+namespace bloodmt.live
+
+/// Parsed live test-DC probe endpoint and RSA server key.
+@derive(std.Show)
+pub struct LiveDcConfig {
+    pub addr: u32
+    pub port: u16
+    pub server_key_n: Vec<u8>
+    pub server_key_e: Vec<u8>
+}
+
+/// Result of parsing live-probe environment settings.
+@derive(std.Show)
+pub enum LiveConfigParse {
+    Disabled
+    Missing { field: str }
+    Invalid { field: str }
+    Ready(LiveDcConfig)
+}
+
+/// Result of one opt-in live test-DC probe (auth-key handshake + help.getConfig).
+@derive(std.Show)
+pub enum LiveProbeResult {
+    HandshakeFailed
+    TransportFailed
+    RpcError { error: bloodmt.mtproto.RpcCallError }
+    NoResponse
+    MalformedResponse
+    Ok { test_mode: bool, this_dc: i32, dc_options: u64 }
+}
+
+priv fn lp_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn lp_hex_value(b: u8) -> Option<u8> {
+    if b >= 48u8 && b <= 57u8 { return Option.Some(b - 48u8) }
+    if b >= 65u8 && b <= 70u8 { return Option.Some(b - 55u8) }
+    if b >= 97u8 && b <= 102u8 { return Option.Some(b - 87u8) }
+    Option<u8>.None
+}
+
+/// Parse an even-length non-empty hexadecimal string into bytes.
+pub fn parse_hex(s: str) -> Option<Vec<u8>> {
+    if s.len() == 0u64 || (s.len() % 2u64) != 0u64 { return Option<Vec<u8>>.None }
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < s.len() {
+        let hi = lp_hex_value(s.byte(i)) ?? return Option<Vec<u8>>.None
+        let lo = lp_hex_value(s.byte(i + 1u64)) ?? return Option<Vec<u8>>.None
+        out.push((hi << 4u8) | lo)
+        i += 2u64
+    }
+    Option.Some(out)
+}
+
+/// Parse dotted IPv4 text into a big-endian u32 address.
+pub fn parse_ipv4(s: str) -> Option<u32> {
+    if s.len() == 0u64 { return Option<u32>.None }
+    let octets: Vec<u32> = Vec.new()
+    let value = 0u32
+    let digits = 0u32
+    let i = 0u64
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == 46u8 {
+            if digits == 0u32 || octets.len() >= 3u64 || value > 255u32 { return Option<u32>.None }
+            octets.push(value)
+            value = 0u32
+            digits = 0u32
+        } else if b >= 48u8 && b <= 57u8 {
+            value = value * 10u32 + (b - 48u8).to_u32()
+            digits += 1u32
+            if digits > 3u32 || value > 255u32 { return Option<u32>.None }
+        } else {
+            return Option<u32>.None
+        }
+        i += 1u64
+    }
+    if digits == 0u32 || octets.len() != 3u64 || value > 255u32 { return Option<u32>.None }
+    octets.push(value)
+    let addr = (octets[0u64] << 24u32) | (octets[1u64] << 16u32) | (octets[2u64] << 8u32) | octets[3u64]
+    Option.Some(addr)
+}
+
+/// Parse opt-in live probe settings; enabled only when flag is exactly "1".
+pub fn parse_live_config(enabled: Option<str>, addr: Option<str>, port: Option<str>, key_n: Option<str>, key_e: Option<str>) -> LiveConfigParse {
+    let flag = match enabled {
+        .Some(v) => v,
+        .None => return LiveConfigParse.Disabled,
+    }
+    if flag != "1" { return LiveConfigParse.Disabled }
+    let addr_text = match addr {
+        .Some(v) => v,
+        .None => return LiveConfigParse.Missing { field: "BLOODMT_LIVE_DC_ADDR" },
+    }
+    let ip = match parse_ipv4(addr_text) {
+        .Some(v) => v,
+        .None => return LiveConfigParse.Invalid { field: "BLOODMT_LIVE_DC_ADDR" },
+    }
+    let port_value = match port {
+        .Some(v) => v,
+        .None => "443",
+    }
+    let parsed_port = try { std.num.parse_u16(port_value)? } catch { std.Malformed { .. } => 0u16, std.Overflow { .. } => 0u16 }
+    if parsed_port == 0u16 { return LiveConfigParse.Invalid { field: "BLOODMT_LIVE_DC_PORT" } }
+    let n_text = match key_n {
+        .Some(v) => v,
+        .None => return LiveConfigParse.Missing { field: "BLOODMT_LIVE_SERVER_KEY_N" },
+    }
+    let n_bytes = match parse_hex(n_text) {
+        .Some(v) => v,
+        .None => return LiveConfigParse.Invalid { field: "BLOODMT_LIVE_SERVER_KEY_N" },
+    }
+    let e_text = match key_e {
+        .Some(v) => v,
+        .None => return LiveConfigParse.Missing { field: "BLOODMT_LIVE_SERVER_KEY_E" },
+    }
+    let e_bytes = match parse_hex(e_text) {
+        .Some(v) => v,
+        .None => return LiveConfigParse.Invalid { field: "BLOODMT_LIVE_SERVER_KEY_E" },
+    }
+    LiveConfigParse.Ready(LiveDcConfig { addr: ip, port: parsed_port, server_key_n: n_bytes, server_key_e: e_bytes })
+}
+
+priv fn lp_arr16(bytes: [u8], offset: u64) -> [u8; 16] {
+    let out: [u8; 16] = [0u8; 16]
+    for i in 0..16u64 { out[i] = bytes[offset + i] }
+    out
+}
+
+priv fn lp_arr32(bytes: [u8], offset: u64) -> [u8; 32] {
+    let out: [u8; 32] = [0u8; 32]
+    for i in 0..32u64 { out[i] = bytes[offset + i] }
+    out
+}
+
+@derive(std.Show)
+priv enum LpRpcOutcome {
+    Result { payload: Vec<u8> }
+    RpcError { error: bloodmt.mtproto.RpcCallError }
+    NoResponse
+    TransportFailed
+}
+
+priv fn lp_rpc(mut c: bloodmt.Client, timestamp_ns: u64, body: Vec<u8>) -> LpRpcOutcome needs { std.sys.Net } {
+    let attempt = 0u64
+    while attempt < 2u64 {
+        let sent_opt = try {
+            c.send_body(timestamp_ns, body.view_of())?
+        } catch {
+            std.sys.IoError { .. } => return LpRpcOutcome.TransportFailed,
+            bloodmt.tl.TlError { .. } => return LpRpcOutcome.TransportFailed,
+        }
+        let sent = match sent_opt {
+            .Some(s) => s,
+            .None => return LpRpcOutcome.NoResponse,
+        }
+        let retry_salt = false
+        let packets = 0u64
+        while packets < 32u64 {
+            let events = try {
+                c.receive_events()?
+            } catch {
+                std.sys.IoError { .. } => return LpRpcOutcome.TransportFailed,
+            }
+            for i in 0..events.len() {
+                match events[i].clone() {
+                    .RpcResult { req_msg_id, result } => if req_msg_id == sent.msg_id { return LpRpcOutcome.Result { payload: result } },
+                    .RpcError { req_msg_id, error } => if req_msg_id == sent.msg_id { return LpRpcOutcome.RpcError { error } },
+                    .BadServerSalt { .. } => retry_salt = true,
+                    _ => {}
+                }
+            }
+            if retry_salt { break }
+            packets += 1u64
+        }
+        if !retry_salt { return LpRpcOutcome.NoResponse }
+        attempt += 1u64
+    }
+    LpRpcOutcome.NoResponse
+}
+
+/// Perform an auth-key handshake and unauthenticated help.getConfig against the configured DC.
+///
+/// This is an opt-in diagnostic probe for test DCs only; nonces are deterministically derived
+/// from timestamp_ns and the resulting key must not be used for production accounts.
+pub fn probe_live_test_dc(config: LiveDcConfig, timestamp_ns: u64) -> LiveProbeResult needs { std.sys.Net } {
+    let rnd = std.rand.stream_bytes(timestamp_ns ^ 0x6a09e667f3bcc909u64, 80u64)
+    if rnd.len() != 80u64 { return LiveProbeResult.HandshakeFailed }
+    let hc = bloodmt.auth.HandshakeConfig {
+        server_key_n: config.server_key_n.clone(),
+        server_key_e: config.server_key_e.clone(),
+        nonce: lp_arr16(rnd.view_of(), 0u64),
+        new_nonce: lp_arr32(rnd.view_of(), 16u64),
+        b_bytes: lp_arr32(rnd.view_of(), 48u64),
+    }
+    let t_opt: Option<bloodmt.transport.TcpTransport> = try {
+        Option.Some(bloodmt.transport.TcpTransport.connect(config.addr, config.port, bloodmt.transport.TransportKind.Abridged)?)
+    } catch {
+        std.sys.IoError { .. } => Option<bloodmt.transport.TcpTransport>.None,
+    }
+    let transport = match t_opt {
+        .Some(t) => t,
+        .None => return LiveProbeResult.TransportFailed,
+    }
+    let hs_opt = try {
+        bloodmt.auth.perform_handshake(mut transport, hc)?
+    } catch {
+        std.sys.IoError { .. } => Option<bloodmt.auth.HandshakeResult>.None,
+        bloodmt.tl.TlError { .. } => Option<bloodmt.auth.HandshakeResult>.None,
+    }
+    transport.close()
+    let hs = match hs_opt {
+        .Some(v) => v,
+        .None => return LiveProbeResult.HandshakeFailed,
+    }
+    let client_opt: Option<bloodmt.Client> = try {
+        Option.Some(bloodmt.Client.connect(config.addr, config.port, hs.auth_key, 1i64, 0i64, 0i64)?)
+    } catch {
+        std.sys.IoError { .. } => Option<bloodmt.Client>.None,
+    }
+    let client = match client_opt {
+        .Some(c) => c,
+        .None => return LiveProbeResult.TransportFailed,
+    }
+    defer client.close()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpGetConfig(bloodmt.tl.HelpGetConfig {}, mut w)
+    let outcome = lp_rpc(mut client, timestamp_ns, w.buf)
+    match outcome {
+        .TransportFailed => LiveProbeResult.TransportFailed,
+        .NoResponse => LiveProbeResult.NoResponse,
+        .RpcError { error } => LiveProbeResult.RpcError { error },
+        .Result { payload } => {
+            let rr = bloodmt.tl.Reader.new(payload)
+            let decoded: Result<bloodmt.tl.Config, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_Config(mut rr)?) } catch { e => Result.Err(e) }
+            match decoded {
+                .Err(_) => LiveProbeResult.MalformedResponse,
+                .Ok(cfg) => if rr.remaining() != 0u64 {
+                    LiveProbeResult.MalformedResponse
+                } else {
+                    LiveProbeResult.Ok { test_mode: cfg.test_mode, this_dc: cfg.this_dc, dc_options: cfg.dc_options.len() }
+                },
+            }
+        }
+    }
+}

@@ -474,3 +474,17 @@ match outcome {
 ```
 
 Requires `provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks }` in tests/mains; every spec must use a distinct session id and independent connection.
+
+## Opt-in live test-DC probe
+
+```powershell
+$env:BLOODMT_LIVE_TEST_DC = "1"
+$env:BLOODMT_LIVE_DC_ADDR = "149.154.167.40"   # test DC endpoint
+$env:BLOODMT_LIVE_DC_PORT = "443"              # optional, default 443
+$env:BLOODMT_LIVE_SERVER_KEY_N = "<hex RSA modulus>"
+$env:BLOODMT_LIVE_SERVER_KEY_E = "<hex RSA exponent>"
+blood build bloodmt.examples.live_test_dc.main -o live_test_dc
+.\live_test_dc.exe
+```
+
+Without `BLOODMT_LIVE_TEST_DC=1` the example prints the disabled notice and never touches the network. The probe is unauthenticated diagnostic tooling for test DCs only.

@@ -51,7 +51,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - CDN hash verification helpers in `bloodmt.upload`: `verify_file_hash`, `verify_file_hashes` (constant-time SHA-256 range checks, fail-closed on empty lists), `CdnHashCheck` and `DownloadAssembler.check_cdn_hashes`; tests cover valid/invalid/incomplete/missing metadata and FakeDc CDN plaintext verification.
 - WSS loopback tests for binary framing/Ping skipping, fail-closed defaults, invalid payload/text rejection, RPC over `WssClient` and `wss://` TLS ClientHello emission (234 total).
 
-- Orchestration v3 deterministic audit tests for channel-state persistence codecs, expanded closure builders/decoders and malformed payload rejection (248 total).
+- Orchestration v3 deterministic audit tests for channel-state persistence codecs, expanded closure builders/decoders and malformed payload rejection (254 total).
 ### Changed
 - Upgraded the pinned Blood toolchain to 0.0.26: `workspace.blood`, `package.lock` (all Blood packages at commit `5e39bf1df33b6f948a10ad29dc8060682bf0233d`, `refs/tags/v0.0.26`), CI `setup-blood` pin, `blood-resource.json` and current docs. Declared `bloodmt.tools` in `package.blood` `test_deps` for 0.0.26's undeclared-dependency check.
 

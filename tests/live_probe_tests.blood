@@ -1,0 +1,32 @@
+namespace bloodmt.tests
+
+test "live test-DC config parser is disabled unless flag is exactly one" {
+    assert bloodmt.live.parse_live_config(Option.None, Option.None, Option.None, Option.None, Option.None) is .Disabled
+    assert bloodmt.live.parse_live_config(Option.Some("0"), Option.Some("127.0.0.1"), Option.None, Option.None, Option.None) is .Disabled
+    assert bloodmt.live.parse_live_config(Option.Some("true"), Option.Some("127.0.0.1"), Option.None, Option.None, Option.None) is .Disabled
+    assert bloodmt.live.parse_live_config(Option.Some(" 1"), Option.Some("127.0.0.1"), Option.None, Option.None, Option.None) is .Disabled
+}
+
+test "live test-DC config parser validates required fields and hex settings" {
+    assert bloodmt.live.parse_live_config(Option.Some("1"), Option.None, Option.None, Option.None, Option.None) is .Missing { field: "BLOODMT_LIVE_DC_ADDR" }
+    assert bloodmt.live.parse_live_config(Option.Some("1"), Option.Some("127.0.0.256"), Option.None, Option.None, Option.None) is .Invalid { field: "BLOODMT_LIVE_DC_ADDR" }
+    assert bloodmt.live.parse_live_config(Option.Some("1"), Option.Some("127.0.0.1"), Option.Some("0"), Option.None, Option.None) is .Invalid { field: "BLOODMT_LIVE_DC_PORT" }
+    assert bloodmt.live.parse_live_config(Option.Some("1"), Option.Some("127.0.0.1"), Option.Some("nope"), Option.None, Option.None) is .Invalid { field: "BLOODMT_LIVE_DC_PORT" }
+    assert bloodmt.live.parse_live_config(Option.Some("1"), Option.Some("127.0.0.1"), Option.None, Option.None, Option.None) is .Missing { field: "BLOODMT_LIVE_SERVER_KEY_N" }
+    assert bloodmt.live.parse_live_config(Option.Some("1"), Option.Some("127.0.0.1"), Option.None, Option.Some("abc"), Option.None) is .Invalid { field: "BLOODMT_LIVE_SERVER_KEY_N" }
+    assert bloodmt.live.parse_live_config(Option.Some("1"), Option.Some("127.0.0.1"), Option.None, Option.Some("0102"), Option.None) is .Missing { field: "BLOODMT_LIVE_SERVER_KEY_E" }
+    assert bloodmt.live.parse_live_config(Option.Some("1"), Option.Some("127.0.0.1"), Option.None, Option.Some("0102"), Option.Some("zz")) is .Invalid { field: "BLOODMT_LIVE_SERVER_KEY_E" }
+    let parsed = bloodmt.live.parse_live_config(Option.Some("1"), Option.Some("149.154.167.40"), Option.None, Option.Some("aAbB01"), Option.Some("010001"))
+    match parsed {
+        .Ready(cfg) => {
+            assert cfg.addr == 0x959aa728u32 && cfg.port == 443u16
+            assert cfg.server_key_n.len() == 3u64 && cfg.server_key_e.len() == 3u64
+            assert cfg.server_key_n[0u64] == 0xaau8 && cfg.server_key_n[2u64] == 0x01u8
+        }
+        _ => assert false,
+    }
+    assert bloodmt.live.parse_ipv4("0.0.0.0") == Option.Some(0u32)
+    assert bloodmt.live.parse_ipv4("1.2.3") is .None
+    assert bloodmt.live.parse_ipv4("1.2.3.4.5") is .None
+    assert bloodmt.live.parse_ipv4("01.2.3.4") == Option.Some(0x01020304u32)
+}

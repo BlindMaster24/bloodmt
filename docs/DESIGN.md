@@ -101,3 +101,7 @@ src/client*.blood                      transport + session convenience clients
 ## Concurrent upload design
 
 `src/parallel_upload.blood` provides an opt-in blocking concurrent helper over `std.tasks.run_workers`. Workers are bounded by the caller-provided `RpcWorkerSpec` list (one independent connection/session each, unique session ids enforced); no linear `Client` is shared and input bytes are read-only. Parts are statically assigned round-robin and every part is sent at most once. The result is aggregated deterministically in worker/part order (lowest failing part wins), with structured `ParallelUploadOutcome`/`ParallelPartError` values so failures do not require exceptions. On single-threaded task layers workers execute inline and produce the same outcome.
+
+## Live test-DC probe safety
+
+`bloodmt.live.parse_live_config` requires the literal flag `"1"` before any network work; all other values return `Disabled`. Configuration is pure and field-validated. `probe_live_test_dc` only performs the unauthenticated auth-key handshake and `help.getConfig`, handles one salt retry, and returns structured results; deterministic timestamp-derived nonces mean the probe key is for test diagnostics only, never production accounts. `examples/live_test_dc.blood` defaults to an offline disabled notice.
