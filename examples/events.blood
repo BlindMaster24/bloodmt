@@ -1,0 +1,42 @@
+/// Offline typed-event dispatch demo: build events, filter, dispatch to a
+/// recording handler service. No capturing closures — handler state is the
+/// explicit RecorderHandle.
+namespace bloodmt.examples.events
+
+priv fn bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    out
+}
+
+pub fn summary() -> str {
+    let events: Vec<bloodmt.events.Event> = Vec.new()
+    events.push(bloodmt.events.Event.NewMessage { message: bloodmt.events.MessageEvent {
+        message_id: 1i32,
+        peer: Option.Some(bloodmt.events.EventPeer.User { id: 42i64 }),
+        from: Option.Some(bloodmt.events.EventPeer.User { id: 42i64 }),
+        outgoing: false,
+        date: 1_700_000_000i32,
+        text: bytes("/start"),
+        pts: Option.Some(10i32),
+        pts_count: Option.Some(1i32),
+        grouped_id: Option.None,
+    } })
+    events.push(bloodmt.events.Event.InlineQuery { query_id: 9i64, user_id: 42i64, query: bytes("cats"), offset: bytes("") })
+    let filter = bloodmt.events.new_filter()
+    filter.kinds.push(bloodmt.events.EventKind.NewMessage)
+    let handle = bloodmt.events.open_recorder(Option.None, Option.None)
+    let report = provide { bloodmt.events.Recorder(handle) } {
+        bloodmt.events.dispatch_events(events, filter)
+    }
+    let seen = bloodmt.events.close_recorder(move handle)
+    "events ok delivered=${report.delivered} filtered=${report.filtered} seen=${seen.len()}"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${summary()}\n")?
+}
+
+test "events example delivers only new messages" {
+    assert summary() == "events ok delivered=1 filtered=1 seen=1"
+}

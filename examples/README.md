@@ -9,3 +9,6 @@
 | `session_string` | `blood build bloodmt.examples.session_string.main -o session_string` | Offline session persistence: `bloodmt1:` and Telethon string export/import roundtrip plus the in-memory store (fake key, no network). |
 | `peer_cache` | `blood build bloodmt.examples.peer_cache.main -o peer_cache` | Offline entity cache: remember peers, resolve a username to an `InputPeer`, packed peer-id roundtrip. |
 | `perf_smoke` | `blood build bloodmt.examples.perf_smoke.main -o perf_smoke` | Perf smoke for the TL codec and MTProto containers: ns/op plus `std.perf` heap-alloc/buffer-copy deltas for 64 KiB TL bytes, scalar encode, 64x1 KiB container and 64 KiB rpc_result roundtrips. Machine/load dependent; compare interleaved runs, not absolute numbers. |
+| `qr_login` | `blood build bloodmt.examples.qr_login.main -o qr_login` | Offline QR login state-machine walk to the waiting-for-scan state. |
+| `events` | `blood build bloodmt.examples.events.main -o events` | Offline typed-event dispatch with a kind filter and recording handler. |
+| `download` | `blood build bloodmt.examples.download.main -o download` | Offline parallel-download range planning and PoolTasks width-1 concurrency cap. |

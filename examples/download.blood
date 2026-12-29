@@ -1,0 +1,21 @@
+/// Offline parallel-download planning demo: range splitting and the
+/// PoolTasks width-1 concurrency cap. Real downloads use
+/// parallel_download_file with RpcWorkerSpec connections per worker.
+namespace bloodmt.examples.download
+
+pub fn summary() -> str {
+    let ranges = match bloodmt.upload.download_ranges(10_000_000u64, 524_288u32) {
+        .Some(v) => v,
+        .None => return "download failed: invalid range plan",
+    }
+    let concurrency = bloodmt.parallel_download_concurrency(8u32, ranges.len().to_u32(), 5u64)
+    "download ok ranges=${ranges.len()} concurrency=${concurrency}"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${summary()}\n")?
+}
+
+test "download example plans ranges within pool width" {
+    assert summary() == "download ok ranges=20 concurrency=4"
+}

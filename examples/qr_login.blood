@@ -1,0 +1,35 @@
+/// Offline QR login state-machine walk (no network, no real token).
+/// In production the caller exports a token with qr_login_once, renders it
+/// as a QR code, and feeds scan/migrate results back as events.
+namespace bloodmt.examples.qr_login
+
+priv fn bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    out
+}
+
+priv fn waiting(token: str, expires: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthLoginToken(bloodmt.tl.AuthLoginToken { expires, token: bytes(token) }, mut w)
+    w.buf
+}
+
+pub fn summary() -> str {
+    let state = bloodmt.auth.QrLoginState.Start
+    let a1 = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.Begin)
+    if !(a1 is .ExportToken) { return "qr failed: expected ExportToken" }
+    let a2 = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.TokenExported { data: waiting("demo-token", 1_700_000_030i32) })
+    match a2 {
+        .ShowToken { expires, .. } => "qr ok waiting expires=${expires} state=Waiting",
+        _ => "qr failed: expected ShowToken",
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${summary()}\n")?
+}
+
+test "qr example reaches waiting state" {
+    assert summary() == "qr ok waiting expires=1700000030 state=Waiting"
+}
