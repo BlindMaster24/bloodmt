@@ -152,3 +152,34 @@ test "account password parsing and auth.checkPassword request carry the proof" {
         .InputCheckPasswordEmpty(_) => assert false,
     }
 }
+
+test "checkPassword rejects weak server SRP parameters before computing a proof" {
+    // Small safe prime p=23: valid SRP math, unacceptable for a password.
+    let small_p: Vec<u8> = Vec.new()
+    small_p.push(23u8)
+    let small_b: Vec<u8> = Vec.new()
+    small_b.push(5u8)
+    let weak = srp_account(small_p.view_of(), small_b.view_of())
+    assert bloodmt.auth.check_password_request("pw", weak, srp_random_a().view_of()) is .None
+    match weak.current_algo {
+        .Some(algo) => assert bloodmt.auth.password_verifier("pw", algo) is .None,
+        .None => assert false,
+    }
+    // Degenerate B values with otherwise valid parameters.
+    let p = srp_hex(SRP_P_HEX)
+    let one_b: Vec<u8> = Vec.new()
+    one_b.push(1u8)
+    assert bloodmt.auth.check_password_request("pw", srp_account(p.view_of(), one_b.view_of()), srp_random_a().view_of()) is .None
+    let p_minus_1 = p.clone()
+    p_minus_1[255u64] = 0xFEu8
+    assert bloodmt.auth.check_password_request("pw", srp_account(p.view_of(), p_minus_1.view_of()), srp_random_a().view_of()) is .None
+    let huge_b: Vec<u8> = Vec.new()
+    for i in 0..257u64 { huge_b.push(1u8); let _ = i }
+    assert bloodmt.auth.check_password_request("pw", srp_account(p.view_of(), huge_b.view_of()), srp_random_a().view_of()) is .None
+}
+
+test "primality rounds zero never skips the test" {
+    assert !bloodmt.crypto.is_probable_prime(std.bigint.BigInt.from_u64(561u64), 0u64)
+    assert bloodmt.crypto.is_probable_prime(std.bigint.BigInt.from_u64(97u64), 0u64)
+    assert !bloodmt.crypto.srp_is_safe_prime(std.bigint.BigInt.from_u64(25u64), 0u64)
+}

@@ -2,6 +2,9 @@
 
 Entries are grouped by commit date (from git history); test counts are suite totals after each batch.
 
+## 2026-12-29 — security audit (SRP parameters, ack cap)
+- `check_password_request`/`password_verifier` validate server SRP params (2048-bit safe prime, generator, salt bounds, B range) before proof/verifier; `is_probable_prime(rounds=0)` uses all bases instead of skipping; `MAX_PENDING_ACKS` caps ack queue. Reason: hostile-server downgrade of 2FA and unbounded session memory.
+
 ## 2026-12-27
 - Fetched and pinned TL schemas (tdesktop layer 237) with PROVENANCE.md. Reason: reproducible TL generation.
 - Created workspace manifests, hello example, AGENTS/PLAN/DESIGN docs.

@@ -26,6 +26,8 @@ pub fn gcd(a: std.bigint.BigInt, b: std.bigint.BigInt) -> std.bigint.BigInt {
 }
 
 /// Miller-Rabin probable primality test using deterministic small bases.
+/// `rounds` is clamped to 1..=12; zero never skips the test (it uses all
+/// 12 bases), so a caller cannot accidentally disable primality checking.
 pub fn is_probable_prime(n: std.bigint.BigInt, rounds: u64) -> bool {
     if n.is_neg() || n.is_zero() { return false }
     let one = std.bigint.BigInt.one()
@@ -44,7 +46,7 @@ pub fn is_probable_prime(n: std.bigint.BigInt, rounds: u64) -> bool {
         s += 1u64
     }
     let bases: [u64; 12] = [2u64, 3u64, 5u64, 7u64, 11u64, 13u64, 17u64, 19u64, 23u64, 29u64, 31u64, 37u64]
-    let used = if rounds < 12u64 { rounds } else { 12u64 }
+    let used = if rounds == 0u64 || rounds > 12u64 { 12u64 } else { rounds }
     for bi in 0..used {
         let b = std.bigint.BigInt.from_u64(bases[bi])
         let bmod = try_rem(b, n) ?? continue

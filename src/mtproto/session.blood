@@ -11,6 +11,14 @@ const PONG_CTOR: u32 = 0x347773c5u32
 const NEW_SESSION_CREATED_CTOR: u32 = 0x9ec20908u32
 const VECTOR_CTOR: u32 = 0x1cb5c415u32
 
+/// Cap on queued ack ids; a hostile container must not grow session
+/// memory without bound. Excess acks are dropped (acks are advisory).
+pub const MAX_PENDING_ACKS: u64 = 10_000u64
+
+priv fn queue_ack(mut s: Session, msg_id: i64) {
+    if s.pending_acks.len() < MAX_PENDING_ACKS { s.pending_acks.push(msg_id) }
+}
+
 /// RPC error returned inside an rpc_result.
 @derive(std.Show, std.Eq)
 pub struct RpcCallError {
@@ -276,7 +284,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
         match decode_container(data) {
             .Some(entries) => {
                 for i in 0..entries.len() {
-                    if is_content_related(entries[i].seq_no) { s.pending_acks.push(entries[i].msg_id) }
+                    if is_content_related(entries[i].seq_no) { queue_ack(mut s, entries[i].msg_id) }
                     parse_plain_payload(mut s, entries[i].body.clone(), mut events, true)
                 }
             }
@@ -295,7 +303,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
 pub fn receive_packet(mut s: Session, packet: [u8]) -> Option<Vec<IncomingEvent>> {
     let msg = decode_encrypted(s.auth_key, false, packet) ?? return Option<Vec<IncomingEvent>>.None
     if msg.session_id != s.session_id { return Option<Vec<IncomingEvent>>.None }
-    if is_content_related(msg.seq_no) { s.pending_acks.push(msg.message_id) }
+    if is_content_related(msg.seq_no) { queue_ack(mut s, msg.message_id) }
     let events: Vec<IncomingEvent> = Vec.new()
     let payload = msg.payload
     parse_plain_payload(mut s, payload, mut events, false)

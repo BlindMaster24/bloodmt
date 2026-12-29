@@ -238,3 +238,16 @@ test "session rejects nested containers instead of recursing" {
     let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
     assert evs.len() == 1u64 && evs[0].clone() is .Other
 }
+
+test "session caps pending acks against hostile containers" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 99i64, 7i64, 0i64)
+    let entries: Vec<bloodmt.mtproto.ContainerEntry> = Vec.new()
+    for i in 0..10_001u64 {
+        entries.push(bloodmt.mtproto.ContainerEntry { msg_id: 4000i64 + i.to_i64(), seq_no: 1i32, body: bloodmt.mtproto.encode_pong(1i64, 2i64) })
+    }
+    let cpayload = bloodmt.mtproto.encode_container(entries)
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 7i64, 99i64, 4100i64, 0i32, cpayload, 0x44u8) ?? []
+    let _ = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    assert s.pending_acks.len() == bloodmt.mtproto.MAX_PENDING_ACKS
+}
