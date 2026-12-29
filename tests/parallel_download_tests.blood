@@ -98,7 +98,7 @@ priv fn pd_serve(dc: bloodmt.test.FakeDc, data: [u8], fresh_ref: [u8], requests:
 
 priv fn pd_sha256(data: [u8]) -> Vec<u8> {
     let digest = std.crypto.sha256(data)
-    pd_slice(digest.view_of(), 0u64, digest.len())
+    pd_slice(digest, 0u64, 32u64)
 }
 
 // Serves a CDN redirect on the first getFile, then encrypted getCdnFile ranges.

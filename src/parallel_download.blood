@@ -78,8 +78,8 @@ priv struct PdWorkerReport {
     error: Option<ParallelDownloadError>
 }
 
-priv fn pd_fail(worker: u32, chunks: Vec<bloodmt.upload.DownloadChunk>, redirect: Option<bloodmt.upload.CdnRedirectInfo>, mtime: Option<i32>, refreshes: u32, offset: i64, error: ParallelDownloadError) -> PdWorkerReport {
-    PdWorkerReport { worker, chunks, redirect, mtime, refreshes, failed_offset: offset, error: Option.Some(error) }
+priv fn pd_fail(worker: u32, move chunks: Vec<bloodmt.upload.DownloadChunk>, move redirect: Option<bloodmt.upload.CdnRedirectInfo>, mtime: Option<i32>, refreshes: u32, offset: i64, error: ParallelDownloadError) -> PdWorkerReport {
+    PdWorkerReport { worker, chunks, redirect, mtime, refreshes, failed_offset: offset, error: Option.Some(error.clone()) }
 }
 
 // One raw RPC returning payload or a typed download error (unlike
@@ -183,7 +183,7 @@ priv fn pd_worker(spec: RpcWorkerSpec, worker: u32, active_workers: u32, ranges:
         .Some(c) => c,
         .None => {
             let first_offset = if worker.to_u64() < ranges.len() { ranges[worker.to_u64()].offset } else { 0i64 }
-            return pd_fail(worker, chunks, Option.None, Option.None, 0u32, first_offset, ParallelDownloadError.ConnectFailed)
+            return pd_fail(worker, move chunks, move Option.None, Option.None, 0u32, first_offset, ParallelDownloadError.ConnectFailed)
         }
     }
     defer client.close()
@@ -210,13 +210,13 @@ priv fn pd_worker(spec: RpcWorkerSpec, worker: u32, active_workers: u32, ranges:
                             refreshes += 1u32
                             continue
                         }
-                        .None => return pd_fail(worker, chunks, assembler.redirect.clone(), mtime, refreshes, range.offset, ParallelDownloadError.FileReferenceExpired),
+                        .None => return pd_fail(worker, move chunks, move assembler.redirect.clone(), mtime, refreshes, range.offset, ParallelDownloadError.FileReferenceExpired),
                     }
                 }
                 if pd_is_expired(error.clone()) {
-                    return pd_fail(worker, chunks, assembler.redirect.clone(), mtime, refreshes, range.offset, ParallelDownloadError.FileReferenceExpired)
+                    return pd_fail(worker, move chunks, move assembler.redirect.clone(), mtime, refreshes, range.offset, ParallelDownloadError.FileReferenceExpired)
                 }
-                return pd_fail(worker, chunks, assembler.redirect.clone(), mtime, refreshes, range.offset, error)
+                return pd_fail(worker, move chunks, move assembler.redirect.clone(), mtime, refreshes, range.offset, error)
             }
         }
     }

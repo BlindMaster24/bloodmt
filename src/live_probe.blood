@@ -296,7 +296,7 @@ priv fn lp_parse_target(entry: str, key_n: Vec<u8>, key_e: Vec<u8>) -> Option<Li
         let dc_id = lp_parse_dc_id(parts[0u64].trim()) ?? return Option<LiveDcTarget>.None
         let option = bloodmt.mtproto.test_dc(dc_id) ?? return Option<LiveDcTarget>.None
         let addr = parse_ipv4(option.host) ?? return Option<LiveDcTarget>.None
-        return Option.Some(LiveDcTarget { dc_id, config: LiveDcConfig { addr, port: option.port, server_key_n: key_n, server_key_e: key_e } })
+        return Option.Some(LiveDcTarget { dc_id, config: LiveDcConfig { addr, port: option.port, server_key_n: key_n.clone(), server_key_e: key_e.clone() } })
     }
     if parts.len() != 2u64 && parts.len() != 3u64 { return Option<LiveDcTarget>.None }
     let dc_id = lp_parse_dc_id(parts[0u64].trim()) ?? return Option<LiveDcTarget>.None
@@ -307,7 +307,7 @@ priv fn lp_parse_target(entry: str, key_n: Vec<u8>, key_e: Vec<u8>) -> Option<Li
         443u16
     }
     if port == 0u16 { return Option<LiveDcTarget>.None }
-    Option.Some(LiveDcTarget { dc_id, config: LiveDcConfig { addr, port, server_key_n: key_n, server_key_e: key_e } })
+    Option.Some(LiveDcTarget { dc_id, config: LiveDcConfig { addr, port, server_key_n: key_n.clone(), server_key_e: key_e.clone() } })
 }
 
 /// Parse opt-in multi-DC live suite settings; enabled only when flag is exactly "1".
@@ -367,7 +367,7 @@ pub fn parse_live_suite_config(enabled: Option<str>, dcs: Option<str>, key_n: Op
 pub fn run_live_suite(targets: [LiveDcTarget], timestamp_ns: u64) -> Vec<LiveDcOutcome> needs { std.sys.Net } {
     let outcomes: Vec<LiveDcOutcome> = Vec.new()
     for i in 0..targets.len {
-        let result = probe_live_test_dc(targets[i].config.clone(), timestamp_ns + i.to_u64())
+        let result = probe_live_test_dc(targets[i].config.clone(), timestamp_ns + i)
         outcomes.push(LiveDcOutcome { dc_id: targets[i].dc_id, result })
     }
     outcomes
