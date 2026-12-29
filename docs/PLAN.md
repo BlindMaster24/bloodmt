@@ -1,6 +1,6 @@
 # bloodmt development plan
 
-Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 237 (tdesktop `0828b3c1`). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
+Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 237 (tdesktop `0828b3c1`). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
 
 ## Done
 
@@ -11,7 +11,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] Session: encrypted RPC/result/error, containers + `next_container`, acks, bad_server_salt, bad_msg_notification, future_salts codec/selection/apply, time offset, `new_session_created`, ping/pong, binary persistence + files, `SessionPool`, DC option tables.
 - [x] Updates: `UpdatesState` helpers + binary/file persistence, `getState`/`getDifference` builders.
 - [x] High-level blocking `bloodmt.Client` (plain TCP) and `ObfuscatedClient`; file persistence helpers for pool/state.
-- [x] Examples, CI pinned to Blood 0.0.25, documentation suite (README, getting started, API guide, cookbook, testing, design, roadmap, plan, changelog, security policy, devlog).
+- [x] Examples, CI pinned to Blood 0.0.25 at the 1.1.0 baseline (now 0.0.26), documentation suite (README, getting started, API guide, cookbook, testing, design, roadmap, plan, changelog, security policy, devlog).
 
 ## Done on main (unreleased after 1.1.0)
 
@@ -42,6 +42,8 @@ Status: `v1.1.0` released; active development on Blood 0.0.25; pinned TL layer 2
 - [x] CDN fetch/reupload client helpers (`fetch_file_once`, `fetch_cdn_file_once`, `reupload_cdn_file_once`), offset-addressed `ctr_crypt_at`, CDN chunk decryption (`decrypt_cdn_chunk`, `DownloadAssembler.apply_cdn_chunk`) and counter-carry fix in AES-CTR; 169 tests passing.
 
 ## In progress
+
+- [x] Upgraded pinned toolchain to Blood 0.0.26 (`workspace.blood`, `package.lock`, CI setup-blood pin, docs/resource metadata); added `bloodmt.tools` as test dependency for codec-generator tests; check/test/lint/build (238 tests) and deterministic API regeneration green.
 
 - [~] Non-blocking/client runtime expansion (blocking reconnect and multi-DC pool helpers done; full async runtime remains).
 

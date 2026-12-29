@@ -13,9 +13,9 @@
   "license": "MIT",
   "blood": {
     "testedVersions": [
-      "0.0.25"
+      "0.0.26"
     ],
-    "notes": "Tested on the pinned Blood 0.0.25 toolchain (workspace.blood)."
+    "notes": "Tested on the pinned Blood 0.0.26 toolchain (workspace.blood)."
   },
   "maturity": "beta",
   "topics": [
