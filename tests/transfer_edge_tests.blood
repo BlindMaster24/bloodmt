@@ -1,0 +1,156 @@
+namespace bloodmt.tests
+
+priv fn te_data(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push(((i * 7u64 + 3u64) % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn te_equal(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+test "split_parts handles exact multiples single bytes and oversized parts" {
+    let exact = te_data(2048u64)
+    let parts = bloodmt.upload.split_parts(exact.view_of(), 1024u32) ?? return
+    assert parts.len() == 2u64
+    assert parts[0u64].len() == 1024u64 && parts[1u64].len() == 1024u64
+    let one = te_data(1u64)
+    let single = bloodmt.upload.split_parts(one.view_of(), 524_288u32) ?? return
+    assert single.len() == 1u64 && single[0u64].len() == 1u64
+    assert te_equal(single[0u64].view_of(), one.view_of())
+    let small = te_data(10u64)
+    let whole = bloodmt.upload.split_parts(small.view_of(), 1024u32) ?? return
+    assert whole.len() == 1u64 && te_equal(whole[0u64].view_of(), small.view_of())
+    assert bloodmt.upload.split_parts(small.view_of(), 0u32) is .None
+    assert bloodmt.upload.split_parts([], 1024u32) is .None
+}
+
+test "join_parts tolerates empty parts and checked join pins exact total" {
+    let empty: Vec<Vec<u8>> = Vec.new()
+    assert bloodmt.upload.join_parts(empty.clone()).len() == 0u64
+    let checked_empty = bloodmt.upload.join_parts_checked(empty, 0u64) ?? return
+    assert checked_empty.len() == 0u64
+    let parts: Vec<Vec<u8>> = Vec.new()
+    parts.push(Vec.new())
+    parts.push(te_data(5u64))
+    parts.push(Vec.new())
+    parts.push(te_data(3u64))
+    let joined = bloodmt.upload.join_parts(parts.clone())
+    assert joined.len() == 8u64
+    assert bloodmt.upload.join_parts_checked(parts.clone(), 7u64) is .None
+    assert bloodmt.upload.join_parts_checked(parts.clone(), 9u64) is .None
+    let checked = bloodmt.upload.join_parts_checked(parts, 8u64) ?? return
+    assert te_equal(checked.view_of(), joined.view_of())
+}
+
+test "valid_part_size pins both bounds and the 1 KiB step" {
+    assert !bloodmt.upload.valid_part_size(1023u32)
+    assert bloodmt.upload.valid_part_size(1024u32)
+    assert !bloodmt.upload.valid_part_size(1025u32)
+    assert bloodmt.upload.valid_part_size(2048u32)
+    assert bloodmt.upload.valid_part_size(523_264u32)
+    assert !bloodmt.upload.valid_part_size(524_287u32)
+    assert bloodmt.upload.valid_part_size(524_288u32)
+    assert !bloodmt.upload.valid_part_size(525_312u32)
+}
+
+test "UploadPlan next_chunk does not advance and advance stops at complete" {
+    let data = te_data(1025u64)
+    let plan = bloodmt.upload.new_upload_plan(data.view_of(), 1024u32) ?? return
+    let first = plan.next_chunk() ?? return
+    let again = plan.next_chunk() ?? return
+    assert first.part == again.part && te_equal(first.bytes.view_of(), again.bytes.view_of())
+    assert !plan.complete()
+    plan.advance()
+    let last = plan.next_chunk() ?? return
+    assert last.part == 1i32 && last.bytes.len() == 1u64
+    plan.advance()
+    assert plan.complete()
+    plan.advance()
+    plan.advance()
+    assert plan.complete()
+    assert plan.next_chunk() is .None
+    assert plan.total_bytes() == 1025u64
+}
+
+test "download_ranges pins alignment bounds and tiny files" {
+    let one = bloodmt.upload.download_ranges(1u64, 4096u32) ?? return
+    assert one.len() == 1u64 && one[0u64].offset == 0i64 && one[0u64].limit == 4096i32
+    let exact = bloodmt.upload.download_ranges(4096u64, 4096u32) ?? return
+    assert exact.len() == 1u64
+    let over = bloodmt.upload.download_ranges(4097u64, 4096u32) ?? return
+    assert over.len() == 2u64 && over[1u64].offset == 4096i64 && over[1u64].limit == 4096i32
+    assert bloodmt.upload.download_ranges(4096u64, 4095u32) is .None
+    assert bloodmt.upload.download_ranges(4096u64, 4097u32) is .None
+    assert bloodmt.upload.download_ranges(4096u64, 1_052_672u32) is .None
+    let max_chunk = bloodmt.upload.download_ranges(4096u64, 1_048_576u32) ?? return
+    assert max_chunk.len() == 1u64 && max_chunk[0u64].limit == 1_048_576i32
+}
+
+test "download_ranges are contiguous and cover the file at fragment edges" {
+    let sizes = [1u64, 4095u64, 4096u64, 65_537u64, 1_048_575u64, 1_048_576u64, 1_048_577u64, 2_200_000u64]
+    for si in 0..sizes.len() {
+        let total = sizes[si]
+        let ranges = bloodmt.upload.download_ranges(total, 65_536u32) ?? return
+        let covered = 0u64
+        for ri in 0..ranges.len() {
+            let r = ranges[ri].clone()
+            assert r.offset.to_u64() == covered
+            assert r.limit > 0i32 && (r.limit % 4096i32) == 0i32
+            assert (r.offset % 4096i64) == 0i64
+            covered += r.limit.to_u64()
+        }
+        assert covered >= total
+        assert covered - total < 65_536u64
+    }
+}
+
+test "DownloadAssembler accepts adjacent chunks and rejects exact duplicates" {
+    let data = te_data(300u64)
+    let a = bloodmt.upload.new_download_assembler(300u64)
+    let head: Vec<u8> = Vec.new()
+    for i in 0..100u64 { head.push(data[i]) }
+    let mid: Vec<u8> = Vec.new()
+    for i in 100u64..200u64 { mid.push(data[i]) }
+    let tail: Vec<u8> = Vec.new()
+    for i in 200u64..300u64 { tail.push(data[i]) }
+    assert a.add_chunk(100u64, mid.view_of()) is .Accepted { received: 100u64, complete: false }
+    assert a.add_chunk(100u64, mid.view_of()) is .Overlap
+    assert a.missing_bytes() == 200u64
+    assert a.assemble() is .None
+    assert a.add_chunk(0u64, head.view_of()) is .Accepted { received: 200u64, complete: false }
+    assert a.add_chunk(199u64, [1u8, 2u8]) is .Overlap
+    assert a.add_chunk(200u64, tail.view_of()) is .Accepted { received: 300u64, complete: true }
+    let assembled = a.assemble() ?? return
+    assert te_equal(assembled.view_of(), data.view_of())
+}
+
+test "DownloadAssembler single byte chunks complete a tiny file" {
+    let a = bloodmt.upload.new_download_assembler(3u64)
+    assert a.add_chunk(2u64, [30u8]) is .Accepted { received: 1u64, complete: false }
+    assert a.add_chunk(3u64, [40u8]) is .OutOfRange
+    assert a.add_chunk(0u64, [10u8]) is .Accepted { received: 2u64, complete: false }
+    assert a.add_chunk(1u64, [20u8]) is .Accepted { received: 3u64, complete: true }
+    let assembled = a.assemble() ?? return
+    assert assembled.len() == 3u64
+    assert assembled[0u64] == 10u8 && assembled[1u64] == 20u8 && assembled[2u64] == 30u8
+}
+
+test "upload plan validity accepts a maximum size part" {
+    let parts: Vec<Vec<u8>> = Vec.new()
+    parts.push(te_data(524_288u64))
+    let plan = bloodmt.upload.UploadPlan { parts, next_part: 0u32 }
+    assert bloodmt.upload.upload_plan_valid(plan)
+    assert plan.total_bytes() == 524_288u64
+    assert plan.total_parts() == 1i32
+    assert !plan.needs_big()
+}
