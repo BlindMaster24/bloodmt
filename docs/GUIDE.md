@@ -16,7 +16,7 @@ let value = r.read_i64()?
 ```
 
 - Writers: `write_u8`, `write_u32`, `write_i32`, `write_u64`, `write_i64`, `write_f64`, `write_bytes16`, `write_bytes32`, `write_tl_bytes`, `write_tl_string`, `write_fixed`.
-- Readers: `read_u8`, `read_u32`, `read_i32`, `read_u64`, `read_i64`, `read_f64`, `read_bytes16`, `read_bytes32`, `read_tl_bytes`, `read_tl_string`, `read_fixed` and `remaining`.
+- Readers: `read_u8`, `read_u32`, `read_i32`, `read_u64`, `read_i64`, `read_f64`, `read_bytes16`, `read_bytes32`, `read_tl_bytes`, `read_tl_string` and `remaining` (there is no `read_fixed`; fixed arrays use `read_bytes16`/`read_bytes32`).
 - Failures are reported as `bloodmt.tl.TlError { at }`.
 - Generated code per constructor: a struct, `encode_<Name>`, `decode_<Name>_after_id` and `decode_<Name>`.
 - Codec functions take `mut w: Writer` / `mut r: Reader` and fail with `TlError` on truncated or malformed input.
@@ -33,7 +33,7 @@ let value = r.read_i64()?
 ### MTProto 2.0
 - `calc_key_iv(auth_key, msg_key, client)` derives `MessageKeyIv` (AES key and IV) from the 256-byte auth key.
 - `msg_key(auth_key, plaintext)` computes the 16-byte message key.
-- `encrypt_payload(auth_key, plaintext, client)` returns `EncryptedPayload { msg_key, data }`.
+- `encrypt_payload(auth_key, plaintext, client)` returns `EncryptedPayload { msg_key, ciphertext }`.
 - `decrypt_payload(auth_key, msg_key, ciphertext, client)` reverses it.
 
 ### RSA and BigInt
@@ -53,31 +53,32 @@ let value = r.read_i64()?
 
 ### Auth request builders
 All return encoded TL payloads ready for wrapping in a session request:
+- `get_password()` builds `account.getPassword` (the 2FA SRP parameters request).
 - `send_code(phone_number, api_id, api_hash)`
 - `sign_in(phone_number, phone_code_hash, phone_code)`
+- `sign_up(phone_number, phone_code_hash, first_name, last_name)`
+- `resend_code`, `cancel_code`
+- `import_bot_authorization(api_id, api_hash, bot_token)`
+- `import_authorization(id, bytes)`, `export_authorization(dc_id)`
+- `log_out()`, `reset_authorizations()`
 - `check_password(srp_id, A, M1)`
+- QR/login tokens: `export_login_token(api_id, api_hash, except_ids)`, `import_login_token(token)`, `accept_login_token(token)`; `decode_login_token(data)` returns the typed `AuthLoginTokenUnion` (`AuthLoginToken`, `AuthLoginTokenMigrateTo`, `AuthLoginTokenSuccess`).
+- Password recovery: `request_password_recovery()`, `recover_password(code, new_settings)`, `check_recovery_password(code)`; `decode_password_recovery(data)` returns `AuthPasswordRecovery { email_pattern }`.
 
 ### 2FA password helpers
 - `bloodmt.crypto.srp_ph1`, `srp_ph2`, `srp_sh` implement Telegram's SH/PH1/PH2 hashing.
 - `srp_verifier(password, salt1, salt2, g, p)` computes `v`; `srp_compute_proof(password, salt1, salt2, g, p, srp_B, random_a)` returns `SrpProof { A, M1 }`.
 - `srp_generator_ok`, `srp_is_safe_prime`, `srp_validate_params` validate Telegram SRP parameters.
 - `bloodmt.auth.parse_account_password`, `password_verifier` and `check_password_request` turn an `account.getPassword` response into an `auth.checkPassword` payload.
-- `sign_up(phone_number, phone_code_hash, first_name, last_name)`
-- `resend_code`, `cancel_code`
-- `import_bot_authorization(api_id, api_hash, bot_token)`
-- `import_authorization(id, bytes)`, `export_authorization(dc_id)`
-- `log_out()`, `reset_authorizations()`
-- QR/login tokens: `export_login_token(api_id, api_hash, except_ids)`, `import_login_token(token)`, `accept_login_token(token)`; `decode_login_token(data)` returns the typed `AuthLoginTokenUnion` (`AuthLoginToken`, `AuthLoginTokenMigrateTo`, `AuthLoginTokenSuccess`).
-- Password recovery: `request_password_recovery()`, `recover_password(code, new_settings)`, `check_recovery_password(code)`; `decode_password_recovery(data)` returns `AuthPasswordRecovery { email_pattern }`.
 
 ## 4. Transports
 
 - `TransportKind`: `Abridged`, `Intermediate`, `Full`.
 - Framing functions: `encode_abridged`/`decode_abridged`, `encode_intermediate`/`decode_intermediate`, `encode_full`/`decode_full`, `crc32`; all reject empty payloads and reserved/invalid length headers.
-- `new_stream(kind)`, `push_bytes`, `take_frame` provide incremental parsing with `DecodeStatus` (`Frame`, `NeedMore`, `Invalid`, ...).
+- `new_stream(kind)`, `push_bytes`, `take_frame` provide incremental parsing with `DecodeStatus` (`Frame { payload, consumed }`, `NeedMore`, `Invalid`).
 - `TcpTransport.connect(addr, port, kind)` opens a blocking TCP connection; `send_packet` frames and sends; `recv_packet` returns `RecvStatus` (`Frame`, `Eof`, `Invalid`); `close` closes the socket.
 - Obfuscated2: `init_obfuscated2(random, tag)` derives the header and CTR streams; `ObfuscatedTransport.connect(addr, port, random)` sends the header and uses abridged framing inside encrypted streams; `send_packet`/`recv_packet`/`close` mirror `TcpTransport`.
-- WSS: `WssTransport.connect(url, extra_headers, protocol, config)` dials `ws://` or `wss://` through `pkg/http` `WsConn`, completes the RFC 6455 upgrade and carries one raw MTProto packet per binary WebSocket message. `WssConfig` sets `allow_insecure`, `allow_private_ips`, connect/IO timeouts, frame/message limits and `auto_pong` (all fail-closed by default). `send_packet` validates non-empty 4-byte-aligned payloads; `recv_packet` skips Ping/Pong control events, rejects text/empty/misaligned payloads with `Invalid` and returns `Eof` on clean close; `close` performs the closing handshake and `abort` closes immediately. Requires `std.sys.Net`, `Poll`, `Clock`, `Random`, `TlsRoots` and `http.HostLookup` services.
+- WSS: `WssTransport.connect(url, extra_headers, protocol, config)` dials `ws://` or `wss://` through `pkg/http` `WsConn`, completes the RFC 6455 upgrade and carries one raw MTProto packet per binary WebSocket message. `WssConfig` sets `allow_insecure` and `allow_private_ips` (both fail-closed `false` by default), connect/IO timeouts (10s/30s), frame/message limits (16 MiB) and `auto_pong` (default `true`). `send_packet` validates non-empty 4-byte-aligned payloads; `recv_packet` skips Opened/Ping/Pong control events, rejects text/empty/misaligned payloads with `Invalid` and returns `Eof` on clean close; `close` performs the closing handshake and `abort` closes immediately. Requires `std.sys.Net`, `Poll`, `Clock`, `Random`, `TlsRoots` and `http.HostLookup` services.
 
 ## 5. Session and MTProto messages
 
@@ -85,7 +86,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 - `next_request(session, timestamp_ns, body)` assigns message id/seq no, encrypts the body and returns `SentRequest { msg_id, packet }`.
 - `next_request_kind(..., content_related)` lets callers control content-relatedness; `next_container` batches multiple bodies inside a container envelope.
 - `drain_acks(session, timestamp_ns)` emits a `msgs_ack` for acknowledged server messages.
-- `receive_packet(session, packet)` decrypts a server packet and returns `Vec<IncomingEvent>`: `RpcResult`, `RpcError`, `NewSessionCreated`, `Pong`, `BadMsgNotification`, `BadServerSalt`, `MsgsAck`, `FutureSalts`, `Container`, `Other`.
+- `receive_packet(session, packet)` decrypts a server packet and returns `Vec<IncomingEvent>`: `RpcResult`, `RpcError`, `Ack { msg_ids }`, `BadServerSalt`, `BadMsgNotification`, `Pong`, `NewSessionCreated`, `Other`. Containers are flattened into their inner events; unrecognized payloads (including future-salts messages) surface as `Other`, and `bad_server_salt`/`new_session_created` update the session salt.
 - `call_over_tcp(tcp, session, timestamp_ns, body)` sends one RPC and waits for its result/error; `Client.rpc` provides the same over a high-level client.
 - Helpers: `encode_rpc_result`, `decode_rpc_result`, `encode_rpc_error`, `decode_rpc_error`, `encode_msgs_ack`, `encode_ping`, `encode_pong`, `encode_new_session_created`, `encode_get_future_salts`, `encode_future_salts`, `decode_future_salts`, `pick_salt`, `Session.apply_future_salts`, `encode_server_packet`.
 - Message ids and timing: `MsgState`, `next_msg_id`, `next_seq_no`, `adjust_time_offset`, `is_content_related`, `msg_id_seconds`, `msg_id_nanos`.
@@ -94,10 +95,10 @@ All return encoded TL payloads ready for wrapping in a session request:
 
 ## 6. Persistence and DC options
 
-- `encode_session`/`decode_session`, `save_session_file`/`load_session_file`.
+- `encode_session_state`/`decode_session_state`, `save_session_file`/`load_session_file`.
 - `SessionPool.new(main_dc, media_dc)`, `set_key`, `auth_key`, `has_key`, `download_dc`, `upload_dc`; binary `encode_pool`/`decode_pool` and file helpers `save_pool_file`/`load_pool_file`.
 - DC tables: `production_dc(dc_id)`, `test_dc(dc_id)`, `default_dc(dc_id, test_mode)`, `all_production()` returning `DcOption`.
-- Runtime helpers: `DcEndpoint { dc_id, addr, port }` (`from_option(option)` parses dotted IPv4 hosts); `DcPool { sessions, endpoints }` with `set_endpoint`/`set_option`/`endpoint`, `connect(dc_id, ...)`, `connect_main`/`connect_download`/`connect_upload` returning `Option<Client>`, and `reconnect_client(client, dc_id, policy)`; `ReconnectPolicy { max_attempts, base_delay_ms, max_delay_ms, multiplier }`, `new(...)` validation, and `delay_for_attempt(attempt)` returning `Option<u64>` (attempt 1 immediate, exponential capped, max 24h).
+- Runtime helpers: `DcEndpoint { dc_id, addr, port }` (`from_option(option)` parses dotted IPv4 hosts); `DcPool { sessions, endpoints }` with `set_endpoint`/`set_option`/`endpoint`, `connect(dc_id, ...)`, `connect_main`/`connect_download`/`connect_upload` returning `Option<Client>`, and `reconnect_client(client, dc_id, policy)`; `ReconnectPolicy { max_attempts = 3, base_delay_ms = 250, max_delay_ms = 8_000, multiplier = 2 }`, `new(...)` validation, and `delay_for_attempt(attempt)` returning `Option<u64>` (attempt 1 immediate, exponential capped, max 24h). `DcPool.new(main_dc, media_dc)`, `DcPool.connect_with_policy(dc_id, session_id, salt, time_offset_seconds, policy)` and `DcPool.rpc_reconnecting(...)` provide pooled setup retries and reconnect-aware RPC.
 
 ## 7. Updates
 
@@ -106,7 +107,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 - Persistence: `encode_state`/`decode_state` and `save_state_file`/`load_state_file`.
 - Request builders: `bloodmt.updates.get_state()` and `get_difference(pts, date, qts)`.
 - Difference application: `apply_difference(state, payload)` classifies `updates.differenceEmpty/Difference/DifferenceSlice/DifferenceTooLong` into `DifferenceStep`; `fetch_difference_once(client, timestamp_ns, state)` and `run_difference_loop(client, timestamp_ns, state, max_steps)` drive `getDifference` over a client.
-- Channel difference: `get_channel_difference(channel, filter, pts, limit, force)` builds the request; `fetch_channel_difference_once(client, timestamp_ns, channel, filter, pts, limit, force)` sends it through `Client.rpc`; `apply_channel_difference(payload)` returns `ChannelDifferenceStep.Empty/TooLong/Difference/Invalid` with pts, timeout, final flag and message/chat/user counts.
+- Channel difference: `get_channel_difference(channel, filter, pts, limit, force = false)` builds the request; `fetch_channel_difference_once(client, timestamp_ns, channel, filter, pts, limit, force = false)` sends it through `Client.rpc`; `apply_channel_difference(payload)` returns `ChannelDifferenceStep.Empty/TooLong/Difference/Invalid` with pts, timeout, final flag and message/chat/user counts.
 
 ## 8. High-level clients
 
@@ -120,13 +121,13 @@ client.close()
 - `bloodmt.Client` uses `TcpTransport` with abridged framing.
 - `bloodmt.ObfuscatedClient` uses `ObfuscatedTransport` (connect takes a 64-byte `random` array).
 - `bloodmt.WssClient.connect(url, auth_key, session_id, salt, time_offset_seconds, extra_headers, protocol, config)` pairs a `Session` with `WssTransport` and exposes `send_body`, `receive_events`, `rpc` and `close`; it needs the same host services as `WssTransport`.
-- Both expose `send_body`, `receive_events` and `close`; `Client.rpc(timestamp_ns, body)` waits for the matching `RpcResult`/`RpcError` (up to 32 packets) and returns `Option<Result<Vec<u8>, RpcCallError>>`.
+- All three expose `send_body`, `receive_events` and `close`. `Client.rpc(timestamp_ns, body)` and `WssClient.rpc(timestamp_ns, body)` wait for the matching `RpcResult`/`RpcError` (up to 32 packets) and return `Option<Result<Vec<u8>, RpcCallError>>`; `ObfuscatedClient` has no `rpc` helper — drive `send_body`/`receive_events` directly.
 - `bloodmt.tl_layer()` returns the pinned layer (`237`).
 ## 9. Upload and download helpers
 
 `bloodmt.upload` provides pure transfer planning plus TL builders:
 
-- Sizing: `DEFAULT_PART_SIZE` (512 KiB), `MIN_PART_SIZE` (1 KiB), `MAX_PART_SIZE`, `MAX_DOWNLOAD_LIMIT` (1 MiB), `DOWNLOAD_ALIGN` (4 KiB), `valid_part_size(part_size)`.
+- Sizing: `DEFAULT_PART_SIZE` (512 KiB), `MIN_PART_SIZE` (1 KiB), `MAX_PART_SIZE` (512 KiB), `MAX_DOWNLOAD_LIMIT` (1 MiB), `DOWNLOAD_ALIGN` (4 KiB), `BIG_UPLOAD_MAX_PARTS` (4,000,000), `valid_part_size(part_size)`. `new_upload_plan(data, part_size = DEFAULT_PART_SIZE)` and `download_ranges(total_size, chunk_size = MAX_DOWNLOAD_LIMIT)` default their sizing arguments; `get_file(..., precise = false, cdn_supported = false)` likewise.
 - Parts: `split_parts(data, part_size)`, `join_parts(parts)`, `join_parts_checked(parts, total_size)`.
 - Sequential upload: `new_upload_plan(data, part_size)` returns `UploadPlan`; `total_parts`, `next_chunk` (returns `UploadChunk { part, total_parts, bytes }`), `advance`, `complete`.
 - Download: `download_ranges(total_size, chunk_size)` returns aligned `DownloadRange { offset, limit }` entries covering the file.
@@ -135,7 +136,7 @@ client.close()
 - Download assembly: `new_download_assembler(expected_size)` returns `DownloadAssembler { expected_size, received, chunks, redirect }`; `complete`, `missing_bytes`, `add_chunk(offset, bytes)` (returns `DownloadChunkResult`), `set_redirect`, `apply_fetched(offset, fetched)` (returns `DownloadApplyResult`), and `assemble()` which returns the contiguous file bytes only when every byte of `expected_size` is covered.
 - CDN metadata and responses: `CdnRedirectInfo.is_valid()`; `get_cdn_file(file_token, offset, limit)` and `reupload_cdn_file(file_token, request_token)` builders; `decode_cdn_file(data)` returns `CdnFileResponse.Data`, `ReuploadNeeded` or `Invalid`; `decode_file_hashes(data)` decodes strict `Vector<FileHash>` responses.
 - CDN hash verification: `verify_file_hash(data, file_hash)` compares one range with SHA-256 in constant time; `verify_file_hashes(data, hashes)` verifies a non-empty list (fail-closed on empty); `DownloadAssembler.check_cdn_hashes()` returns `CdnHashCheck.Valid/Invalid/Incomplete/NoRedirect/NoHashes` using stored redirect `file_hashes` on the assembled plaintext.
-- Transfer orchestration: `upload_plan_valid(plan)`, `UploadPlan.total_bytes`, `UploadPlan.needs_big(policy)`, `UploadPolicy { small_max_bytes, small_max_parts }`, `upload_file(client, timestamp_ns, file_id, plan)` and `upload_plan_file(..., policy)` upload fresh plans sequentially (saveFilePart vs saveBigFilePart, Bool/response validation, `UploadOutcome` variants `Uploaded/InvalidPlan/MissingRequest/NoResponse/RpcError/Rejected/MalformedBool`). `download_file(client, timestamp_ns, location, total_size, chunk_size, precise, cdn_retry_limit)` iterates `download_ranges`, fulfills main-DC chunks or switches to CDN on redirect, retries `ReuploadNeeded` via `reuploadCdnFile` up to the limit, decrypts via `apply_cdn_chunk`, verifies `file_hashes` and returns `DownloadOutcome` (`Downloaded/InvalidArguments/FileFetchFailed/InvalidFile/InvalidRedirect/ChunkRejected/CdnFetchFailed/CdnInvalid/CdnReuploadFailed/CdnReuploadLimit/CdnChunkRejected/CdnDecryptFailed/CdnNoRedirect/CdnNoHashes/CdnHashInvalid/Incomplete`).
+- Transfer orchestration: `upload_plan_valid(plan)`, `UploadPlan.total_bytes`, `UploadPlan.needs_big(policy)`, `UploadPolicy { small_max_bytes, small_max_parts }`, `upload_file(client, timestamp_ns, file_id, plan)` and `upload_plan_file(..., policy)` upload fresh plans sequentially (saveFilePart vs saveBigFilePart, Bool/response validation, `UploadOutcome` variants `Uploaded/InvalidPlan/MissingRequest/NoResponse/RpcError/Rejected/MalformedBool`). `download_file(client, timestamp_ns, location, total_size, chunk_size = MAX_DOWNLOAD_LIMIT, precise = false, cdn_retry_limit = 3)` (its `Downloaded` outcome carries `mtime: Option<i32>`) iterates `download_ranges`, fulfills main-DC chunks or switches to CDN on redirect, retries `ReuploadNeeded` via `reuploadCdnFile` up to the limit, decrypts via `apply_cdn_chunk`, verifies `file_hashes` and returns `DownloadOutcome` (`Downloaded/InvalidArguments/FileFetchFailed/InvalidFile/InvalidRedirect/ChunkRejected/CdnFetchFailed/CdnInvalid/CdnReuploadFailed/CdnReuploadLimit/CdnChunkRejected/CdnDecryptFailed/CdnNoRedirect/CdnNoHashes/CdnHashInvalid/Incomplete`).
 - CDN client and decryption helpers: `decrypt_cdn_chunk(info, offset, data)` and `DownloadAssembler.apply_cdn_chunk(offset, encrypted)` decrypt CDN chunks via AES-CTR at the file offset and store them; `fetch_file_once(client, timestamp_ns, location, offset, limit, precise, cdn_supported)`, `fetch_cdn_file_once(client, timestamp_ns, file_token, offset, limit)` and `reupload_cdn_file_once(client, timestamp_ns, file_token, request_token)` wrap the corresponding RPCs over a blocking `Client`.
 
 ## 10. Fake DC test harness
@@ -151,6 +152,8 @@ client.close()
 Blocking client loops such as `run_difference_loop` are tested by forking the client flow inside `scope` with `std.tasks.PoolTasks` while the main test thread drives the fake DC.
 
 ## 11. Additional API request builders
+
+The expanded channels/account/contacts/help closure builders are listed in [section 18](#18-expanded-closure-builders-channelsaccountcontactshelp).
 
 - `bloodmt.messages`: `get_chats(ids)`, `get_full_chat(chat_id)`, `get_common_chats(user_id, max_id, limit)`, `get_unread_mentions(peer, offset_id, add_offset, limit, max_id, min_id, top_msg_id)`, `get_pinned_dialogs(folder_id)`, `get_peer_settings(peer)`, `upload_media(peer, media, business_connection_id)`, `save_draft(peer, message, SaveDraftOptions)`, `get_all_drafts()`, `clear_all_drafts()`, `get_message_edit_data(peer, id)`, `get_scheduled_history(peer, hash)`, `get_scheduled_messages(peer, ids)`, `send_scheduled_messages(peer, ids)`, `delete_scheduled_messages(peer, ids)`, `search_global(query, filter, min_date, max_date, offset_rate, offset_peer, offset_id, limit, SearchGlobalOptions)`, `get_search_counters(peer, filters, saved_peer_id, top_msg_id)`, `get_document_by_hash(sha256, size, mime_type)`, `send_message(peer, message, random_id, SendMessageOptions)`, `send_media(peer, media, message, random_id, SendMediaOptions)`, `forward_messages(from_peer, ids, random_ids, to_peer, ForwardMessagesOptions)` (returns None on empty/mismatched id vectors), `search(peer, query, filter, min_date, max_date, offset_id, add_offset, limit, max_id, min_id, hash, from_id, saved_peer_id, saved_reaction, top_msg_id)`, `get_peer_dialogs(peers)`, `set_typing(peer, action, top_msg_id)`, `edit_message(peer, id, text, EditMessageOptions)` (layer 237 unified `messages.editMessage`), `delete_messages(ids, revoke)`, `get_history(...)`, `get_dialogs(...)`, `get_messages(ids)` and `read_history(peer, max_id)` return TL payloads ready for `Client.rpc` / `WssClient.rpc`.
 - `bloodmt.contacts.get_contacts(hash)` builds `contacts.getContacts` (hash 0 for a full snapshot); `resolve_username(username, referer)` builds `contacts.resolveUsername`; `get_blocked(offset, limit, my_stories_from)`, `search(query, limit, broadcasts, bots)` and `delete_contacts(users)` build blocked-list/search/delete requests.
@@ -206,12 +209,12 @@ Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `d
 
 `bloodmt.live` provides an explicitly opt-in diagnostic harness for Telegram test DCs:
 
-- `live_probe_disabled` behavior is enforced by `parse_live_config(enabled, addr, port, key_n, key_e)`: only `enabled == Option.Some("1")` enables the probe; any other value (including missing or `"0"`) returns `.Disabled` without network activity.
+- Disabled-by-default behavior is enforced by `parse_live_config(enabled, addr, port, key_n, key_e)`: only `enabled == Option.Some("1")` enables the probe; any other value (including missing or `"0"`) returns `.Disabled` without network activity.
 - When enabled, required env settings are: `BLOODMT_LIVE_DC_ADDR` (dotted IPv4), `BLOODMT_LIVE_SERVER_KEY_N` and `BLOODMT_LIVE_SERVER_KEY_E` (hex RSA server keys). Optional: `BLOODMT_LIVE_DC_PORT` (default `443`) and `BLOODMT_LIVE_TIMESTAMP_NS` (override the probe timestamp; otherwise `std.sys.Clock.now()`). Missing/invalid fields return `.Missing { field }` or `.Invalid { field }` and the example prints a clear diagnostic.
 - `probe_live_test_dc(config, timestamp_ns)` runs the plain `req_pq_multi` auth-key handshake over abridged TCP, opens an encrypted `Client` session, sends `help.getConfig` (retrying once on `BadServerSalt` after the session salt update), and returns `LiveProbeResult.Ok { test_mode, this_dc, dc_options }` or a structured failure (`HandshakeFailed`, `TransportFailed`, `RpcError`, `NoResponse`, `MalformedResponse`). It is an *unauthenticated* probe (no login, no production credentials); handshake nonces are derived deterministically from the timestamp, so never reuse the resulting auth key for a real account.
 - `examples/live_test_dc.blood` builds and runs offline in the default state, printing `live test-DC probe disabled (...)` and exiting successfully without opening sockets.
 
-### Additional expanded closure builders (channels/account/contacts/help)
+## 18. Expanded closure builders (channels/account/contacts/help)
 
 - Channels: `get_full_channel(channel)`, `delete_channel(channel)`, `edit_photo(channel, photo)`, `edit_admin(channel, user_id, admin_rights, rank)`, `edit_banned(channel, participant, banned_rights)`, `AdminLogOptions`+`get_admin_log(channel, query, max_id, min_id, limit, options)`, `set_discussion_group(broadcast, group)`, `AdminedPublicChannelsOptions`+`get_admined_public_channels(options)`.
 - Account: `get_authorizations()`, `reset_authorization(hash)`, `get_web_authorizations()`, `reset_web_authorization(hash)`, `get_notify_settings(peer)`, `update_notify_settings(peer, settings)`.

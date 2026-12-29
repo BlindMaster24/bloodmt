@@ -32,23 +32,25 @@ Expected output: `hello from bloodmt (MTProto layer 237)`.
 ## 3. How the layers fit together
 
 ```
-TL codecs (src/tl, src/generated)
-        |
-crypto (AES, RSA, MTProto 2.0 KDF)         auth handshake/builders
+TL codecs (src/tl, src/generated)     domain builders (messages/channels/...)
+        |                                          |
+crypto (AES, RSA, SRP-6a, MTProto KDF)   auth handshake/builders/login flow
         |                                          |
 session (msg ids, encryption, acks)  <---  envelope/auth-key id
         |
-transport framing (abridged/intermediate/full/obfuscated2)
+transport framing (abridged/intermediate/full/obfuscated2) + WSS (pkg/http)
         |
-TcpTransport / ObfuscatedTransport + high-level Client
+Tcp/Obfuscated/Wss transports + Client / ObfuscatedClient / WssClient
+        |
+typed RPC, client actions, updates runtime, upload/download orchestration
 ```
 
 1. **TL** encodes/decodes typed Telegram values without I/O.
 2. **Crypto** provides AES modes, MTProto 2.0 payload encryption, RSA and BigInt helpers.
 3. **Auth** performs the unencrypted DH handshake and builds plain auth requests.
 4. **Session** assigns message ids/sequence numbers, encrypts requests, tracks acks and decodes envelopes into `IncomingEvent`s.
-5. **Transport** frames packets and moves bytes over TCP (plain or obfuscated2).
-6. **Client** combines session and transport for blocking RPC.
+5. **Transport** frames packets and moves bytes over TCP (plain or obfuscated2) or WSS (one raw MTProto packet per binary WebSocket message).
+6. **Client** combines session and transport for blocking RPC; typed RPC, pagination/action helpers, the updates runtime and upload/download orchestration compose the blocking `Client`.
 
 ## 4. First steps
 
@@ -59,12 +61,13 @@ TcpTransport / ObfuscatedTransport + high-level Client
 
 ## 5. What works today and what is next
 
-`v1.1.0` covers the core MTProto 2.0 layer: handshake, auth request builders, encrypted sessions, transports, updates state persistence and blocking clients. Post-1.1 work tracked in [ROADMAP.md](ROADMAP.md):
+`v1.1.0` covers the core MTProto 2.0 layer: handshake, auth request builders, encrypted sessions, transports, updates state persistence and blocking clients. Current `main` (unreleased) adds SRP-6a (2FA) sign-in flow, WSS transport, update difference loops with per-channel state, media upload/download with CDN support, typed RPC, reconnect/multi-DC helpers, a deterministic fake-DC harness and an opt-in live test-DC probe.
 
-- SRP-6a (2FA) sign-in flow (`account.getPassword` + `auth.checkPassword`).
-- WSS transport.
-- Update difference loops and media upload/download.
-- Full TL API closure and fake/live DC harnesses.
+Still open, tracked in [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md):
+
+- Full TL API closure beyond the current generated root subset.
+- A non-blocking/async client runtime (clients are blocking today).
+- A multi-DC live test suite (only the opt-in unauthenticated probe exists).
 
 ## 6. Security notes
 

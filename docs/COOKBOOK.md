@@ -63,7 +63,7 @@ Keep persisted auth keys and state private; file helpers write with `std.sys.Fs.
 
 ```blood
 let encrypted = bloodmt.crypto.encrypt_payload(auth_key, plaintext, true) ?? return
-let decrypted = bloodmt.crypto.decrypt_payload(auth_key, encrypted.msg_key, encrypted.data, true) ?? return
+let decrypted = bloodmt.crypto.decrypt_payload(auth_key, encrypted.msg_key, encrypted.ciphertext, true) ?? return
 ```
 
 `encrypt_payload` derives `msg_key` and AES key/IV via `calc_key_iv`; use `client = true` for client-to-server messages and `false` for server-to-client.
@@ -91,18 +91,18 @@ transport.close()
 ## Run a DH handshake
 
 ```blood
-let config = bloodmt.auth.HandshakeConfig { /* api_id, api_hash, dc_id, ... */ }
+let config = bloodmt.auth.HandshakeConfig { server_key_n, server_key_e, nonce, new_nonce, b_bytes }
 let (client, first) = bloodmt.auth.handshake_start(config)
 ```
 
-Feed each decoded server response to `bloodmt.auth.handshake_step(client, response)` until the outcome yields `HandshakeResult` with the derived auth key. `perform_handshake(transport, config)` runs the loop over a live `TcpTransport`.
+Feed each decoded server response to `bloodmt.auth.handshake_step(mut client, response)` until the outcome yields `HandshakeResult` with the derived auth key. `perform_handshake(transport, config)` runs the loop over a live `TcpTransport`.
 
 ## Advance updates state
 
 ```blood
 let st = bloodmt.updates.new_updates_state()
 match bloodmt.updates.check_pts(st, pts, pts_count) {
-    .Ok => bloodmt.updates.advance_pts(mut st, pts),
+    .Apply => bloodmt.updates.advance_pts(mut st, pts),
     .Duplicate => {},
     .Gap => { /* fetch difference via get_difference */ }
 }
@@ -290,7 +290,7 @@ pool.sessions.set_key(2i32, main_key)
 pool.sessions.set_key(4i32, media_key)
 pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x7f000001u32, port: 9002u16 })
 pool.set_endpoint(bloodmt.mtproto.DcEndpoint { dc_id: 4i32, addr: 0x7f000001u32, port: 9004u16 })
-let client = pool.connect_main(session_id, salt, 0i64) ?? return
+let client = pool.connect_main(session_id, salt, 0i64)? ?? return
 // ... use client ...
 if !pool.reconnect_client(mut client, 2i32, policy) {
     // all attempts failed; the previous transport stays intact on failed reconnects
@@ -319,14 +319,14 @@ let read_body = bloodmt.messages.read_history(peer, 123i32)
 // Upload:
 let data: Vec<u8> = /* file bytes */
 let plan = bloodmt.upload.new_upload_plan(data.view_of()) ?? return
-match bloodmt.upload.upload_file(mut client, timestamp_ns, file_id, mut plan) {
+match bloodmt.upload.upload_file(mut client, timestamp_ns, file_id, mut plan)? {
     .Uploaded { file_id, parts, total_bytes, big } => {},
     .RpcError { part, error } => { /* inspect error.code/message */ },
     .Rejected { part } | .MalformedBool { part } | .NoResponse { part } => {},
     _ => {},
 }
 // Download (CDN redirect, reupload retry and hash verification handled internally):
-let outcome = bloodmt.upload.download_file(mut client, timestamp_ns, location, total_size, 1_048_576u32, false, 3u32)
+let outcome = bloodmt.upload.download_file(mut client, timestamp_ns, location, total_size, 1_048_576u32, false, 3u32)?
 match outcome {
     .Downloaded { bytes, mtime, from_cdn } => { /* verified bytes */ },
     .CdnHashInvalid => { /* reject downloaded content */ },
@@ -374,17 +374,17 @@ let mut rt = bloodmt.updates.empty_updates_runtime()
 let outcome = bloodmt.updates.run_updates(mut rt, mut client, timestamp_ns, 32u64)?
 match outcome.status {
     .Done => {
-        // handle outcome.events (ProcessedUpdate values), then persist:
-        let holder = bloodmt.updates.UpdatesRuntime { state: outcome.state, unread_count: outcome.unread_count }
-        holder.save(path)?
+        // handle outcome.events (ProcessedUpdate values), then persist the
+        // runtime itself so per-channel state in rt.channels is kept:
+        rt.save(path)?
     },
     .TooLong { pts } => { /* refetch dialogs/messages from pts */ },
     .LimitReached => {},
     .Failed { error } => {},
 }
 // Channel updates:
-// runtime.channels holds per-channel pts/timeout; pass save_path to persist after every batch.
-let channel_outcome = bloodmt.updates.run_channel_difference(mut runtime, mut client, timestamp_ns, 111i64, channel, filter, 100i32, 8u64, Option.Some(path))?
+// rt.channels holds per-channel pts/timeout; pass save_path to persist after every batch.
+let channel_outcome = bloodmt.updates.run_channel_difference(mut rt, mut client, timestamp_ns, 111i64, channel, filter, 100i32, 8u64, Option.Some(path))?
 ```
 
 ## Media, forwarding, search and channel management
@@ -414,7 +414,7 @@ match client.rpc_messages_get_history(timestamp_ns, body.view_of())? {
 }
 ```
 
-The same pattern applies to all `rpc_messages_*`, `rpc_channels_*`, `rpc_contacts_*`, `rpc_users_*` and `rpc_account_*` helpers.
+The same pattern applies to all `rpc_messages_*`, `rpc_channels_*`, `rpc_contacts_*`, `rpc_users_*`, `rpc_account_*`, `rpc_upload_*` and `rpc_help_*` helpers.
 
 ## Chats, contact search and account settings
 
@@ -465,7 +465,7 @@ Build/run the offline demo: `blood build bloodmt.examples.demo_flow.main -o demo
 let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
 specs.push(bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: port_a, auth_key: key_a, session_id: 900i64, salt: 17i64, time_offset_seconds: 0i64 })
 specs.push(bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: port_b, auth_key: key_b, session_id: 901i64, salt: 17i64, time_offset_seconds: 0i64 })
-let outcome = bloodmt.parallel_upload_file(specs, data, 1024u32, file_id, timestamp_ns)
+let outcome = bloodmt.parallel_upload_file(specs, data.view_of(), 1024u32, file_id, timestamp_ns)
 match outcome {
     .Uploaded { parts, big, .. } => { /* uploaded */ }
     .Failed { worker, part, reason } => { /* retry part */ }

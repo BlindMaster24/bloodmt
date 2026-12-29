@@ -28,11 +28,11 @@ The crypto and network layers are implemented from published specifications and 
 ### Authentication
 - `req_pq_multi` / DH handshake state machine (`handshake_start`, `handshake_step`, `perform_handshake`) with simulated server vectors.
 - DH exchange helpers (`build_pq_inner_data`, `decrypt_server_dh_answer`, `build_client_dh_encrypted`, `verify_dh_gen`).
-- Auth request builders: `send_code`, `sign_in`, `sign_up`, `resend_code`, `cancel_code`, `import_bot_authorization`, `import_authorization`, `export_authorization`, `log_out`, `reset_authorizations`, `check_password`, `export_login_token`, `import_login_token`, `accept_login_token`, `request_password_recovery`, `recover_password`, `check_recovery_password`.
+- Auth request builders: `get_password`, `send_code`, `sign_in`, `sign_up`, `resend_code`, `cancel_code`, `import_bot_authorization`, `import_authorization`, `export_authorization`, `log_out`, `reset_authorizations`, `check_password`, `export_login_token`, `import_login_token`, `accept_login_token`, `request_password_recovery`, `recover_password`, `check_recovery_password`.
 - Auth response decoders: `decode_login_token` (`auth.LoginToken` token/migrate/success) and `decode_password_recovery` (`auth.PasswordRecovery`), strict trailing-byte rejection.
 - 2FA password helpers: `parse_account_password`, `password_verifier`, `check_password_request`; server-side SRP helpers `srp_compute_b`, `srp_server_expected_m1`, `srp_server_verify`.
 - Blocking login/auth flow orchestration (`bloodmt.auth.request_code`, `sign_in_with_code`, `check_password_login`, `login_with_code`) with typed `AuthOutcome`/`AuthError`/`AuthStage` states, SentCode channel/payment/authorization classification and automatic 2FA SRP handling.
-- Additional typed request builders in `bloodmt.messages` (`send_message`, `send_media`, `forward_messages`, `search`, `get_peer_dialogs`, `set_typing`, `edit_message`, `delete_messages`, `get_history`, `get_dialogs`, `get_messages`, `read_history`, `get_chats`, `get_full_chat`, `get_common_chats`, `get_unread_mentions`, `get_pinned_dialogs`, `get_peer_settings`, `upload_media`, `save_draft`, `get_all_drafts`, `clear_all_drafts`, `get_message_edit_data`, `get_scheduled_history`, `get_scheduled_messages`, `send_scheduled_messages`, `delete_scheduled_messages`, `search_global`, `get_search_counters`, `get_document_by_hash`), `bloodmt.contacts` (`get_contacts`, `resolve_username`, `get_blocked`, `search`, `delete_contacts`), `bloodmt.channels` (`get_channels`, `join_channel`, `leave_channel`, `create_channel`, `invite_to_channel`, `get_participants`, `edit_title`), `bloodmt.users` (`get_full_user`, `get_full_user_by_id`, `get_users`) and `bloodmt.account` (`update_profile`, `update_status`, `update_username`, `get_password_settings`), with generated codecs for their responses.
+- Additional typed request builders in `bloodmt.messages` (`send_message`, `send_media`, `forward_messages`, `search`, `get_peer_dialogs`, `set_typing`, `edit_message`, `delete_messages`, `get_history`, `get_dialogs`, `get_messages`, `read_history`, `get_chats`, `get_full_chat`, `get_common_chats`, `get_unread_mentions`, `get_pinned_dialogs`, `get_peer_settings`, `upload_media`, `save_draft`, `get_all_drafts`, `clear_all_drafts`, `get_message_edit_data`, `get_scheduled_history`, `get_scheduled_messages`, `send_scheduled_messages`, `delete_scheduled_messages`, `search_global`, `get_search_counters`, `get_document_by_hash`), `bloodmt.contacts` (`get_contacts`, `resolve_username`, `get_blocked`, `search`, `delete_contacts`, `get_statuses`, `block`, `unblock`), `bloodmt.channels` (`get_channels`, `join_channel`, `leave_channel`, `create_channel`, `invite_to_channel`, `get_participants`, `edit_title`, `get_full_channel`, `delete_channel`, `edit_photo`, `edit_admin`, `edit_banned`, `get_admin_log`, `set_discussion_group`, `get_admined_public_channels`), `bloodmt.users` (`get_full_user`, `get_full_user_by_id`, `get_users`), `bloodmt.account` (`update_profile`, `update_status`, `update_username`, `get_password_settings`, `get_authorizations`, `reset_authorization`, `get_web_authorizations`, `reset_web_authorization`, `get_notify_settings`, `update_notify_settings`) and `bloodmt.help` (`get_app_config`), with generated codecs for their responses.
 
 ### Transports
 - Framing for abridged, intermediate and full (CRC32) MTProto transports with incremental `FrameStream`.
@@ -50,19 +50,20 @@ The crypto and network layers are implemented from published specifications and 
 - `UpdatesState` helpers (`check_pts`, `advance_pts`, `check_seq`, `advance_seq`, `advance_date`) with binary and file persistence.
 - `getState` / `getDifference` request builders and difference decoding/loop helpers: `apply_difference`, `fetch_difference_once`, `run_difference_loop`.
 - Channel difference support: `get_channel_difference` builder and `apply_channel_difference` for empty/TooLong/difference responses.
+- Blocking updates runtime: `run_updates`/`run_channel_difference` with `ProcessedUpdate` events, per-channel pts state persistence and stale/duplicate protection (`UpdatesRuntime`).
 - Opt-in live test-DC probe (`bloodmt.live.parse_live_config`/`probe_live_test_dc`, disabled unless `BLOODMT_LIVE_TEST_DC=1` with explicit endpoint/key env configuration; example `examples/live_test_dc.blood`).
 - Optional concurrent multi-part upload `parallel_upload_file` over `std.tasks` with one independent `Client`/session per worker (`RpcWorkerSpec`), deterministic outcome aggregation and structured failure reporting.
 - Expanded closure batch 2: channels full/delete/edit photo/admin/banned/admin-log/discussion/admined-public, account authorizations/web-authorizations/notify-settings, contacts statuses/block/unblock and help.getAppConfig builders + typed RPC/decoders.
 - High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, plus `HistoryPaginator` and `DialogPaginator` cursor helpers.
-- High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events`, `rpc` and `close`.
+- High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events` and `close`; `Client` and `WssClient` also expose `rpc` (ObfuscatedClient does not).
 - Deterministic fake-DC test harness (`bloodmt.test.FakeDc`) plus loopback integration flows for update differences, channel differences and media upload requests.
 
 ### Tooling and CI
-- CI pinned to Blood `0.0.25`: `blood check`, `blood test`, `blood lint`, smoke example build and cache pruning.
+- CI pinned to Blood `0.0.26`: package fetch and frozen lock check, `blood check`, `blood test`, `blood lint`, smoke example build and cache pruning. Documentation-only changes (`**/*.md`, `docs/**`, `LICENSE`, `blood-resource.json`, `.gitignore`) skip CI via `paths-ignore`.
 
 ## Requirements
 
-- Blood `0.0.25` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells)
+- Blood `0.0.26` for current `main` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells). The `v1.1.0` release was built on Blood `0.0.25`.
 - `pkg/http` pinned in `package.lock` (with `tls`/`tls.io` transitive deps and capability grants in `workspace.blood`); run `blood pkg fetch` offline/cache or with network for a fresh checkout
 - Clang 16+ for native binaries
 
@@ -70,6 +71,24 @@ The crypto and network layers are implemented from published specifications and 
 
 ```sh
 blood pkg add github:BlindMaster24/bloodmt@v1.1.0
+```
+
+Current `main` (unreleased) adds the WSS transport on `pkg/http`, so a package
+consuming `main` — or a future release containing WSS — must grant the
+transitive `http` capability set. Add the grants to your `workspace.blood`
+(or standalone `package.blood`) first, then add the dependency with the
+matching `--caps` flags (`blood pkg add` prints any missing flags and grants):
+
+```blood
+grants: [
+    Grant { via: ["bloodmt", "http", "schedule"], caps: [.Clock] },
+    Grant { via: ["bloodmt", "http", "tls"], caps: [.Fs] },
+    Grant { via: ["bloodmt", "http", "tls.io"], caps: [.Fs, .Net] },
+]
+```
+
+```sh
+blood pkg add github:BlindMaster24/bloodmt --branch main --caps .Clock --caps .Fs --caps .Net --caps .Process --caps .Random --caps .Scheduler
 ```
 
 ## Quick start
@@ -104,6 +123,8 @@ let value = r.read_i64()?
 | Example | Demonstrates |
 |---|---|
 | `hello` | Smoke program that prints the pinned TL layer and tests `bloodmt.tl_layer()` |
+| `demo_flow` | Offline end-to-end FakeDc flow: resolve username, send message, paginate history |
+| `live_test_dc` | Opt-in live test-DC probe; prints a disabled notice and stays offline unless `BLOODMT_LIVE_TEST_DC=1` and endpoint/key env vars are set |
 
 ## Repository layout
 
@@ -114,9 +135,13 @@ let value = r.read_i64()?
 | `src/crypto/` | AES modes, MTProto 2.0 crypto, RSA, BigInt math, constant-time helpers |
 | `src/transport/` | Framing, `TcpTransport`, obfuscated2 streams and transport |
 | `src/mtproto/` | Session, envelopes, containers, salts, msg ids, errors, DC options, pool, persistence |
-| `src/auth/` | DH handshake, exchange helpers, auth request builders |
-| `src/updates/` | Updates state, persistence and difference builders |
+| `src/auth/` | DH handshake, exchange helpers, auth request builders, login flow orchestration |
+| `src/updates/` | Updates state, persistence, difference builders and blocking updates runtime |
+| `src/messages/`, `src/channels/`, `src/contacts/`, `src/users/`, `src/account/`, `src/help/` | Typed TL request builders per API domain |
+| `src/upload/` | Upload/download planning, CDN assembly and blocking transfer orchestration |
 | `src/client.blood`, `src/obfuscated_client.blood`, `src/wss_client.blood` | High-level blocking clients |
+| `src/client_actions.blood`, `src/typed_rpc.blood` | Pagination/action helpers and typed RPC over `Client` |
+| `src/parallel_upload.blood`, `src/live_probe.blood` | Concurrent multi-part upload; opt-in live test-DC probe |
 | `src/transport/wss.blood` | WebSocket/WSS transport over `pkg/http` |
 | `src/test/` | Deterministic fake-DC harness for loopback integration tests |
 | `schema/` | Pinned `api.tl`, `mtproto.tl` and provenance |

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-`bloodmt` current stable core is `1.1.x` on Blood `0.0.25` with pinned TL layer 237. Security fixes are applied to the latest release line and the `main` branch.
+The latest release is `1.1.0` (built on Blood `0.0.25`); current `main` is unreleased, targets Blood `0.0.26`, and pins TL layer 237. Security fixes are applied to the latest release line and the `main` branch.
 
 ## Reporting a vulnerability
 
@@ -17,7 +17,8 @@ Do not open a public issue for a vulnerability. Include the affected version or 
 - Cryptographic primitives (AES-256 modes, RSA PKCS#1 v1.5, MTProto 2.0 KDF, BigInt operations) and network transports are implemented in Blood on top of Blood's pre-alpha, unaudited standard library. Treat them as research-grade until independently reviewed.
 - Auth keys, session state, message keys, passwords, API hashes and session identifiers are secrets. Never log them or commit real credentials; tests must use deterministic fake keys.
 - Session and pool file helpers write atomically, but callers are responsible for filesystem permissions and secure storage of auth keys.
-- SRP-6a/2FA and WSS are not implemented yet; do not use this library with accounts that require 2FA until that work lands and is reviewed.
+- SRP-6a/2FA helpers and the WSS transport are implemented on `main` (unreleased) and covered by deterministic tests, but neither has been independently reviewed; treat 2FA and WSS paths as unaudited and do not rely on them for production accounts yet.
+- The opt-in live test-DC probe derives handshake nonces deterministically from its timestamp; the resulting auth key is for test diagnostics only and must never be reused for a real account.
 - `std.Unsafe` is not used in this repository. Report any finding that would require memory unsafety as a security issue.
 
 ## Supported protocol scope

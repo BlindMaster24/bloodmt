@@ -4,7 +4,7 @@
   "name": "bloodmt",
   "version": "1.1.0",
   "kind": "package",
-  "summary": "MTProto 2.0 client framework for Blood, pinned to Telegram API layer 237.",
+  "summary": "MTProto 2.0 client framework for Blood (TL layer 237): TL codecs, crypto, auth/SRP-6a, TCP/obfuscated2/WSS transports, session, updates runtime, typed RPC and upload/download helpers.",
   "url": "https://github.com/BlindMaster24/bloodmt",
   "repository": {
     "type": "git",
@@ -15,7 +15,7 @@
     "testedVersions": [
       "0.0.26"
     ],
-    "notes": "Tested on the pinned Blood 0.0.26 toolchain (workspace.blood)."
+    "notes": "Current main is tested on the pinned Blood 0.0.26 toolchain (workspace.blood); the v1.1.0 release was built on Blood 0.0.25."
   },
   "maturity": "beta",
   "topics": [
@@ -32,11 +32,11 @@
   ],
   "safety": {
     "notes": [
-      "Stable core API; cryptography and network transports are unaudited and depend on Blood's pre-alpha packages. See SECURITY.md."
+      "Beta maturity: stable core API, but cryptography and network transports (including SRP-6a and WSS on main) are unaudited and depend on Blood's pre-alpha packages. See SECURITY.md."
     ]
   },
   "usage": {
-    "summary": "Add the library from Git, then use bloodmt.tl, bloodmt.crypto, bloodmt.mtproto.Session, bloodmt.Client and bloodmt.ObfuscatedClient as shown in README and docs/GUIDE.md.",
+    "summary": "Add the library from Git, then use bloodmt.tl, bloodmt.crypto, bloodmt.mtproto.Session, bloodmt.Client, bloodmt.ObfuscatedClient or bloodmt.WssClient as shown in README and docs/GUIDE.md. Consuming main (WSS) also requires the transitive http capability grants documented in README.",
     "commands": [
       {
         "label": "Add dependency",

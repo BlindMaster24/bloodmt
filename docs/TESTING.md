@@ -28,8 +28,8 @@ blood lint
 - **Auth/updates audit**: fixed-seed `tests/orchestration_v2_audit_tests.blood` covering SRP server verification/tampering, random/truncated auth decoder fuzz, random pts progression/duplicate/gap invariants, fuzzed update/difference/channel-difference/state decoders, strict trailing-byte rejection and invalid Bool rejection.
 - **Orchestration/reconnect audit**: fixed-seed `tests/orchestration_audit_tests.blood` covering `UploadPolicy` threshold boundaries and plan validation, random `download_ranges` coverage/alignment, random `ReconnectPolicy` monotonic capped delays, f64 special-bit roundtrips, generated vector-count guards and random decoder fuzz inputs, and random SHA-256 `file_hashes` range verification/mutation rejection.
 - **Media transfer orchestration**: FakeDc end-to-end multi-part small and big uploads, malformed/false/RPC-error upload outcomes, multi-range non-CDN downloads, CDN redirect with reupload retry and updated hash verification, CDN invalid/hash-invalid responses and reupload retry-limit exhaustion.
-- **High-level helpers/example**: FakeDc history and dialog pagination (cursor advance, done/no extra RPC, count stop), high-level action helper sequence across namespaces, error propagation without cursor movement, and build/run verification of `examples/demo_flow.blood`.
-- **Live probe safety**: `tests/live_probe_tests.blood` verifies disabled-by-default parsing, field validation, hex/IPv4 parsing; `examples/live_test_dc.blood` is built/run without env vars to assert the default offline disabled notice.
+- **High-level helpers/example**: FakeDc history and dialog pagination (cursor advance, done/no extra RPC, count stop), high-level action helper sequence across namespaces, and error propagation without cursor movement. `examples/demo_flow.blood` has no inline test block; verify it by building and running it manually (expected output `demo ok resolved_user=42 pages=2 messages=3`).
+- **Live probe safety**: `tests/live_probe_tests.blood` verifies disabled-by-default parsing, field validation, hex/IPv4 parsing. `examples/live_test_dc.blood` has no inline test block; building and running it without env vars manually asserts the default offline disabled notice.
 - **Frontier audit/fuzz**: `tests/frontier_audit_tests.blood` covers strict new-closure decoders (all truncation prefixes, trailing bytes, deterministic noise corpus), malformed pagination responses leaving the cursor reusable, deterministic lowest-failing-part tie-break for parallel upload, and generated live-config parser roundtrips/rejections.
 - **Concurrency**: `tests/concurrent_tests.blood` runs parallel uploads over multiple FakeDc listeners/session ids and verifies part routing, `saveBigFilePart` policy selection, invalid worker/plan rejection, connection failure, and server rejection mapping.
 - **Expanded closure 4**: `tests/api_expanded4_tests.blood` verifies channel/account/contacts/help builders and flags, strict typed decoders (including `Vector<ContactStatus>`), and FakeDc typed RPC decoding.
@@ -59,13 +59,17 @@ blood lint
 
 ## CI gates
 
-`.github/workflows/ci.yml` runs on pushes and pull requests:
+`.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual
+dispatch, pinned to Blood 0.0.26. Documentation-only changes skip CI via
+`paths-ignore` (`**/*.md`, `docs/**`, `LICENSE`, `blood-resource.json`,
+`.gitignore`), so a docs-only commit is not CI-verified. The job runs:
 
 1. `blood pkg fetch`
 2. `blood pkg lock --frozen`
 3. `blood check`
 4. `blood test`
-5. `blood lint`
-6. Build and run the `hello` example, checking `hello from bloodmt (MTProto layer 237)`.
+5. `blood lint` (the local finish gate uses `blood lint --format=compact`)
+6. Build and run the `hello` example, checking `hello from bloodmt (MTProto layer 237)`. CI does not build `demo_flow` or `live_test_dc`; those are manual checks.
 
-Caches are pruned daily to the newest three entries.
+A separate `cache-prune.yml` workflow prunes Actions caches daily at 09:00 UTC
+to the newest three entries.

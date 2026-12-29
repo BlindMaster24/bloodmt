@@ -2,7 +2,7 @@
 
 ## Scope
 
-`bloodmt` implements the MTProto 2.0 protocol layer for Telegram in pure Blood on top of `std`:
+`bloodmt` implements the MTProto 2.0 protocol layer for Telegram in Blood on top of `std`, with `pkg/http` (pinned in `package.lock`) used only for the WSS transport:
 
 - TL schema parsing and deterministic code generation.
 - Cryptography required by MTProto (AES-256 modes, MTProto 2.0 KDF, RSA/PKCS#1, BigInt operations).
@@ -22,8 +22,11 @@ src/crypto/*                            pure crypto transforms
 src/auth/exchange, handshake           auth state machines
 src/transport/framing, tcp, obfuscated, wss transport I/O + framing
 src/mtproto/envelope, session, ...     protocol state + encryption
-src/updates/*                          updates state + persistence
-src/client*.blood                      transport + session convenience clients
+src/updates/*                          updates state, persistence, runtime
+src/messages|channels|contacts|users|account|help  typed request builders
+src/upload/*                           transfer planning + orchestration
+src/client*.blood, typed_rpc, parallel_upload  convenience clients/helpers
+src/test/fake_dc, live_probe           deterministic harness, opt-in probe
 ```
 
 - Pure transforms (codecs, crypto, framing, builders) are separated from I/O (`TcpTransport`, `ObfuscatedTransport`, `Client`, file persistence).
@@ -33,7 +36,7 @@ src/client*.blood                      transport + session convenience clients
 ## TL generation
 
 - Generator parses TL definitions with `flags` and `flags2` bit fields and emits structs, encode/decode functions and union enums for bare/boxed constructors.
-- `src/generated/mtproto.blood` covers the core MTProto types; `src/generated/api.blood` covers the configured API root closure (currently including auth, users, help, updates, messages and account methods).
+- `src/generated/mtproto.blood` covers the core MTProto types; `src/generated/api.blood` covers the configured API root closure (auth, account, users, help, updates, messages, contacts, channels and upload methods; roots are listed in `tools/tl_codegen.blood`). One root, `help.getNearestDc`, is generated for closure completeness but has no hand-written builder or typed RPC helper yet.
 - Generated counts at v1.1.0: 1,018 structs and 122 unions/enums across both files; current unreleased closure: 1,291 structs and 150 unions/enums.
 - Generation is deterministic from the pinned schema; never edit generated files by hand.
 
@@ -64,9 +67,9 @@ src/client*.blood                      transport + session convenience clients
 
 - `Session` tracks auth key, session id, salt, `MsgState`, padding seed and pending acks.
 - `next_request` builds an encrypted envelope: assigns message id and seq no, serializes the inner payload, pads to a multiple of 16, encrypts with MTProto 2.0 and frames auth-key id/message id/salt/seq no.
-- `receive_packet` decrypts using the embedded message id/key, verifies padding and updates salt from `new_session_created`; it returns typed `IncomingEvent` values including RPC results/errors and needs-ack markers.
+- `receive_packet` decrypts using the embedded message id/key, verifies padding and updates salt from `new_session_created` and `bad_server_salt`; it returns typed `IncomingEvent` values (RPC results/errors, `Ack`, `Pong`, service notifications, `Other`), flattening containers into inner events and queueing content-related server message ids in `pending_acks` for `drain_acks`.
 - Containers batch multiple inner messages; `drain_acks` emits `msgs_ack` for pending content-related server messages.
-- `persist` encodes/decodes session state in a versioned binary format; `SessionPool` tracks per-DC auth keys with deterministic binary layout and atomic file helpers.
+- `persist` encodes/decodes session state in a versioned binary format; `SessionPool` tracks per-DC auth keys with a versioned binary layout and atomic file helpers.
 
 ## Updates
 
@@ -78,8 +81,8 @@ src/client*.blood                      transport + session convenience clients
 ## Clients
 
 - `bloodmt.Client` pairs a `Session` with a `TcpTransport` (abridged). `send_body` calls `next_request` and sends the packet; `receive_events` reads one transport frame and decodes it; `rpc` loops up to 32 packets waiting for the matching result/error.
-- `bloodmt.ObfuscatedClient` does the same over `ObfuscatedTransport`.
-- `bloodmt.WssClient` does the same over `WssTransport` (WebSocket binary messages; TLS for `wss://`).
+- `bloodmt.ObfuscatedClient` pairs a `Session` with `ObfuscatedTransport` (`connect`/`send_body`/`receive_events`/`close`; no `rpc` helper).
+- `bloodmt.WssClient` does the same over `WssTransport` (WebSocket binary messages; TLS for `wss://`), including `rpc`.
 - High-level ergonomics in `src/client_actions.blood`: blocking `HistoryPaginator`/`DialogPaginator` cursors and action helpers wrapping builders + typed RPC; `examples/demo_flow.blood` exercises them offline against FakeDc.
 - Typed RPC helpers in `src/typed_rpc.blood` wrap `Client.rpc` with strict generated decoders and shared `TypedRpcError` mapping (`NoResponse`/`RpcError`/`MalformedResult`/`TrailingBytes`).
 - Blocking media helpers (`bloodmt.upload.upload_file`/`download_file`), reconnect-aware RPC (`Client.rpc_reconnecting`), auth login orchestration and the updates runtime compose these clients without hiding transport ownership; typed outcome enums report protocol vs transport vs malformed-response states.

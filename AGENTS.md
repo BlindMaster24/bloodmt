@@ -3,12 +3,12 @@
 MTProto 2.0 client framework for the Blood programming language, pinned to Telegram API layer 237. The root package is the `bloodmt` library, `examples/` is the runnable member, and `tools/` holds generators.
 
 ## Layout
-- `src/` — hand-written library sources: `tl/`, `crypto/`, `auth/`, `transport/`, `mtproto/`, `updates/`, plus high-level `client.blood`, `obfuscated_client.blood` and `lib.blood`.
+- `src/` — hand-written library sources: `tl/`, `crypto/`, `auth/`, `transport/`, `mtproto/`, `updates/`, `upload/`, domain builders (`messages/`, `channels/`, `contacts/`, `users/`, `account/`, `help/`), `test/` (FakeDc), plus high-level `client.blood`, `client_actions.blood`, `typed_rpc.blood`, `obfuscated_client.blood`, `wss_client.blood`, `parallel_upload.blood`, `live_probe.blood` and `lib.blood`.
 - `src/generated/` — generated TL codecs (`mtproto.blood`, `api.blood`); never edit by hand.
 - `schema/` — pinned `api.tl`, `mtproto.tl` and `PROVENANCE.md`.
-- `tools/` — TL parser and generators (`tl_codegen.blood`, `tl_gen.blood`).
+- `tools/` — TL parser (`tl_gen.blood`) and code generator (`tl_codegen.blood`) with entrypoints `tl_codegen_main.blood` (`bloodmt.tlgen.codegen.main`, core mtproto) and `tl_codegen_api_main.blood` (`bloodmt.tlgen.codegenapi.main`, API closure).
 - `tests/` — deterministic unit, vector and loopback tests.
-- `examples/` — runnable examples (`hello`).
+- `examples/` — runnable examples (`hello`, offline FakeDc `demo_flow`, opt-in `live_test_dc` probe, disabled by default).
 - `docs/` — guide, getting started, cookbook, testing, design notes, roadmap, plan and development log.
 
 ## Workflow

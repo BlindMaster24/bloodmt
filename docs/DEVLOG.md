@@ -1,5 +1,7 @@
 # Development log
 
+Entries are grouped by commit date (from git history); test counts are suite totals after each batch.
+
 ## 2026-12-27
 - Fetched and pinned TL schemas (tdesktop layer 237) with PROVENANCE.md. Reason: reproducible TL generation.
 - Created workspace manifests, hello example, AGENTS/PLAN/DESIGN docs.
@@ -63,6 +65,8 @@
 - Added flood_wait_seconds/is_flood_wait RpcCallError helpers; 1 test (120 total).
 - Added auth.signUp/cancelCode builders, Pong incoming event + encode_pong, SessionPool binary persistence; 3 tests (123 total).
 - Added new_session_created event/salt update + encoder, high-level bloodmt.Client (connect/send_body/receive_events/rpc/close), loopback RPC test; 2 tests (125 total).
+
+## 2026-12-28
 - Added high-level ObfuscatedClient over ObfuscatedTransport and RPC result builder test; 1 test (126 total).
 - Prepared stable v1.0.0 documentation: updated CHANGELOG, README status and ROADMAP with post-1.0 additive backlog.
 - Expanded generated API closure with help.getConfig, auth.sendCode, auth.signIn (generated api.blood ~47.6k lines); generator/check green.
@@ -97,9 +101,12 @@
 - Typed RPC batch: added `src/typed_rpc.blood` with shared `TypedRpcError`, 14 strict result decoders and 22 Client RPC methods across messages/channels/contacts/users/account; added 3 positive/failure/strict-decoder FakeDc tests (231 total).
 - TL expansion #4 batch: added 12 roots (messages.getChats/getFullChat/getCommonChats/getUnreadMentions/getPinnedDialogs/getPeerSettings, channels.editTitle, contacts.getBlocked/search/deleteContacts, account.updateUsername/getPasswordSettings; +2,284 lines, 1,179 structs / 145 unions/enums, byte-identical regeneration), builders and typed RPC/decoders; added `tests/api_expanded2_tests.blood` (3 tests, 234 total).
 - Orchestration v3 audit batch: added deterministic randomized tests for channel-state codecs/corruption, expanded closure builders/decoders and malformed payload guards; fixed one test-side Malformed handling issue; suite 238 tests; verified check/test/lint/build.
+
+## 2026-12-29
 - Engine update 0.0.25 -> 0.0.26: bumped workspace pin, updated package.lock via `blood pkg update`, CI setup-blood pin, docs/resource metadata, added test_dep `bloodmt.tools` for generator tests; blood check/test/lint/build (238 tests) and deterministic API regeneration green.
 - TL expansion #5 batch: added 14 roots (messages uploadMedia/saveDraft/getAllDrafts/clearAllDrafts/getMessageEditData/getScheduledHistory/getScheduledMessages/sendScheduledMessages/deleteScheduledMessages/searchGlobal/getSearchCounters/getDocumentByHash, upload.getFileHashes/getCdnFileHashes; closure 1,195 structs / 145 unions/enums), builders and typed RPC/decoders; added `tests/api_expanded3_tests.blood` (3 tests, 241 total).
 - High-level ergonomics batch: added `src/client_actions.blood` (dialog/history paginators + action helpers over typed RPC) and `examples/demo_flow.blood` offline FakeDc demo; added 4 high-level tests (245 total); verified demo builds/runs with expected summary.
 - Concurrency batch: added `src/parallel_upload.blood` (`parallel_upload_file`, `RpcWorkerSpec`, structured outcomes) using `std.tasks.run_workers` and independent client sessions; added 3 FakeDc tests in `tests/concurrent_tests.blood` (248 total); lint/check/test green.
 - Live probe + audit batch: added `src/live_probe.blood` (pure env config validation, hex/IPv4 parsing, opt-in handshake + help.getConfig probe with salt retry), `examples/live_test_dc.blood` (offline disabled default), 2 live config tests + 4 frontier audit/fuzz tests (254 total); all check/test/lint and example builds green.
 - TL expansion #6 batch: added 18 roots (channels getFullChannel/deleteChannel/editPhoto/editAdmin/editBanned/getAdminLog/setDiscussionGroup/getAdminedPublicChannels, account getAuthorizations/resetAuthorization/getWebAuthorizations/resetWebAuthorization/getNotifySettings/updateNotifySettings, contacts getStatuses/block/unblock, help.getAppConfig; closure 1,291 structs / 150 unions/enums, byte-identical regeneration), builders and strict typed RPC/decoders; added `tests/api_expanded4_tests.blood` (3 tests, 257 total).
+- Documentation accuracy sync: corrected README/SECURITY toolchain and SRP/WSS status, completed module/example/builder lists, fixed the COOKBOOK updates-runtime recipe, described CI paths-ignore and manual example checks in TESTING, fixed schema provenance entrypoints, and reordered PLAN/ROADMAP/CHANGELOG batch history chronologically. Docs-only; verified statically against code, manifests, workflows and git history.
