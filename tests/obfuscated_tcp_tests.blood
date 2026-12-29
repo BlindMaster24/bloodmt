@@ -67,3 +67,114 @@ test "ObfuscatedTransport encrypts header and abridged frames over loopback" {
         assert ok
     }
 }
+
+priv fn ot_server_rpc(listener: std.os.Fd, auth: [u8], session_id: i64, salt: i64, fail_rpc: bool) -> bool needs { std.sys.Net } {
+    try {
+        let fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move fd)
+        let hdr = std.bytes.Bytes.new()
+        let got: u64 = 0u64
+        while got < 64u64 {
+            let n = std.sys.Net.recv(fd, mut hdr)?
+            if n == 0u64 { return false }
+            got += n
+        }
+        let hbytes = hdr.view_of()
+        let client_enc_key = hbytes[8..40].clone()
+        let client_enc_iv: [u8; 16] = [0u8; 16]
+        for j in 0..16u64 { client_enc_iv[j] = hbytes[40u64 + j] }
+        let rev: Vec<u8> = Vec.new()
+        let cur: u64 = 55u64
+        loop {
+            rev.push(hbytes[cur])
+            if cur == 8u64 { break }
+            cur -= 1u64
+        }
+        let client_dec_key = rev[0..32].clone()
+        let client_dec_iv: [u8; 16] = [0u8; 16]
+        for j in 0..16u64 { client_dec_iv[j] = rev[32u64 + j] }
+        let decrypt = bloodmt.crypto.CtrStream.new(client_enc_key, client_enc_iv) ?? return false
+        let encrypt = bloodmt.crypto.CtrStream.new(client_dec_key, client_dec_iv) ?? return false
+        let _ = bloodmt.crypto.CtrStream.apply(mut decrypt, hbytes[0..64]) ?? return false
+        let stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Abridged)
+        if hbytes.len > 64u64 {
+            let dec = bloodmt.crypto.CtrStream.apply(mut decrypt, hbytes[64..hbytes.len]) ?? return false
+            bloodmt.transport.push_bytes(mut stream, dec.view_of())
+        }
+        let frame: Vec<u8> = Vec.new()
+        let have_frame = false
+        while !have_frame {
+            match bloodmt.transport.take_frame(mut stream) {
+                .Frame { payload, .. } => {
+                    frame = payload
+                    have_frame = true
+                }
+                .Invalid => return false,
+                .NeedMore => {
+                    let scratch = std.bytes.Bytes.new()
+                    let n = std.sys.Net.recv(fd, mut scratch)?
+                    if n == 0u64 { return false }
+                    let dec = bloodmt.crypto.CtrStream.apply(mut decrypt, scratch.view_of()) ?? return false
+                    bloodmt.transport.push_bytes(mut stream, dec.view_of())
+                }
+            }
+        }
+        let decoded = bloodmt.mtproto.decode_encrypted(auth, true, frame) ?? return false
+        if decoded.session_id != session_id { return false }
+        let payload = if fail_rpc {
+            let err = bloodmt.mtproto.encode_rpc_error(420i32, "FLOOD_WAIT_3")
+            bloodmt.mtproto.encode_rpc_result(decoded.message_id, err.view_of())
+        } else {
+            let w = bloodmt.tl.Writer.new()
+            w.write_u32(0x997275b5u32)
+            bloodmt.mtproto.encode_rpc_result(decoded.message_id, w.buf)
+        }
+        let server_pkt = bloodmt.mtproto.encode_server_packet(auth, salt, session_id, 1_000_000i64, 1i32, payload.view_of(), 0x55u8) ?? return false
+        let abridged = bloodmt.transport.encode_abridged(server_pkt.view_of()) ?? return false
+        let cipher = bloodmt.crypto.CtrStream.apply(mut encrypt, abridged.view_of()) ?? return false
+        std.sys.Net.send(fd, cipher.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+test "ObfuscatedClient typed RPC decodes result and propagates rpc error over loopback" {
+    provide {
+        std.sys.Net.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks,
+    } {
+        let auth = bloodmt.test.test_auth_key(21u8)
+        let body = bloodmt.mtproto.encode_ping(42i64)
+        let (listener, port) = ot_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let ok = scope {
+            let srv = fork { ot_server_rpc(listener, auth.view_of(), 77i64, 5i64, false) }
+            errdefer srv.cancel()
+            let client = bloodmt.ObfuscatedClient.connect(0x7f000001u32, port, auth.clone(), ot_rand().view_of(), 77i64, 5i64, 0i64)?
+            errdefer client.close()
+            let res = client.rpc_typed(1_700_000_000_000_000_000u64, body.view_of(), bloodmt.decode_rpc_bool)?
+            assert res is .Ok(true)
+            client.close()
+            srv.join_ok()
+        }
+        assert ok
+        let (listener2, port2) = ot_listener()?
+        defer std.sys.Net.close_quiet(move listener2)
+        let ok2 = scope {
+            let srv = fork { ot_server_rpc(listener2, auth.view_of(), 78i64, 5i64, true) }
+            errdefer srv.cancel()
+            let client = bloodmt.ObfuscatedClient.connect(0x7f000001u32, port2, auth.clone(), ot_rand().view_of(), 78i64, 5i64, 0i64)?
+            errdefer client.close()
+            let res = client.rpc_typed(1_700_000_000_000_000_000u64, body.view_of(), bloodmt.decode_rpc_bool)?
+            let is_flood = match res {
+                .Err(.RpcError { error }) => error.code == 420i32,
+                _ => false,
+            }
+            assert is_flood
+            client.close()
+            srv.join_ok()
+        }
+        assert ok2
+    }
+}

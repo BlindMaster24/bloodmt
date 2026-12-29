@@ -96,26 +96,49 @@ priv fn pu_upload_part(mut c: bloodmt.Client, timestamp_ns: u64, file_id: i64, b
     outcome
 }
 
-priv fn pu_worker(spec: RpcWorkerSpec, worker: u32, active_workers: u32, file_id: i64, big: bool, total_parts: u32, data: [u8], part_size: u32, timestamp_ns: u64) -> PuWorkerReport needs { std.sys.Net } {
-    let connected_opt: Option<bloodmt.Client> = try {
+priv fn pu_connect(spec: RpcWorkerSpec) -> Option<bloodmt.Client> needs { std.sys.Net } {
+    try {
         Option.Some(bloodmt.Client.connect(spec.addr, spec.port, spec.auth_key, spec.session_id, spec.salt, spec.time_offset_seconds)?)
     } catch {
         std.sys.IoError { .. } => Option<bloodmt.Client>.None,
     }
-    let client = match connected_opt {
+}
+
+priv fn pu_worker(spec: RpcWorkerSpec, worker: u32, active_workers: u32, file_id: i64, big: bool, total_parts: u32, data: [u8], part_size: u32, timestamp_ns: u64, retries: u32) -> PuWorkerReport needs { std.sys.Net } {
+    let client = match pu_connect(spec) {
         .Some(c) => c,
         .None => return PuWorkerReport { worker, complete: false, completed: 0u32, failed_part: worker, error: Option.Some(ParallelPartError.ConnectFailed) },
     }
-    defer client.close()
     let completed = 0u32
     let part = worker
     while part < total_parts {
-        match pu_upload_part(mut client, timestamp_ns, file_id, big, total_parts, part, data, part_size) {
-            .Some(err) => return PuWorkerReport { worker, complete: false, completed, failed_part: part, error: Option.Some(err) },
-            .None => completed += 1u32,
+        let attempt = 0u32
+        loop {
+            match pu_upload_part(mut client, timestamp_ns, file_id, big, total_parts, part, data, part_size) {
+                .None => {
+                    completed += 1u32
+                    break
+                }
+                .Some(err) => {
+                    // Only transport loss is retried, on a fresh connection: re-sending the same
+                    // file part is idempotent, while Rpc/Rejected/Malformed answers are final.
+                    if err is .NoResponse && attempt < retries {
+                        attempt += 1u32
+                        client.close()
+                        client = match pu_connect(spec) {
+                            .Some(c) => c,
+                            .None => return PuWorkerReport { worker, complete: false, completed, failed_part: part, error: Option.Some(ParallelPartError.ConnectFailed) },
+                        }
+                    } else {
+                        client.close()
+                        return PuWorkerReport { worker, complete: false, completed, failed_part: part, error: Option.Some(err) }
+                    }
+                }
+            }
         }
         part += active_workers
     }
+    client.close()
     PuWorkerReport { worker, complete: true, completed, failed_part: 0u32, error: Option.None }
 }
 
@@ -123,8 +146,10 @@ priv fn pu_worker(spec: RpcWorkerSpec, worker: u32, active_workers: u32, file_id
 ///
 /// Each worker opens its own Client/session; worker specs must have unique session ids and valid
 /// ports/auth keys. Parts are assigned round-robin per worker and results are aggregated in
-/// deterministic part order. Requires std.tasks.Tasks (PoolTasks) and std.sys.Net.
-pub fn parallel_upload_file(specs: Vec<RpcWorkerSpec>, data: [u8], part_size: u32, file_id: i64, timestamp_ns: u64, policy: bloodmt.upload.UploadPolicy = bloodmt.upload.UploadPolicy {}) -> ParallelUploadOutcome needs { std.tasks.Tasks, std.sys.Net } {
+/// deterministic part order. With retries > 0 a part lost to transport failure (NoResponse) is
+/// re-sent up to that many times on a fresh connection; Rpc/Rejected/Malformed answers are final
+/// and never retried. Requires std.tasks.Tasks (PoolTasks) and std.sys.Net.
+pub fn parallel_upload_file(specs: Vec<RpcWorkerSpec>, data: [u8], part_size: u32, file_id: i64, timestamp_ns: u64, policy: bloodmt.upload.UploadPolicy = bloodmt.upload.UploadPolicy {}, retries: u32 = 0u32) -> ParallelUploadOutcome needs { std.tasks.Tasks, std.sys.Net } {
     if !pu_workers_valid(specs) { return ParallelUploadOutcome.InvalidWorkers }
     let plan = match bloodmt.upload.new_upload_plan(data, part_size) {
         .Some(p) => p,
@@ -138,7 +163,7 @@ pub fn parallel_upload_file(specs: Vec<RpcWorkerSpec>, data: [u8], part_size: u3
     let collected = std.tasks.run_workers(active.to_u64(), |worker_index: u64| -> PuWorkerReport {
         let wi = worker_index.to_u32()
         let spec = specs[worker_index].clone()
-        pu_worker(spec, wi, active, file_id, big, total_parts, data, part_size, timestamp_ns)
+        pu_worker(spec, wi, active, file_id, big, total_parts, data, part_size, timestamp_ns, retries)
     })
     // Deterministic order by worker index.
     let sorted: Vec<PuWorkerReport> = Vec.new()

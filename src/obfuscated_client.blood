@@ -34,6 +34,27 @@ pub fn ObfuscatedClient.receive_events(mut c: ObfuscatedClient) -> Vec<bloodmt.m
     }
 }
 
+/// Send one RPC request and wait for its rpc_result/rpc_error (up to 32 packets).
+pub fn ObfuscatedClient.rpc(mut c: ObfuscatedClient, timestamp_ns: u64, body: [u8]) -> Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let sent: bloodmt.mtproto.SentRequest = match c.send_body(timestamp_ns, body)? {
+        .Some(s) => s,
+        .None => return Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None,
+    }
+    let attempts: u64 = 0u64
+    while attempts < 32u64 {
+        let events = c.receive_events()?
+        for i in 0..events.len() {
+            match events[i].clone() {
+                .RpcResult { req_msg_id, result } => if req_msg_id == sent.msg_id { return Option.Some(Result.Ok(result)) },
+                .RpcError { req_msg_id, error } => if req_msg_id == sent.msg_id { return Option.Some(Result.Err(error)) },
+                _ => {}
+            }
+        }
+        attempts += 1u64
+    }
+    Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None
+}
+
 pub fn ObfuscatedClient.close(move c: ObfuscatedClient) needs { std.sys.Net } {
     c.transport.close()
 }

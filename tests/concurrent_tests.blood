@@ -203,3 +203,42 @@ test "parallel_upload_file validates specs plans and reports failures" {
         assert outcome is .Failed { worker: 0u32, part: 1u32, reason: .Rejected }
     }
 }
+
+priv fn cu_drop_first(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } fails { std.sys.IoError } {
+    let conn = dc.accept(0xD3u8)?
+    defer conn.close()
+    match conn.recv_request()? { .Some(v) => v.message_id != 0i64, .None => false }
+}
+
+priv fn cu_serve_drop_then_worker(dc: bloodmt.test.FakeDc, file_id: i64, data: [u8], part_size: u32) -> bool needs { std.sys.Net } {
+    try {
+        if !cu_drop_first(dc)? { return false }
+        cu_serve_worker(dc, file_id, data, part_size, 0u32, 1u32, false)
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+test "parallel_upload_file retries transport-lost parts on a fresh connection" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(114u8)
+        let data = cu_data(2500u64, 6u64)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(cu_spec(dc.port, auth.view_of(), 900i64))
+        let policy = bloodmt.upload.UploadPolicy {}
+        let (outcome, server_ok) = scope {
+            let srv = fork { cu_serve_drop_then_worker(dc, 45i64, data.view_of(), 1024u32) }
+            errdefer srv.cancel()
+            let out = bloodmt.parallel_upload_file(specs, data.view_of(), 1024u32, 45i64, 1_700_000_000_000_000_000u64, policy, 1u32)
+            let ok = srv.join_ok()
+            (out, ok)
+        }
+        assert server_ok
+        match outcome {
+            .Uploaded { parts, total_bytes, .. } => assert parts == 3u32 && total_bytes == 2500u64,
+            _ => assert false,
+        }
+    }
+}

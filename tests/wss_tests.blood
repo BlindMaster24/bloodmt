@@ -332,3 +332,82 @@ test "WssTransport attempts TLS for wss URLs and fails closed on handshake error
         assert ok
     }
 }
+
+priv fn wst_server_rpc_typed(listener: std.os.Fd, auth: [u8], session_id: i64, salt: i64, fail_rpc: bool) -> bool needs { std.sys.Net } {
+    try {
+        let fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move fd)
+        let rx = std.bytes.Bytes.new()
+        if !wst_handshake(fd, mut rx)? { return false }
+        let maybe = wst_read_frame(fd, mut rx)?
+        let frame = match maybe {
+            .Some(f) => f,
+            .None => return false,
+        }
+        if frame.opcode != http.WS_OPCODE_BINARY || !frame.masked { return false }
+        let decoded = bloodmt.mtproto.decode_encrypted(auth, true, frame.payload.view_of()) ?? return false
+        if decoded.session_id != session_id { return false }
+        let payload = if fail_rpc {
+            let err = bloodmt.mtproto.encode_rpc_error(420i32, "FLOOD_WAIT_3")
+            bloodmt.mtproto.encode_rpc_result(decoded.message_id, err.view_of())
+        } else {
+            let w = bloodmt.tl.Writer.new()
+            w.write_u32(0x997275b5u32)
+            bloodmt.mtproto.encode_rpc_result(decoded.message_id, w.buf)
+        }
+        let server_pkt = bloodmt.mtproto.encode_server_packet(auth, salt, session_id, 1_000_000i64, 1i32, payload.view_of(), 0x55u8) ?? return false
+        wst_send_frame(fd, http.WS_OPCODE_BINARY, server_pkt.view_of())?
+        wst_wait_close(fd, mut rx)?
+    } catch {
+        std.sys.IoError { .. } => false,
+        std.Malformed { .. } => false,
+    }
+}
+
+test "WssClient typed RPC decodes result and propagates rpc error over loopback" {
+    provide {
+        std.sys.Net.Live,
+        std.sys.Poll.Live,
+        std.sys.Clock.Live,
+        std.sys.Random.Live,
+        std.sys.TlsRoots.Empty,
+        http.LiteralLookup,
+        std.tasks.Tasks = std.tasks.PoolTasks,
+    } {
+        let auth = bloodmt.test.test_auth_key(22u8)
+        let body = bloodmt.mtproto.encode_ping(42i64)
+        let cfg = bloodmt.transport.WssConfig { allow_insecure: true, allow_private_ips: true, connect_timeout_ms: 5000u64, io_timeout_ms: 5000u64 }
+        let (listener, port) = wst_listener()?
+        defer std.sys.Net.close_quiet(move listener)
+        let url = "ws://127.0.0.1:${port}/apiws"
+        let ok = scope {
+            let srv = fork { wst_server_rpc_typed(listener, auth.view_of(), 77i64, 5i64, false) }
+            errdefer srv.cancel()
+            let client = bloodmt.WssClient.connect(url, auth.clone(), 77i64, 5i64, 0i64, [], Option.None, cfg)?
+            errdefer client.close()
+            let res = client.rpc_typed(1_700_000_000_000_000_000u64, body.view_of(), bloodmt.decode_rpc_bool)?
+            assert res is .Ok(true)
+            client.close()
+            srv.join_ok()
+        }
+        assert ok
+        let (listener2, port2) = wst_listener()?
+        defer std.sys.Net.close_quiet(move listener2)
+        let url2 = "ws://127.0.0.1:${port2}/apiws"
+        let ok2 = scope {
+            let srv = fork { wst_server_rpc_typed(listener2, auth.view_of(), 78i64, 5i64, true) }
+            errdefer srv.cancel()
+            let client = bloodmt.WssClient.connect(url2, auth.clone(), 78i64, 5i64, 0i64, [], Option.None, cfg)?
+            errdefer client.close()
+            let res = client.rpc_typed(1_700_000_000_000_000_000u64, body.view_of(), bloodmt.decode_rpc_bool)?
+            let is_flood = match res {
+                .Err(.RpcError { error }) => error.code == 420i32,
+                _ => false,
+            }
+            assert is_flood
+            client.close()
+            srv.join_ok()
+        }
+        assert ok2
+    }
+}

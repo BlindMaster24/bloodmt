@@ -16,15 +16,40 @@ priv fn tr_copy(data: [u8]) -> Vec<u8> {
     out
 }
 
-priv fn tr_call(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<Vec<u8>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
-    let maybe = c.rpc(timestamp_ns, body)?
-    match maybe {
+/// Map a raw rpc outcome from any client transport to the typed error surface.
+pub fn typed_rpc_outcome(move maybe: Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>) -> Result<Vec<u8>, TypedRpcError> {
+    match move maybe {
         .None => Result.Err(TypedRpcError.NoResponse),
         .Some(r) => match r {
             .Err(error) => Result.Err(TypedRpcError.RpcError { error }),
             .Ok(payload) => Result.Ok(payload),
         },
     }
+}
+
+priv fn tr_call(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<Vec<u8>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    typed_rpc_outcome(c.rpc(timestamp_ns, body)?)
+}
+
+/// Send a request body over plain TCP and strictly decode the result with a decode_rpc_* decoder.
+///
+/// This is the transport-generic form of the named rpc_* helpers: every strict decoder in this
+/// module works unchanged, e.g. `client.rpc_typed(ts, body, bloodmt.decode_rpc_updates)`.
+pub fn Client.rpc_typed<T>(mut c: Client, timestamp_ns: u64, body: [u8], decode: fn([u8]) -> Result<T, TypedRpcError>) -> Result<T, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode(raw.view_of())
+}
+
+/// Send a request body over obfuscated2 TCP and strictly decode the result with a decode_rpc_* decoder.
+pub fn ObfuscatedClient.rpc_typed<T>(mut c: ObfuscatedClient, timestamp_ns: u64, body: [u8], decode: fn([u8]) -> Result<T, TypedRpcError>) -> Result<T, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match typed_rpc_outcome(c.rpc(timestamp_ns, body)?) { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode(raw.view_of())
+}
+
+/// Send a request body over WebSocket and strictly decode the result with a decode_rpc_* decoder.
+pub fn WssClient.rpc_typed<T>(mut c: WssClient, timestamp_ns: u64, body: [u8], decode: fn([u8]) -> Result<T, TypedRpcError>) -> Result<T, TypedRpcError> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
+    let raw = match typed_rpc_outcome(c.rpc(timestamp_ns, body)?) { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode(raw.view_of())
 }
 
 /// Strictly decode an Updates result without trailing bytes.

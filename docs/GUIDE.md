@@ -126,7 +126,7 @@ client.close()
 - `bloodmt.Client` uses `TcpTransport` with abridged framing.
 - `bloodmt.ObfuscatedClient` uses `ObfuscatedTransport` (connect takes a 64-byte `random` array).
 - `bloodmt.WssClient.connect(url, auth_key, session_id, salt, time_offset_seconds, extra_headers, protocol, config)` pairs a `Session` with `WssTransport` and exposes `send_body`, `receive_events`, `rpc` and `close`; it needs the same host services as `WssTransport`.
-- All three expose `send_body`, `receive_events` and `close`. `Client.rpc(timestamp_ns, body)` and `WssClient.rpc(timestamp_ns, body)` wait for the matching `RpcResult`/`RpcError` (up to 32 packets) and return `Option<Result<Vec<u8>, RpcCallError>>`; `ObfuscatedClient` has no `rpc` helper — drive `send_body`/`receive_events` directly.
+- All three expose `send_body`, `receive_events`, `rpc` and `close`. `rpc(timestamp_ns, body)` waits for the matching `RpcResult`/`RpcError` (up to 32 packets) and returns `Option<Result<Vec<u8>, RpcCallError>>` on plain TCP, obfuscated2 and WebSocket alike.
 - `bloodmt.tl_layer()` returns the pinned layer (`237`).
 ## 9. Upload and download helpers
 
@@ -183,7 +183,7 @@ The expanded channels/account/contacts/help closure builders are listed in [sect
 - `UpdatesRuntime { state, unread_count, channels: Map<i64, ChannelUpdatesState> }` (created with `empty_updates_runtime`/`new_updates_runtime`) exposes `channel_state`, `set_channel_state`, `merge_channel_state` (`Updated`/`Duplicate`/`Stale`/`Invalid`), `save(path)` and `load_updates_runtime(path)` (combined global+channel format, with legacy global-only state file fallback). Standalone `encode_channel_states`/`decode_channel_states`/`save_channel_states_file`/`load_channel_states_file` provide deterministic sorted channel table persistence.
 - Pure helpers: `decode_state_snapshot`, `decode_state_unread`, `decode_update_payload`, `process_update_payload`, `classify_update`, `apply_update` (pts/pts_count gap/duplicate detection), `apply_difference_batch`, `apply_channel_difference_batch`, and `ProcessedUpdate` variants for new/edit messages, deletes, read history inbox/outbox, channel inbox/outbox/deletes and difference messages.
 
-## 14. Typed RPC helpers over Client
+## 14. Typed RPC helpers
 
 `bloodmt.TypedRpcError` maps failures uniformly: `NoResponse`, `RpcError { error }`, `MalformedResult` (decode failure/truncation) and `TrailingBytes { at }`. Each method takes a built request body and returns `Result<T, TypedRpcError>` after strict decoding with trailing-byte validation:
 
@@ -195,7 +195,7 @@ The expanded channels/account/contacts/help closure builders are listed in [sect
 - Upload/CDN hashes: `upload.get_file_hashes(location, offset)` and `upload.get_cdn_file_hashes(file_token, offset)` return request bodies; typed RPC helpers `rpc_upload_get_file_hashes`/`rpc_upload_get_cdn_file_hashes` decode `Vector<FileHash>` strictly.
 - Additional expanded-closure helpers: `rpc_messages_upload_media` (`MessageMediaUnion`), `rpc_messages_save_draft`/`rpc_messages_clear_all_drafts` (`bool`), `rpc_messages_get_all_drafts`/`rpc_messages_send_scheduled_messages`/`rpc_messages_delete_scheduled_messages` (`UpdatesUnion`), `rpc_messages_get_message_edit_data` (`MessagesMessageEditData`), `rpc_messages_get_scheduled_history`/`rpc_messages_get_scheduled_messages`/`rpc_messages_search_global` (`MessagesMessagesUnion`), `rpc_messages_get_search_counters` (`Vec<MessagesSearchCounter>`), `rpc_messages_get_document_by_hash` (`DocumentUnion`); `rpc_messages_get_chats`/`rpc_messages_get_common_chats` (`MessagesChatsUnion`), `rpc_messages_get_full_chat` (`MessagesChatFull`), `rpc_messages_get_unread_mentions` (`MessagesMessagesUnion`), `rpc_messages_get_pinned_dialogs` (`MessagesPeerDialogs`), `rpc_messages_get_peer_settings` (`MessagesPeerSettings`), `rpc_channels_edit_title` (`UpdatesUnion`), `rpc_contacts_get_blocked` (`ContactsBlockedUnion`), `rpc_contacts_search` (`ContactsFound`), `rpc_contacts_delete_contacts` (`UpdatesUnion`).
 
-Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `decode_rpc_bool`, etc.) are available for offline tests or custom transports.
+Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `decode_rpc_bool`, etc.) are available for offline tests or custom transports. On `ObfuscatedClient` and `WssClient` (and `Client` itself) the same decoders plug into `rpc_typed(timestamp_ns, body, decode)`, e.g. `client.rpc_typed(ts, body, bloodmt.decode_rpc_updates)` returns `Result<UpdatesUnion, TypedRpcError>` with identical NoResponse/RpcError/MalformedResult/TrailingBytes mapping via `typed_rpc_outcome`; named `rpc_*` helpers above are `Client` conveniences over the same core.
 
 ## 15. High-level blocking client ergonomics
 
@@ -207,11 +207,11 @@ Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `d
 
 ## 16. Optional concurrent multi-part upload
 
-`bloodmt.parallel_upload_file(specs, data, part_size, file_id, timestamp_ns, policy)` uploads parts concurrently on `std.tasks`:
+`bloodmt.parallel_upload_file(specs, data, part_size, file_id, timestamp_ns, policy, retries = 0)` uploads parts concurrently on `std.tasks`:
 
 - **Capabilities/thread safety**: needs `std.tasks.Tasks` and `std.sys.Net`. The caller provides one `RpcWorkerSpec { addr, port, auth_key, session_id, salt, time_offset_seconds }` per worker; specs must be non-empty, have a non-zero port/auth key and unique `session_id` values. Each worker opens and owns a separate `Client` connection/session; a `Client` is never shared across workers. Concurrency is bounded by the number of worker specs (and part count); workers are spawned via `std.tasks.run_workers` and joined before returning.
-- **Validation/plan**: uses `upload.new_upload_plan`/`upload_plan_valid`; `UploadPolicy` decides `saveFilePart` vs `saveBigFilePart`. Parts are assigned round-robin to workers and each part is sent at most once. Read-only input bytes are shared; no mutable RPC state is shared.
-- **Deterministic outcome**: returns `ParallelUploadOutcome`: `Uploaded { file_id, parts, total_bytes, big, concurrency }`, `InvalidPlan`, `InvalidWorkers`, or `Failed { worker, part, reason }` (reasons: `ConnectFailed`, `NoResponse`, `Rpc { error }`, `Rejected`, `MalformedBool`, `InvalidRequest`, `Incomplete`). When multiple workers fail, the failure with the lowest part index wins (ties by sorted worker report), independent of scheduling. Partial uploads on failure are retryable by the caller with the same file id/part plan; the helper does not transparently retry.
+- **Validation/plan**: uses `upload.new_upload_plan`/`upload_plan_valid`; `UploadPolicy` decides `saveFilePart` vs `saveBigFilePart`. Parts are assigned round-robin to workers. With `retries > 0`, a part lost to transport failure (`NoResponse`) is re-sent up to that many times on a fresh connection (re-sending a file part is idempotent); `Rpc`/`Rejected`/`MalformedBool` answers are final and never retried. Read-only input bytes are shared; no mutable RPC state is shared.
+- **Deterministic outcome**: returns `ParallelUploadOutcome`: `Uploaded { file_id, parts, total_bytes, big, concurrency }`, `InvalidPlan`, `InvalidWorkers`, or `Failed { worker, part, reason }` (reasons: `ConnectFailed`, `NoResponse`, `Rpc { error }`, `Rejected`, `MalformedBool`, `InvalidRequest`, `Incomplete`). When multiple workers fail, the failure with the lowest part index wins (ties by sorted worker report), independent of scheduling. Partial uploads on failure remain retryable by the caller with the same file id/part plan.
 - Workers block the calling function until all assigned parts finish or fail; concurrent execution requires a thread pool (`PoolTasks`); the single-threaded/inline task layer runs workers sequentially with identical results.
 
 ## 17. Optional concurrent multi-range download

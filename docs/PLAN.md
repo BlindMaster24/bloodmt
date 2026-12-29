@@ -27,6 +27,7 @@ batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 271 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 265 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 266 tests, closure 1,291 structs / 150 unions/enums.
+batch. Current `main`: 260 tests, closure 1,291 structs / 150 unions/enums.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
@@ -70,6 +71,7 @@ batch. Current `main`: 266 tests, closure 1,291 structs / 150 unions/enums.
 - [x] TL API closure expansion #7: messages sendMultiMedia/sendReaction/views/reactions-list/read-contents/read-mentions/replies/discussion/pinned/unpin-all/deleteHistory, channels getMessages/readHistory/getParticipant/check+updateUsername/exportMessageLink/deleteHistory/toggleSlowMode, help getCdnConfig/getSupport/getTermsOfServiceUpdate/getAppUpdate plus getNearestDc/getConfig builders; 262 tests.
 - [x] Pluggable session store (`bloodmt.session`): `SessionData` envelope (versioned, SHA-256-checksummed, fail-closed decode) behind memory/file `SessionStore`, `bloodmt1:` string sessions and Telethon string-session interop; 265 tests.
 - [x] IPv6 DC endpoints (`DcEndpoint` on `std.sys.IpAddr`, `connect_addr` plumbing), SOCKS5/HTTP CONNECT proxy transport with fail-closed handshake codecs, MTProxy secret parsing (plain/`dd`/`ee`) and plain/`dd` transport with randomized intermediate framing; 271 tests.
+- [x] Typed RPC on all transports (`ObfuscatedClient.rpc`, generic `rpc_typed` + `typed_rpc_outcome` over strict decoders) and opt-in parallel-upload per-part retry for transport loss; 260 tests.
 
 ## In progress
 
