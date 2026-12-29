@@ -1,0 +1,143 @@
+namespace bloodmt.tests
+
+priv fn ev_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    out
+}
+
+priv fn ev_message(id: i32, move peer: bloodmt.tl.PeerUnion, text: str, out: bool) -> bloodmt.tl.MessageUnion {
+    bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id, peer_id: Option.Some(peer) })
+}
+
+priv fn ev_new_message(id: i32, channel: i64) -> bloodmt.tl.UpdateUnion {
+    let peer = bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: channel })
+    bloodmt.tl.UpdateUnion.UpdateNewChannelMessage(bloodmt.tl.UpdateNewChannelMessage {
+        message: ev_message(id, move peer, "hi", false),
+        pts: 10i32,
+        pts_count: 1i32,
+    })
+}
+
+priv fn ev_callback(data: str) -> bloodmt.tl.UpdateUnion {
+    bloodmt.tl.UpdateUnion.UpdateBotCallbackQuery(bloodmt.tl.UpdateBotCallbackQuery {
+        query_id: 99i64,
+        user_id: 7i64,
+        peer: bloodmt.tl.PeerUnion.PeerUser(bloodmt.tl.PeerUser { user_id: 7i64 }),
+        msg_id: 5i32,
+        chat_instance: 3i64,
+        data: Option.Some(ev_bytes(data)),
+        game_short_name: Option.None,
+    })
+}
+
+priv fn ev_inline(query: str) -> bloodmt.tl.UpdateUnion {
+    bloodmt.tl.UpdateUnion.UpdateBotInlineQuery(bloodmt.tl.UpdateBotInlineQuery {
+        query_id: 55i64,
+        user_id: 7i64,
+        query: ev_bytes(query),
+        geo: Option.None,
+        peer_type: Option.None,
+        offset: ev_bytes(""),
+    })
+}
+
+test "build_event classifies new channel message with peer" {
+    let event = bloodmt.events.build_event(ev_new_message(42i32, 1001i64))
+    assert bloodmt.events.event_kind(event) == bloodmt.events.EventKind.NewMessage
+    match event {
+        .NewMessage { message } => {
+            assert message.message_id == 42i32
+            assert message.peer == Option.Some(bloodmt.events.EventPeer.Channel { id: 1001i64 })
+            assert message.pts == Option.Some(10i32)
+        }
+        _ => assert false,
+    }
+}
+
+test "build_event classifies callback and inline queries" {
+    let cb = bloodmt.events.build_event(ev_callback("pay:1"))
+    assert bloodmt.events.event_kind(cb) == bloodmt.events.EventKind.CallbackQuery
+    match cb {
+        .CallbackQuery { query_id, user_id, message_id, data, inline, .. } => {
+            assert query_id == 99i64
+            assert user_id == 7i64
+            assert message_id == Option.Some(5i32)
+            assert data == Option.Some(ev_bytes("pay:1"))
+            assert !inline
+        }
+        _ => assert false,
+    }
+    let iq = bloodmt.events.build_event(ev_inline("cats"))
+    assert bloodmt.events.event_kind(iq) == bloodmt.events.EventKind.InlineQuery
+}
+
+test "build_event keeps unclassified updates as raw" {
+    let u = bloodmt.tl.UpdateUnion.UpdatePtsChanged(bloodmt.tl.UpdatePtsChanged {})
+    let event = bloodmt.events.build_event(u)
+    assert bloodmt.events.event_kind(event) == bloodmt.events.EventKind.Raw
+}
+
+test "filter matches kind peer user and callback prefix" {
+    let cb = bloodmt.events.build_event(ev_callback("pay:1"))
+    let f = bloodmt.events.new_filter()
+    f.kinds.push(bloodmt.events.EventKind.CallbackQuery)
+    f.users.push(7i64)
+    f.callback_data_prefix = Option.Some(ev_bytes("pay:"))
+    assert bloodmt.events.filter_matches(f, cb)
+    let g = bloodmt.events.new_filter()
+    g.users.push(8i64)
+    assert !bloodmt.events.filter_matches(g, cb)
+}
+
+test "dispatch delivers in order and stop halts remaining events" {
+    let events: Vec<bloodmt.events.Event> = Vec.new()
+    events.push(bloodmt.events.build_event(ev_new_message(1i32, 1001i64)))
+    events.push(bloodmt.events.build_event(ev_callback("x")))
+    events.push(bloodmt.events.build_event(ev_inline("q")))
+    let handle = bloodmt.events.open_recorder(Option.Some(2u64), Option.None)
+    let report = provide { bloodmt.events.Recorder(handle) } {
+        bloodmt.events.dispatch_events(events, bloodmt.events.new_filter())
+    }
+    assert report.delivered == 2u64
+    assert report.stopped
+    assert report.errors == 0u64
+    let seen = bloodmt.events.close_recorder(move handle)
+    assert seen.len() == 2u64
+    assert seen[0] == bloodmt.events.EventKind.NewMessage
+    assert seen[1] == bloodmt.events.EventKind.CallbackQuery
+}
+
+test "dispatch filters out non matching events and handler errors are not fatal" {
+    let events: Vec<bloodmt.events.Event> = Vec.new()
+    events.push(bloodmt.events.build_event(ev_new_message(1i32, 1001i64)))
+    events.push(bloodmt.events.build_event(ev_callback("x")))
+    events.push(bloodmt.events.build_event(ev_inline("q")))
+    let f = bloodmt.events.new_filter()
+    f.kinds.push(bloodmt.events.EventKind.CallbackQuery)
+    f.kinds.push(bloodmt.events.EventKind.InlineQuery)
+    let handle = bloodmt.events.open_recorder(Option.None, Option.Some(1u64))
+    let report = provide { bloodmt.events.Recorder(handle) } {
+        bloodmt.events.dispatch_events(events, f)
+    }
+    assert report.delivered == 2u64
+    assert report.filtered == 1u64
+    assert report.errors == 1u64
+    assert !report.stopped
+    let seen = bloodmt.events.close_recorder(move handle)
+    assert seen.len() == 2u64
+}
+
+test "event_from_processed maps runtime batches and drops other" {
+    let processed = bloodmt.updates.ProcessedUpdate.DeleteChannelMessages {
+        channel_id: 1001i64,
+        ids: [3i32, 4i32].to_vec(),
+        pts: 9i32,
+        pts_count: 2i32,
+    }
+    match bloodmt.events.event_from_processed(processed) {
+        .Some(event) => assert bloodmt.events.event_kind(event) == bloodmt.events.EventKind.DeleteMessages,
+        .None => assert false,
+    }
+    assert bloodmt.events.event_from_processed(bloodmt.updates.ProcessedUpdate.Other).is_none()
+}

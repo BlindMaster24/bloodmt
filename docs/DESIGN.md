@@ -90,6 +90,7 @@ src/test/fake_dc, live_probe           deterministic harness, opt-in probe
 - Typed RPC helpers in `src/typed_rpc.blood` wrap `Client.rpc` with strict generated decoders and shared `TypedRpcError` mapping (`NoResponse`/`RpcError`/`MalformedResult`/`TrailingBytes`).
 - Blocking media helpers (`bloodmt.upload.upload_file`/`download_file`), reconnect-aware RPC (`Client.rpc_reconnecting`), auth login orchestration and the updates runtime compose these clients without hiding transport ownership; typed outcome enums report protocol vs transport vs malformed-response states.
 - Clients are blocking and single-threaded by design; callers own connection lifecycle and reconnection policy.
+- Event dispatch (`src/events.blood`) deviates from Telethon/grammers handler registration on purpose: Blood stored closures cannot capture, so the handler is a service (`bloodmt.events.Handler`) implemented by a layer with explicit state, filters are plain data, and unclassified updates surface as `Event.Raw`. Sequential dispatch with `Dispatch.Stop` propagation; handler errors are counted, not fatal.
 
 ## Design decisions
 

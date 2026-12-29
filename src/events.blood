@@ -1,0 +1,486 @@
+/// Typed event dispatch without capturing closures: updates become Event
+/// values, filters are plain data, and the handler is a service the caller
+/// provides with `provide { ... }`. Handler state lives in named structs
+/// owned by the layer, never in a captured environment.
+namespace bloodmt.events
+
+/// Peer an event belongs to, normalized from TL Peer constructors.
+@derive(std.Show, std.Eq, Copy)
+pub enum EventPeer {
+    User { id: i64 }
+    Chat { id: i64 }
+    Channel { id: i64 }
+}
+
+/// Message payload carried by new/edit message events.
+@derive(std.Show)
+pub struct MessageEvent {
+    pub message_id: i32
+    pub peer: Option<EventPeer>
+    pub from: Option<EventPeer>
+    pub outgoing: bool
+    pub date: i32
+    pub text: Vec<u8>
+    pub pts: Option<i32>
+    pub pts_count: Option<i32>
+}
+
+/// Typed event built from one TL Update. Unclassified updates stay available
+/// through the Raw escape hatch instead of being dropped.
+@derive(std.Show)
+pub enum Event {
+    NewMessage { message: MessageEvent }
+    EditMessage { message: MessageEvent }
+    DeleteMessages { peer: Option<EventPeer>, ids: Vec<i32>, pts: Option<i32> }
+    CallbackQuery {
+        query_id: i64
+        user_id: i64
+        peer: Option<EventPeer>
+        message_id: Option<i32>
+        chat_instance: i64
+        data: Option<Vec<u8>>
+        inline: bool
+    }
+    InlineQuery { query_id: i64, user_id: i64, query: Vec<u8>, offset: Vec<u8> }
+    InlineSend { user_id: i64, query: Vec<u8>, id: Vec<u8> }
+    Raw { update: bloodmt.tl.UpdateUnion }
+}
+
+/// Discriminant of an Event, for filters and recording handlers.
+@derive(std.Show, std.Eq, Copy)
+pub enum EventKind {
+    NewMessage
+    EditMessage
+    DeleteMessages
+    CallbackQuery
+    InlineQuery
+    InlineSend
+    Raw
+}
+
+/// Handler decision after one event: continue with the next event or stop
+/// propagation to the remaining events in the batch.
+@derive(std.Show, std.Eq, Copy)
+pub enum Dispatch {
+    Continue
+    Stop
+}
+
+/// Failure a handler may raise; dispatch counts it and keeps going.
+@derive(std.Show, std.Eq, Copy)
+pub struct HandlerError {
+    pub code: i32
+}
+
+/// Event handler service. Implement it with a layer whose state is an
+/// explicit struct; dispatch functions declare `needs { Handler }`.
+pub service bloodmt.events.Handler {
+    fn on_event(event: Event) -> Dispatch fails { HandlerError };
+}
+
+/// Layer that ignores every event and always continues.
+pub layer bloodmt.events.Ignore: bloodmt.events.Handler {
+    fn on_event(event: Event) -> Dispatch {
+        Dispatch.Continue
+    }
+}
+
+priv struct RecorderState {
+    kinds: Vec<EventKind>
+    delivered: u64
+    stop_after: Option<u64>
+    fail_on: Option<u64>
+}
+
+/// Linear handle owning a Recorder layer's state; close it to read back the
+/// kinds of events the handler saw, in delivery order.
+pub linear struct RecorderHandle {
+    priv state: std.sync.Shared<std.sync.Mutex<RecorderState>>
+}
+
+/// Open a recorder that stops propagation after `stop_after` delivered
+/// events and fails on the `fail_on`-th delivered event (1-based), when set.
+pub fn open_recorder(stop_after: Option<u64>, fail_on: Option<u64>) -> RecorderHandle {
+    RecorderHandle {
+        state: std.sync.Shared.new_mutex<RecorderState>(RecorderState {
+            kinds: Vec.new(),
+            delivered: 0u64,
+            stop_after,
+            fail_on,
+        }),
+    }
+}
+
+/// Consume a recorder handle and return the event kinds it recorded.
+pub fn close_recorder(move handle: RecorderHandle) -> Vec<EventKind> {
+    let RecorderHandle { state } = move handle
+    let out: Vec<EventKind> = Vec.new()
+    std.sync.Shared.with_mutex<RecorderState, ()>(state, |mut st: RecorderState| {
+        for i in 0..st.kinds.len() { out.push(st.kinds[i]) }
+    })
+    std.sync.Shared.release_mutex<RecorderState>(move state)
+    out
+}
+
+/// Recording handler layer for tests and diagnostics; see open_recorder.
+pub layer bloodmt.events.Recorder(handle: RecorderHandle): bloodmt.events.Handler {
+    fn on_event(event: Event) -> Dispatch fails { HandlerError } {
+        let kind = event_kind(event)
+        let decision = Dispatch.Continue
+        let should_fail = false
+        std.sync.Shared.with_mutex<RecorderState, ()>(handle.state, |mut st: RecorderState| {
+            st.delivered += 1u64
+            st.kinds.push(kind)
+            if st.fail_on == Option.Some(st.delivered) { should_fail = true }
+            if st.stop_after == Option.Some(st.delivered) { decision = Dispatch.Stop }
+        })
+        if should_fail { fail HandlerError { code: 1i32 } }
+        decision
+    }
+}
+
+/// Kind of an event value.
+pub fn event_kind(event: Event) -> EventKind {
+    match event {
+        .NewMessage { .. } => EventKind.NewMessage,
+        .EditMessage { .. } => EventKind.EditMessage,
+        .DeleteMessages { .. } => EventKind.DeleteMessages,
+        .CallbackQuery { .. } => EventKind.CallbackQuery,
+        .InlineQuery { .. } => EventKind.InlineQuery,
+        .InlineSend { .. } => EventKind.InlineSend,
+        .Raw { .. } => EventKind.Raw,
+    }
+}
+
+priv fn peer_of(peer: bloodmt.tl.PeerUnion) -> EventPeer {
+    match peer {
+        .PeerUser(p) => EventPeer.User { id: p.user_id },
+        .PeerChat(p) => EventPeer.Chat { id: p.chat_id },
+        .PeerChannel(p) => EventPeer.Channel { id: p.channel_id },
+    }
+}
+
+priv fn message_event(msg: bloodmt.tl.MessageUnion, pts: Option<i32>, pts_count: Option<i32>) -> MessageEvent {
+    match msg {
+        .Message(m) => MessageEvent {
+            message_id: m.id,
+            peer: Option.Some(peer_of(m.peer_id)),
+            from: match m.from_id {
+                .Some(p) => Option.Some(peer_of(p)),
+                .None => Option.None,
+            },
+            outgoing: m.out,
+            date: m.date,
+            text: m.message.clone(),
+            pts,
+            pts_count,
+        },
+        .MessageService(m) => MessageEvent {
+            message_id: m.id,
+            peer: Option.Some(peer_of(m.peer_id)),
+            from: match m.from_id {
+                .Some(p) => Option.Some(peer_of(p)),
+                .None => Option.None,
+            },
+            outgoing: m.out,
+            date: m.date,
+            text: Vec.new(),
+            pts,
+            pts_count,
+        },
+        .MessageEmpty(m) => MessageEvent {
+            message_id: m.id,
+            peer: match m.peer_id {
+                .Some(p) => Option.Some(peer_of(p)),
+                .None => Option.None,
+            },
+            from: Option.None,
+            outgoing: false,
+            date: 0i32,
+            text: Vec.new(),
+            pts,
+            pts_count,
+        },
+    }
+}
+
+/// Build a typed event from one decoded TL Update; anything not classified
+/// is preserved as Event.Raw.
+pub fn build_event(move update: bloodmt.tl.UpdateUnion) -> Event {
+    match update {
+        .UpdateNewMessage(x) => Event.NewMessage { message: message_event(x.message, Option.Some(x.pts), Option.Some(x.pts_count)) },
+        .UpdateNewChannelMessage(x) => Event.NewMessage { message: message_event(x.message, Option.Some(x.pts), Option.Some(x.pts_count)) },
+        .UpdateNewScheduledMessage(x) => Event.NewMessage { message: message_event(x.message, Option.None, Option.None) },
+        .UpdateEditMessage(x) => Event.EditMessage { message: message_event(x.message, Option.Some(x.pts), Option.Some(x.pts_count)) },
+        .UpdateEditChannelMessage(x) => Event.EditMessage { message: message_event(x.message, Option.Some(x.pts), Option.Some(x.pts_count)) },
+        .UpdateDeleteMessages(x) => Event.DeleteMessages { peer: Option.None, ids: x.messages.clone(), pts: Option.Some(x.pts) },
+        .UpdateDeleteChannelMessages(x) => Event.DeleteMessages {
+            peer: Option.Some(EventPeer.Channel { id: x.channel_id }),
+            ids: x.messages.clone(),
+            pts: Option.Some(x.pts),
+        },
+        .UpdateDeleteScheduledMessages(x) => Event.DeleteMessages {
+            peer: Option.Some(peer_of(x.peer)),
+            ids: x.messages.clone(),
+            pts: Option.None,
+        },
+        .UpdateBotCallbackQuery(x) => Event.CallbackQuery {
+            query_id: x.query_id,
+            user_id: x.user_id,
+            peer: Option.Some(peer_of(x.peer)),
+            message_id: Option.Some(x.msg_id),
+            chat_instance: x.chat_instance,
+            data: x.data.clone(),
+            inline: false,
+        },
+        .UpdateInlineBotCallbackQuery(x) => Event.CallbackQuery {
+            query_id: x.query_id,
+            user_id: x.user_id,
+            peer: Option.None,
+            message_id: Option.None,
+            chat_instance: x.chat_instance,
+            data: x.data.clone(),
+            inline: true,
+        },
+        .UpdateBotInlineQuery(x) => Event.InlineQuery {
+            query_id: x.query_id,
+            user_id: x.user_id,
+            query: x.query.clone(),
+            offset: x.offset.clone(),
+        },
+        .UpdateBotInlineSend(x) => Event.InlineSend {
+            user_id: x.user_id,
+            query: x.query.clone(),
+            id: x.id.clone(),
+        },
+        other => Event.Raw { update: other },
+    }
+}
+
+/// Build typed events from a batch of decoded TL updates, preserving order.
+pub fn build_events(updates: Vec<bloodmt.tl.UpdateUnion>) -> Vec<Event> {
+    let out: Vec<Event> = Vec.new()
+    for i in 0..updates.len() { out.push(build_event(updates[i].clone())) }
+    out
+}
+
+/// Map one updates-runtime ProcessedUpdate to an event when it carries
+/// enough payload; read-history and Other updates return None. Peer and
+/// sender are unknown on this path except for channel deletes.
+pub fn event_from_processed(processed: bloodmt.updates.ProcessedUpdate) -> Option<Event> {
+    match processed {
+        .NewMessage { message, pts, pts_count } => Option.Some(Event.NewMessage { message: processed_message(message, pts, pts_count) }),
+        .NewChannelMessage { message, pts, pts_count } => Option.Some(Event.NewMessage { message: processed_message(message, pts, pts_count) }),
+        .EditMessage { message, pts, pts_count } => Option.Some(Event.EditMessage { message: processed_message(message, pts, pts_count) }),
+        .EditChannelMessage { message, pts, pts_count } => Option.Some(Event.EditMessage { message: processed_message(message, pts, pts_count) }),
+        .DifferenceNewMessage { message, channel_id } => {
+            let ev = processed_message(message, 0i32, 0i32)
+            ev.pts = Option.None
+            ev.pts_count = Option.None
+            ev.peer = match channel_id {
+                .Some(id) => Option.Some(EventPeer.Channel { id }),
+                .None => Option.None,
+            }
+            Option.Some(Event.NewMessage { message: ev })
+        }
+        .DeleteMessages { ids, pts, .. } => Option.Some(Event.DeleteMessages { peer: Option.None, ids: ids.clone(), pts: Option.Some(pts) }),
+        .DeleteChannelMessages { channel_id, ids, pts, .. } => Option.Some(Event.DeleteMessages {
+            peer: Option.Some(EventPeer.Channel { id: channel_id }),
+            ids: ids.clone(),
+            pts: Option.Some(pts),
+        }),
+        _ => Option.None,
+    }
+}
+
+priv fn processed_message(message: bloodmt.updates.ProcessedMessage, pts: i32, pts_count: i32) -> MessageEvent {
+    MessageEvent {
+        message_id: message.message_id,
+        peer: Option.None,
+        from: Option.None,
+        outgoing: false,
+        date: message.date,
+        text: message.text.clone(),
+        pts: Option.Some(pts),
+        pts_count: Option.Some(pts_count),
+    }
+}
+
+/// Event filter as plain data. Empty collections and None fields match
+/// everything; set fields must all match (logical AND). Use
+/// filter_matches_all / filter_matches_any to combine filters.
+@derive(std.Show)
+pub struct EventFilter {
+    pub kinds: Vec<EventKind>
+    pub peers: Vec<EventPeer>
+    pub users: Vec<i64>
+    pub outgoing: Option<bool>
+    pub text_contains: Option<Vec<u8>>
+    pub command: Option<Vec<u8>>
+    pub callback_data_prefix: Option<Vec<u8>>
+}
+
+/// Filter that matches every event.
+pub fn new_filter() -> EventFilter {
+    EventFilter {
+        kinds: Vec.new(),
+        peers: Vec.new(),
+        users: Vec.new(),
+        outgoing: Option.None,
+        text_contains: Option.None,
+        command: Option.None,
+        callback_data_prefix: Option.None,
+    }
+}
+
+priv fn bytes_starts_with(haystack: Vec<u8>, prefix: Vec<u8>) -> bool {
+    if prefix.len() > haystack.len() { return false }
+    for i in 0..prefix.len() {
+        if haystack[i] != prefix[i] { return false }
+    }
+    true
+}
+
+priv fn bytes_contains(haystack: Vec<u8>, needle: Vec<u8>) -> bool {
+    if needle.is_empty() { return true }
+    if needle.len() > haystack.len() { return false }
+    for start in 0..(haystack.len() - needle.len() + 1u64) {
+        let ok = true
+        for i in 0..needle.len() {
+            if haystack[start + i] != needle[i] { ok = false }
+        }
+        if ok { return true }
+    }
+    false
+}
+
+priv fn command_matches(text: Vec<u8>, command: Vec<u8>) -> bool {
+    if !bytes_starts_with(text, command) { return false }
+    if text.len() == command.len() { return true }
+    let next = text[command.len()]
+    next == 32u8 || next == 64u8 || next == 10u8
+}
+
+priv fn event_peer(event: Event) -> Option<EventPeer> {
+    match event {
+        .NewMessage { message } => message.peer,
+        .EditMessage { message } => message.peer,
+        .DeleteMessages { peer, .. } => peer,
+        .CallbackQuery { peer, .. } => peer,
+        _ => Option.None,
+    }
+}
+
+priv fn event_user(event: Event) -> Option<i64> {
+    match event {
+        .NewMessage { message } => match message.from {
+            .Some(.User { id }) => Option.Some(id),
+            _ => Option.None,
+        },
+        .EditMessage { message } => match message.from {
+            .Some(.User { id }) => Option.Some(id),
+            _ => Option.None,
+        },
+        .CallbackQuery { user_id, .. } => Option.Some(user_id),
+        .InlineQuery { user_id, .. } => Option.Some(user_id),
+        .InlineSend { user_id, .. } => Option.Some(user_id),
+        _ => Option.None,
+    }
+}
+
+/// Whether one event passes one filter.
+pub fn filter_matches(filter: EventFilter, event: Event) -> bool {
+    if !filter.kinds.is_empty() && !filter.kinds.contains(event_kind(event)) { return false }
+    if !filter.peers.is_empty() {
+        match event_peer(event) {
+            .Some(peer) => if !filter.peers.contains(peer) { return false },
+            .None => return false,
+        }
+    }
+    if !filter.users.is_empty() {
+        match event_user(event) {
+            .Some(user) => if !filter.users.contains(user) { return false },
+            .None => return false,
+        }
+    }
+    match event {
+        .NewMessage { message } => message_filter_matches(filter, message),
+        .EditMessage { message } => message_filter_matches(filter, message),
+        .CallbackQuery { data, .. } => match filter.callback_data_prefix {
+            .Some(prefix) => match data {
+                .Some(bytes) => bytes_starts_with(bytes, prefix),
+                .None => false,
+            },
+            .None => filter.text_contains.is_none() && filter.command.is_none() && filter.outgoing.is_none(),
+        },
+        _ => filter.text_contains.is_none() && filter.command.is_none()
+            && filter.callback_data_prefix.is_none() && filter.outgoing.is_none(),
+    }
+}
+
+priv fn message_filter_matches(filter: EventFilter, message: MessageEvent) -> bool {
+    if filter.callback_data_prefix.is_some() { return false }
+    match filter.outgoing {
+        .Some(want) => if message.outgoing != want { return false },
+        .None => {}
+    }
+    match filter.text_contains {
+        .Some(needle) => if !bytes_contains(message.text, needle) { return false },
+        .None => {}
+    }
+    match filter.command {
+        .Some(command) => if !command_matches(message.text, command) { return false },
+        .None => {}
+    }
+    true
+}
+
+/// Whether an event passes every filter in the list (empty list matches).
+pub fn filter_matches_all(filters: Vec<EventFilter>, event: Event) -> bool {
+    for i in 0..filters.len() {
+        if !filter_matches(filters[i], event) { return false }
+    }
+    true
+}
+
+/// Whether an event passes at least one filter in the list.
+pub fn filter_matches_any(filters: Vec<EventFilter>, event: Event) -> bool {
+    for i in 0..filters.len() {
+        if filter_matches(filters[i], event) { return true }
+    }
+    false
+}
+
+/// Outcome of dispatching a batch of events to the provided handler.
+@derive(std.Show, std.Eq, Copy)
+pub struct DispatchReport {
+    pub delivered: u64
+    pub filtered: u64
+    pub errors: u64
+    pub stopped: bool
+}
+
+/// Deliver each event passing `filter` to the provided Handler, in order.
+/// A handler returning Dispatch.Stop halts the rest of the batch; a handler
+/// failure is counted in the report and delivery continues.
+pub fn dispatch_events(events: Vec<Event>, filter: EventFilter) -> DispatchReport needs { bloodmt.events.Handler } {
+    let report = DispatchReport { delivered: 0u64, filtered: 0u64, errors: 0u64, stopped: false }
+    for i in 0..events.len() {
+        let event = events[i].clone()
+        if !filter_matches(filter, event) {
+            report.filtered += 1u64
+            continue
+        }
+        report.delivered += 1u64
+        let decision: Result<Dispatch, HandlerError> = try bloodmt.events.Handler.on_event(event)
+        match decision {
+            .Ok(.Stop) => {
+                report.stopped = true
+                return report
+            }
+            .Ok(.Continue) => {}
+            .Err(_) => report.errors += 1u64,
+        }
+    }
+    report
+}

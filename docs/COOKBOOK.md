@@ -392,6 +392,22 @@ match outcome.status {
 let channel_outcome = bloodmt.updates.run_channel_difference(mut rt, mut client, timestamp_ns, 111i64, channel, filter, 100i32, 8u64, Option.Some(path))?
 ```
 
+## Dispatch typed events to a handler service
+
+```blood
+// Build typed events from decoded updates (or map runtime batches with
+// bloodmt.events.event_from_processed), filter as data, and provide a
+// handler layer whose state is an explicit struct — no capturing closures.
+let events = bloodmt.events.build_events(updates)
+let filter = bloodmt.events.new_filter()
+filter.kinds.push(bloodmt.events.EventKind.NewMessage)
+filter.command = Option.Some(std.bytes.of_str("/start"))
+let report = provide { MyBot(state) } {
+    bloodmt.events.dispatch_events(events, filter)
+}
+// report.delivered / report.filtered / report.errors / report.stopped
+```
+
 ## Media, forwarding, search and channel management
 
 ```blood
