@@ -439,3 +439,22 @@ let counters_body = bloodmt.messages.get_search_counters(peer, filters)
 let doc_body = bloodmt.messages.get_document_by_hash(sha256, size, "application/octet-stream")
 let hashes_body = bloodmt.upload.get_file_hashes(location, 0i64) ?? return
 ```
+
+## High-level client helpers and pagination
+
+```blood
+let resolved = client.resolve_username_info(timestamp_ns, "durov")?
+let sent = client.send_text_message(timestamp_ns, peer, "hello", random_id)?
+let edited = client.edit_message_text(timestamp_ns, peer, 42i32, "edited")?
+let affected = client.delete_messages_by_id(timestamp_ns, [42i32], true)?
+
+let history = bloodmt.HistoryPaginator.new(peer, 20i32) ?? return
+while !history.done {
+    let page = history.next_page(mut client, timestamp_ns)? ?? return
+    // page.messages / page.chats / page.users / page.done
+}
+let dialogs = bloodmt.DialogPaginator.new(20i32) ?? return
+let first_page = dialogs.next_page(mut client, timestamp_ns)? ?? return
+```
+
+Build/run the offline demo: `blood build bloodmt.examples.demo_flow.main -o demo_flow` then run the binary.

@@ -1,0 +1,145 @@
+/// Offline end-to-end demo flow against a deterministic FakeDc (no network).
+namespace bloodmt.examples.demo_flow
+
+priv fn demo_updates_too_long() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesUnion(bloodmt.tl.UpdatesUnion.UpdatesTooLong(bloodmt.tl.UpdatesTooLong {}), mut w)
+    w.buf
+}
+
+priv fn demo_msg_empty(id: i32) -> bloodmt.tl.MessageUnion {
+    bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id, peer_id: Option.None })
+}
+
+priv fn demo_slice_payload(count: i32, msgs: Vec<bloodmt.tl.MessageUnion>) -> Vec<u8> {
+    let topics: Vec<bloodmt.tl.ForumTopicUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesMessagesUnion(bloodmt.tl.MessagesMessagesUnion.MessagesMessagesSlice(bloodmt.tl.MessagesMessagesSlice {
+        inexact: false,
+        count,
+        next_rate: Option.None,
+        offset_id_offset: Option.None,
+        search_flood: Option.None,
+        messages: msgs.clone(),
+        topics,
+        chats,
+        users,
+    }), mut w)
+    w.buf
+}
+
+priv fn demo_serve(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xD1u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let _q1 = bloodmt.tl.decode_ContactsResolveUsername(mut r1)?
+        let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+        let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+        let rp_w = bloodmt.tl.Writer.new()
+        bloodmt.tl.encode_ContactsResolvedPeer(bloodmt.tl.ContactsResolvedPeer {
+            peer: bloodmt.tl.PeerUnion.PeerUser(bloodmt.tl.PeerUser { user_id: 42i64 }),
+            chats,
+            users,
+        }, mut rp_w)
+        conn.send_rpc_result(req1.message_id, rp_w.buf.view_of())?
+        let req2 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let _q2 = bloodmt.tl.decode_MessagesSendMessage(mut r2)?
+        conn.send_rpc_result(req2.message_id, demo_updates_too_long().view_of())?
+        let req3 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r3 = bloodmt.tl.Reader.new(req3.body.clone())
+        let q3 = bloodmt.tl.decode_MessagesGetHistory(mut r3)?
+        if q3.offset_id != 0i32 || q3.limit != 2i32 { return false }
+        let msgs1: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        msgs1.push(demo_msg_empty(10i32))
+        msgs1.push(demo_msg_empty(11i32))
+        conn.send_rpc_result(req3.message_id, demo_slice_payload(3i32, msgs1).view_of())?
+        let req4 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r4 = bloodmt.tl.Reader.new(req4.body.clone())
+        let q4 = bloodmt.tl.decode_MessagesGetHistory(mut r4)?
+        if q4.offset_id != 11i32 || q4.limit != 2i32 { return false }
+        let msgs2: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        msgs2.push(demo_msg_empty(12i32))
+        conn.send_rpc_result(req4.message_id, demo_slice_payload(3i32, msgs2).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+@derive(std.Show)
+priv struct DemoStats {
+    resolved_id: i64
+    pages: u64
+    received: u64
+}
+
+priv fn demo_client(mut client: bloodmt.Client, ts: u64) -> Option<DemoStats> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let r = match client.resolve_username_info(ts, "durov")? {
+        .Ok(v) => v,
+        .Err(_) => return Option<DemoStats>.None,
+    }
+    let resolved_id = match r.peer {
+        .PeerUser(u) => u.user_id,
+        _ => return Option<DemoStats>.None,
+    }
+    let peer = bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id: resolved_id, access_hash: 5i64 })
+    match client.send_text_message(ts, peer, "hello from demo", 1i64)? {
+        .Ok(_) => {}
+        .Err(_) => return Option<DemoStats>.None,
+    }
+    let pag = match bloodmt.HistoryPaginator.new(peer, 2i32) {
+        .Some(p) => p,
+        .None => return Option<DemoStats>.None,
+    }
+    let pages = 0u64
+    let received = 0u64
+    while !pag.done {
+        let page = match pag.next_page(mut client, ts)? {
+            .Ok(v) => v,
+            .Err(_) => return Option<DemoStats>.None,
+        }
+        pages += 1u64
+        received += page.messages.len()
+    }
+    Option.Some(DemoStats { resolved_id, pages, received })
+}
+
+priv fn run_demo() -> str needs { std.sys.Net, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let auth = bloodmt.test.test_auth_key(7u8)
+    let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+    defer dc.close()
+    let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+    defer client.close()
+    let ts = 1_700_000_000_000_000_000u64
+    let (stats, server_ok) = scope {
+        let srv = fork { demo_serve(dc) }
+        errdefer srv.cancel()
+        let st = demo_client(mut client, ts)?
+        let ok = match st {
+            .Some(_) => srv.join_ok(),
+            .None => {
+                srv.cancel()
+                false
+            }
+        }
+        (st, ok)
+    }
+    if !server_ok { return "demo failed: fake DC server error" }
+    match stats {
+        .Some(s) => "demo ok resolved_user=${s.resolved_id} pages=${s.pages} messages=${s.received}",
+        .None => "demo failed: client request error",
+    }
+}
+
+pub fn main() fails { std.sys.IoError, bloodmt.tl.TlError } {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let summary = run_demo()?;
+        std.sys.Stdio.write_out("${summary}\n")?
+    }
+}

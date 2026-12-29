@@ -1,0 +1,376 @@
+/// High-level blocking client ergonomics built on typed RPC helpers.
+namespace bloodmt
+
+/// One page returned by DialogPaginator.
+@derive(std.Show)
+pub struct DialogPage {
+    pub dialogs: Vec<bloodmt.tl.DialogUnion>
+    pub messages: Vec<bloodmt.tl.MessageUnion>
+    pub chats: Vec<bloodmt.tl.ChatUnion>
+    pub users: Vec<bloodmt.tl.UserUnion>
+    pub count: Option<i32>
+    pub done: bool
+}
+
+/// Blocking cursor over messages.getDialogs pages.
+pub struct DialogPaginator {
+    pub limit: i32
+    pub exclude_pinned: bool
+    pub folder_id: Option<i32>
+    pub hash: i64
+    pub offset_date: i32
+    pub offset_id: i32
+    pub offset_peer: bloodmt.tl.InputPeerUnion
+    pub fetched: u64
+    pub done: bool
+}
+
+/// Create a dialog paginator; limit must be 1..=100.
+pub fn DialogPaginator.new(limit: i32, exclude_pinned: bool = false, folder_id: Option<i32> = Option.None) -> Option<DialogPaginator> {
+    if limit <= 0i32 || limit > 100i32 { return Option<DialogPaginator>.None }
+    Option.Some(DialogPaginator {
+        limit,
+        exclude_pinned,
+        folder_id,
+        hash: 0i64,
+        offset_date: 0i32,
+        offset_id: 0i32,
+        offset_peer: bloodmt.tl.InputPeerUnion.InputPeerEmpty(bloodmt.tl.InputPeerEmpty {}),
+        fetched: 0u64,
+        done: false,
+    })
+}
+
+priv fn hl_message_id(m: bloodmt.tl.MessageUnion) -> Option<i32> {
+    match m.clone() {
+        .Message(v) => Option.Some(v.id),
+        .MessageService(v) => Option.Some(v.id),
+        .MessageEmpty(v) => Option.Some(v.id),
+    }
+}
+
+priv fn hl_message_date(m: bloodmt.tl.MessageUnion) -> Option<i32> {
+    match m.clone() {
+        .Message(v) => Option.Some(v.date),
+        .MessageService(v) => Option.Some(v.date),
+        .MessageEmpty(_) => Option<i32>.None,
+    }
+}
+
+priv fn hl_find_message_date(messages: Vec<bloodmt.tl.MessageUnion>, id: i32) -> i32 {
+    for i in 0..messages.len() {
+        let msg = messages[i].clone()
+        match hl_message_id(msg.clone()) {
+            .Some(mid) => if mid == id {
+                match hl_message_date(msg) {
+                    .Some(d) => return d,
+                    .None => {}
+                }
+            }
+            .None => {}
+        }
+    }
+    0i32
+}
+
+priv fn hl_input_peer_from_peer(peer: bloodmt.tl.PeerUnion, users: Vec<bloodmt.tl.UserUnion>, chats: Vec<bloodmt.tl.ChatUnion>) -> bloodmt.tl.InputPeerUnion {
+    match peer {
+        .PeerUser(p) => {
+            let ah = 0i64
+            for i in 0..users.len() {
+                match users[i].clone() {
+                    .User(u) => if u.id == p.user_id {
+                        match u.access_hash {
+                            .Some(v) => ah = v,
+                            .None => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id: p.user_id, access_hash: ah })
+        }
+        .PeerChat(p) => bloodmt.tl.InputPeerUnion.InputPeerChat(bloodmt.tl.InputPeerChat { chat_id: p.chat_id }),
+        .PeerChannel(p) => {
+            let ah = 0i64
+            for i in 0..chats.len() {
+                match chats[i].clone() {
+                    .Channel(c) => if c.id == p.channel_id {
+                        match c.access_hash {
+                            .Some(v) => ah = v,
+                            .None => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            bloodmt.tl.InputPeerUnion.InputPeerChannel(bloodmt.tl.InputPeerChannel { channel_id: p.channel_id, access_hash: ah })
+        }
+    }
+}
+
+/// Fetch the next dialog page using the cursor; no RPC is issued after done.
+pub fn DialogPaginator.next_page(mut p: DialogPaginator, mut c: Client, timestamp_ns: u64) -> Result<DialogPage, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    if p.done {
+        let no_dialogs: Vec<bloodmt.tl.DialogUnion> = Vec.new()
+        let no_messages: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        let no_chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+        let no_users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+        return Result.Ok(DialogPage { dialogs: no_dialogs, messages: no_messages, chats: no_chats, users: no_users, count: Option.None, done: true })
+    }
+    let body = bloodmt.messages.get_dialogs(p.offset_date, p.offset_id, p.offset_peer, p.limit, p.exclude_pinned, p.folder_id, p.hash)
+    let res = match c.rpc_messages_get_dialogs(timestamp_ns, body.view_of())? {
+        .Ok(v) => v,
+        .Err(e) => return Result.Err(e),
+    }
+    match res {
+        .MessagesDialogs(x) => {
+            let n = x.dialogs.len()
+            p.fetched += n
+            let done = n == 0u64 || n < p.limit.to_u64()
+            if n > 0u64 {
+                let last = x.dialogs[n - 1u64].clone()
+                match last {
+                    .Dialog(d) => {
+                        p.offset_id = d.top_message
+                        p.offset_date = hl_find_message_date(x.messages, d.top_message)
+                        p.offset_peer = hl_input_peer_from_peer(d.peer, x.users, x.chats)
+                    }
+                    _ => {}
+                }
+            }
+            p.done = done
+            Result.Ok(DialogPage {
+                dialogs: x.dialogs,
+                messages: x.messages,
+                chats: x.chats,
+                users: x.users,
+                count: Option.None,
+                done,
+            })
+        }
+        .MessagesDialogsSlice(x) => {
+            let n = x.dialogs.len()
+            p.fetched += n
+            let total = x.count.to_u64()
+            let done = n == 0u64 || n < p.limit.to_u64() || p.fetched >= total
+            if n > 0u64 {
+                let last = x.dialogs[n - 1u64].clone()
+                match last {
+                    .Dialog(d) => {
+                        p.offset_id = d.top_message
+                        p.offset_date = hl_find_message_date(x.messages, d.top_message)
+                        p.offset_peer = hl_input_peer_from_peer(d.peer, x.users, x.chats)
+                    }
+                    _ => {}
+                }
+            }
+            p.done = done
+            Result.Ok(DialogPage {
+                dialogs: x.dialogs,
+                messages: x.messages,
+                chats: x.chats,
+                users: x.users,
+                count: Option.Some(x.count),
+                done,
+            })
+        }
+        .MessagesDialogsNotModified(x) => {
+            p.done = true
+            let no_dialogs: Vec<bloodmt.tl.DialogUnion> = Vec.new()
+            let no_messages: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+            let no_chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+            let no_users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+            Result.Ok(DialogPage { dialogs: no_dialogs, messages: no_messages, chats: no_chats, users: no_users, count: Option.Some(x.count), done: true })
+        }
+    }
+}
+
+/// One page returned by HistoryPaginator.
+@derive(std.Show)
+pub struct HistoryPage {
+    pub messages: Vec<bloodmt.tl.MessageUnion>
+    pub topics: Vec<bloodmt.tl.ForumTopicUnion>
+    pub chats: Vec<bloodmt.tl.ChatUnion>
+    pub users: Vec<bloodmt.tl.UserUnion>
+    pub count: Option<i32>
+    pub pts: Option<i32>
+    pub done: bool
+}
+
+/// Blocking cursor over messages.getHistory pages.
+pub struct HistoryPaginator {
+    pub peer: bloodmt.tl.InputPeerUnion
+    pub limit: i32
+    pub offset_id: i32
+    pub add_offset: i32
+    pub max_id: i32
+    pub min_id: i32
+    pub hash: i64
+    pub fetched: u64
+    pub done: bool
+}
+
+/// Create a history paginator; limit must be 1..=100.
+pub fn HistoryPaginator.new(peer: bloodmt.tl.InputPeerUnion, limit: i32, max_id: i32 = 0i32, min_id: i32 = 0i32) -> Option<HistoryPaginator> {
+    if limit <= 0i32 || limit > 100i32 || max_id < 0i32 || min_id < 0i32 { return Option<HistoryPaginator>.None }
+    Option.Some(HistoryPaginator {
+        peer: peer.clone(),
+        limit,
+        offset_id: 0i32,
+        add_offset: 0i32,
+        max_id,
+        min_id,
+        hash: 0i64,
+        fetched: 0u64,
+        done: false,
+    })
+}
+
+/// Fetch the next history page using the cursor; no RPC is issued after done.
+pub fn HistoryPaginator.next_page(mut p: HistoryPaginator, mut c: Client, timestamp_ns: u64) -> Result<HistoryPage, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    if p.done {
+        let no_messages: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        let no_topics: Vec<bloodmt.tl.ForumTopicUnion> = Vec.new()
+        let no_chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+        let no_users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+        return Result.Ok(HistoryPage { messages: no_messages, topics: no_topics, chats: no_chats, users: no_users, count: Option.None, pts: Option.None, done: true })
+    }
+    let body = bloodmt.messages.get_history(p.peer, p.offset_id, 0i32, p.add_offset, p.limit, p.max_id, p.min_id, p.hash)
+    let res = match c.rpc_messages_get_history(timestamp_ns, body.view_of())? {
+        .Ok(v) => v,
+        .Err(e) => return Result.Err(e),
+    }
+    match res {
+        .MessagesMessages(x) => {
+            let n = x.messages.len()
+            p.fetched += n
+            let done = n == 0u64 || n < p.limit.to_u64()
+            if n > 0u64 {
+                match hl_message_id(x.messages[n - 1u64].clone()) {
+                    .Some(id) => p.offset_id = id,
+                    .None => {}
+                }
+                p.add_offset = 0i32
+            }
+            p.done = done
+            Result.Ok(HistoryPage {
+                messages: x.messages,
+                topics: x.topics,
+                chats: x.chats,
+                users: x.users,
+                count: Option.None,
+                pts: Option.None,
+                done,
+            })
+        }
+        .MessagesMessagesSlice(x) => {
+            let n = x.messages.len()
+            p.fetched += n
+            let total = x.count.to_u64()
+            let done = n == 0u64 || n < p.limit.to_u64() || p.fetched >= total
+            if n > 0u64 {
+                match hl_message_id(x.messages[n - 1u64].clone()) {
+                    .Some(id) => p.offset_id = id,
+                    .None => {}
+                }
+                p.add_offset = 0i32
+            }
+            p.done = done
+            Result.Ok(HistoryPage {
+                messages: x.messages,
+                topics: x.topics,
+                chats: x.chats,
+                users: x.users,
+                count: Option.Some(x.count),
+                pts: Option.None,
+                done,
+            })
+        }
+        .MessagesChannelMessages(x) => {
+            let n = x.messages.len()
+            p.fetched += n
+            let total = x.count.to_u64()
+            let done = n == 0u64 || n < p.limit.to_u64() || p.fetched >= total
+            if n > 0u64 {
+                match hl_message_id(x.messages[n - 1u64].clone()) {
+                    .Some(id) => p.offset_id = id,
+                    .None => {}
+                }
+                p.add_offset = 0i32
+            }
+            p.done = done
+            Result.Ok(HistoryPage {
+                messages: x.messages,
+                topics: x.topics,
+                chats: x.chats,
+                users: x.users,
+                count: Option.Some(x.count),
+                pts: Option.Some(x.pts),
+                done,
+            })
+        }
+        .MessagesMessagesNotModified(x) => {
+            p.done = true
+            let no_messages: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+            let no_topics: Vec<bloodmt.tl.ForumTopicUnion> = Vec.new()
+            let no_chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+            let no_users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+            Result.Ok(HistoryPage { messages: no_messages, topics: no_topics, chats: no_chats, users: no_users, count: Option.Some(x.count), pts: Option.None, done: true })
+        }
+    }
+}
+
+/// Send a text message via messages.sendMessage, returning typed Updates.
+pub fn Client.send_text_message(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, message: str, random_id: i64, options: bloodmt.messages.SendMessageOptions = bloodmt.messages.SendMessageOptions {}) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.send_message(peer, message, random_id, options)
+    c.rpc_messages_send_message(timestamp_ns, body.view_of())?
+}
+
+/// Send a media message via messages.sendMedia, returning typed Updates.
+pub fn Client.send_media_message(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, media: bloodmt.tl.InputMediaUnion, caption: str, random_id: i64, options: bloodmt.messages.SendMediaOptions = bloodmt.messages.SendMediaOptions {}) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.send_media(peer, media, caption, random_id, options)
+    c.rpc_messages_send_message(timestamp_ns, body.view_of())?
+}
+
+/// Edit a message text via messages.editMessage, returning typed Updates.
+pub fn Client.edit_message_text(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, id: i32, text: str, options: bloodmt.messages.EditMessageOptions = bloodmt.messages.EditMessageOptions {}) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.edit_message(peer, id, Option.Some(text.clone()), options)
+    c.rpc_messages_edit_message(timestamp_ns, body.view_of())?
+}
+
+/// Delete messages via messages.deleteMessages, returning AffectedMessages.
+pub fn Client.delete_messages_by_id(mut c: Client, timestamp_ns: u64, ids: [i32], revoke: bool = false) -> Result<bloodmt.tl.MessagesAffectedMessages, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.delete_messages(ids, revoke)
+    c.rpc_messages_delete_messages(timestamp_ns, body.view_of())?
+}
+
+/// Resolve a username via contacts.resolveUsername.
+pub fn Client.resolve_username_info(mut c: Client, timestamp_ns: u64, username: str, referer: Option<str> = Option.None) -> Result<bloodmt.tl.ContactsResolvedPeer, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.contacts.resolve_username(username, referer)
+    c.rpc_contacts_resolve_username(timestamp_ns, body.view_of())?
+}
+
+/// Fetch contacts snapshot via contacts.getContacts.
+pub fn Client.fetch_contacts(mut c: Client, timestamp_ns: u64, hash: i64 = 0i64) -> Result<bloodmt.tl.ContactsContactsUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.contacts.get_contacts(hash)
+    c.rpc_contacts_get_contacts(timestamp_ns, body.view_of())?
+}
+
+/// Join a channel via channels.joinChannel.
+pub fn Client.join_channel_action(mut c: Client, timestamp_ns: u64, channel: bloodmt.tl.InputChannelUnion, for_news: bool = false) -> Result<bloodmt.tl.MessagesChatInviteJoinResultUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.channels.join_channel(channel, for_news)
+    c.rpc_channels_join_channel(timestamp_ns, body.view_of())?
+}
+
+/// Leave a channel via channels.leaveChannel.
+pub fn Client.leave_channel_action(mut c: Client, timestamp_ns: u64, channel: bloodmt.tl.InputChannelUnion) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.channels.leave_channel(channel)
+    c.rpc_channels_leave_channel(timestamp_ns, body.view_of())?
+}
+
+/// Fetch channel participants via channels.getParticipants.
+pub fn Client.fetch_channel_participants(mut c: Client, timestamp_ns: u64, channel: bloodmt.tl.InputChannelUnion, filter: bloodmt.tl.ChannelParticipantsFilterUnion, offset: i32 = 0i32, limit: i32 = 100i32, hash: i64 = 0i64) -> Result<bloodmt.tl.ChannelsChannelParticipantsUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.channels.get_participants(channel, filter, offset, limit, hash)
+    c.rpc_channels_get_participants(timestamp_ns, body.view_of())?
+}
