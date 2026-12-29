@@ -50,6 +50,8 @@ const POOL_MAGIC: u32 = 0x4C4F5042u32
 const POOL_VERSION: u32 = 1u32
 
 /// Serialize a SessionPool (main/media DCs and auth keys) into bytes.
+/// Keys are written sorted by DC id so equal pools encode identically
+/// regardless of insertion order.
 pub fn encode_pool(p: SessionPool) -> Vec<u8> {
     let w = bloodmt.tl.Writer.new()
     w.write_u32(POOL_MAGIC)
@@ -57,9 +59,22 @@ pub fn encode_pool(p: SessionPool) -> Vec<u8> {
     w.write_i32(p.main_dc)
     w.write_i32(p.media_dc)
     let ents = p.keys.entries()
-    w.write_u32(ents.len().to_u32())
+    let sorted: Vec<(i32, Vec<u8>)> = Vec.new()
     for i in 0..ents.len() {
-        let pair = ents[i].clone()
+        sorted.push(ents[i].clone())
+        let pos = sorted.len() - 1u64
+        while pos > 0u64 {
+            let prev = sorted[pos - 1u64].clone()
+            let cur = sorted[pos].clone()
+            if prev.0 <= cur.0 { break }
+            sorted[pos - 1u64] = cur
+            sorted[pos] = prev
+            pos -= 1u64
+        }
+    }
+    w.write_u32(sorted.len().to_u32())
+    for i in 0..sorted.len() {
+        let pair = sorted[i].clone()
         w.write_i32(pair.0)
         w.write_tl_bytes(pair.1)
     }

@@ -61,6 +61,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - TL code generator sanitizes the `region` Blood keyword in generated field names (`region_`), fixing codegen for `authorization` schema fields.
 - AES-CTR counter increment wraps `0xFF` bytes without trapping in `ctr_crypt`, `CtrStream.apply` and `ctr_crypt_at`.
 - Framing rejects zero-length payloads in encode/decode and reserved abridged header bytes (`0x80..0xEE`); generated TL `double` fields no longer encode as zero placeholders.
+- Handshake result now carries the real `server_time` from `ServerDHInnerData` instead of `0`, and `dh_gen_retry`/`dh_gen_fail` answers fail the handshake instead of finishing with an unaccepted auth key; restart with fresh nonces/DH secret to retry.
+- `encode_pool` writes auth keys sorted by DC id, so equal `SessionPool` values encode identically regardless of insertion order.
+- Corrected the `advance_pts` doc comment: it advances `pts` only, `qts` is tracked separately.
 
 ## [1.1.0] - 2026-12-28
 

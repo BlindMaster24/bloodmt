@@ -37,7 +37,7 @@ pub fn check_pts(state: UpdatesState, pts: i32, pts_count: i32) -> PtsCheck {
     .Gap
 }
 
-/// Advance state.pts and state.qts monotonically to pts (no-op when not greater).
+/// Advance state.pts monotonically to pts (no-op when not greater); qts is tracked separately.
 pub fn advance_pts(mut state: UpdatesState, pts: i32) {
     if pts > state.pts { state.pts = pts }
 }

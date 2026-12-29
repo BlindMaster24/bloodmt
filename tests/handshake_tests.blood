@@ -123,6 +123,7 @@ test "full auth handshake state machine succeeds against simulated server" {
         .Done(res) => {
             assert rsa_to_hex(res.auth_key) == rsa_to_hex(auth_key_bytes)
             assert res.aux_hash == aux
+            assert res.server_time == 1700000000i32
         }
         _ => assert false,
     }
@@ -142,4 +143,58 @@ test "handshake rejects malformed responses and wrong fingerprints" {
     let w = bloodmt.tl.Writer.new()
     bloodmt.tl.encode_ResPQ(res_pq, mut w)
     assert bloodmt.auth.handshake_step(mut client2, w.buf) is .Failed
+}
+priv fn hs_client_at_dh_gen() -> bloodmt.auth.HandshakeClient {
+    let nonce = b16("000102030405060708090a0b0c0d0e0f")
+    let server_nonce = b16("101112131415161718191a1b1c1d1e1f")
+    let new_nonce = k32("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    let config = bloodmt.auth.HandshakeConfig { server_key_n: hb(TEST_N), server_key_e: hb(TEST_E), nonce, new_nonce, b_bytes: k32(TEST_B_HEX) }
+    let (client, _req1) = bloodmt.auth.handshake_start(config)
+    let fp = bloodmt.crypto.rsa_fingerprint(hb(TEST_N), hb(TEST_E)) ?? [0u8; 8]
+    let fps: Vec<i64> = Vec.new()
+    fps.push(hs_fp_i64(fp))
+    let res_pq = bloodmt.tl.ResPQ { nonce, server_nonce, pq: hs_pq_bytes(), server_public_key_fingerprints: fps }
+    let w1 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ResPQ(res_pq, mut w1)
+    let _req2 = hs_req(bloodmt.auth.handshake_step(mut client, w1.buf))
+    let dh_inner = bloodmt.tl.ServerDHInnerData { nonce, server_nonce, g: 2i32, dh_prime: hb(TEST_P_HEX), g_a: hb(TEST_GA_HEX), server_time: 1700000000i32 }
+    let wd = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ServerDHInnerData(dh_inner, mut wd)
+    let answer: Vec<u8> = Vec.new()
+    let dh_hash = std.crypto.sha1(wd.buf)
+    for i in 0..20u64 { answer.push(dh_hash[i]) }
+    for i in 0..wd.buf.len() { answer.push(wd.buf[i]) }
+    let padn = (16u64 - (answer.len() % 16u64)) % 16u64
+    for i in 0..padn { answer.push(0u8) }
+    let kiv = bloodmt.mtproto.derive_key_iv(server_nonce, new_nonce) ?? return client
+    let enc_answer = bloodmt.crypto.ige_encrypt(kiv.key, kiv.iv, answer) ?? []
+    let ok_params = bloodmt.tl.ServerDHParamsOk { nonce, server_nonce, encrypted_answer: enc_answer }
+    let w2 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ServerDHParamsUnion(bloodmt.tl.ServerDHParamsUnion.ServerDHParamsOk(ok_params), mut w2)
+    let _req3 = hs_req(bloodmt.auth.handshake_step(mut client, w2.buf))
+    client
+}
+
+test "handshake does not finish on dh_gen_retry or dh_gen_fail" {
+    let nonce = b16("000102030405060708090a0b0c0d0e0f")
+    let server_nonce = b16("101112131415161718191a1b1c1d1e1f")
+    let new_nonce = k32("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    let gab = bloodmt.mtproto.dh_mod_pow(
+        bloodmt.crypto.bigint_from_be(hb(TEST_GA_HEX)),
+        bloodmt.crypto.bigint_from_be(hb(TEST_B_HEX)),
+        bloodmt.crypto.bigint_from_be(hb(TEST_P_HEX))) ?? return
+    let auth_key = bloodmt.crypto.bigint_to_minimal_be(gab) ?? []
+    let aux = bloodmt.mtproto.aux_hash(auth_key) ?? 0u64
+    let h2 = bloodmt.mtproto.calc_new_nonce_hash(new_nonce, 2u8, aux) ?? [0u8; 16]
+    let retry = bloodmt.tl.SetClientDHParamsAnswerUnion.DhGenRetry(bloodmt.tl.DhGenRetry { nonce, server_nonce, new_nonce_hash2: h2 })
+    let w_retry = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_SetClientDHParamsAnswerUnion(retry, mut w_retry)
+    let client_retry = hs_client_at_dh_gen()
+    assert bloodmt.auth.handshake_step(mut client_retry, w_retry.buf) is .Failed
+    let h3 = bloodmt.mtproto.calc_new_nonce_hash(new_nonce, 3u8, aux) ?? [0u8; 16]
+    let fail_gen = bloodmt.tl.SetClientDHParamsAnswerUnion.DhGenFail(bloodmt.tl.DhGenFail { nonce, server_nonce, new_nonce_hash3: h3 })
+    let w_fail = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_SetClientDHParamsAnswerUnion(fail_gen, mut w_fail)
+    let client_fail = hs_client_at_dh_gen()
+    assert bloodmt.auth.handshake_step(mut client_fail, w_fail.buf) is .Failed
 }

@@ -35,6 +35,7 @@ pub struct HandshakeClient {
     pub b: std.bigint.BigInt,
     pub g_b: std.bigint.BigInt,
     pub gab: std.bigint.BigInt,
+    pub server_time: i32,
 }
 
 priv fn hs_same16(a: [u8; 16], b: [u8; 16]) -> bool {
@@ -61,6 +62,7 @@ pub fn handshake_start(config: HandshakeConfig) -> (HandshakeClient, Vec<u8>) {
         b: std.bigint.BigInt.zero(),
         g_b: std.bigint.BigInt.zero(),
         gab: std.bigint.BigInt.zero(),
+        server_time: 0i32,
     }
     (client, encode_req_pq_multi(nonce))
 }
@@ -145,6 +147,7 @@ priv fn step_server_dh(mut client: HandshakeClient, response: [u8]) -> Handshake
     let req = encode_set_client_dh_params(client.config.nonce, client.server_nonce, enc)
     client.g_b = g_b
     client.gab = gab
+    client.server_time = inner.server_time
     client.phase = 2u8
     HandshakeOutcome.Request(req)
 }
@@ -153,9 +156,17 @@ priv fn step_dh_gen(mut client: HandshakeClient, response: [u8]) -> HandshakeOut
     let gen = decode_dh_gen(response) ?? return HandshakeOutcome.Failed
     let auth_key = bloodmt.crypto.bigint_to_minimal_be(client.gab.clone()) ?? return HandshakeOutcome.Failed
     if !verify_dh_gen(gen, client.config.nonce, client.server_nonce, client.config.new_nonce, auth_key) { return HandshakeOutcome.Failed }
+    // Only dh_gen_ok completes the exchange. dh_gen_retry/dh_gen_fail mean the
+    // derived key was not accepted; fail closed so the caller restarts the
+    // handshake with fresh nonces and DH secret instead of using a dead key.
+    let is_ok = match gen {
+        .DhGenOk(_) => true,
+        _ => false,
+    }
+    if !is_ok { return HandshakeOutcome.Failed }
     let aux = bloodmt.mtproto.aux_hash(auth_key) ?? return HandshakeOutcome.Failed
     client.phase = 3u8
-    HandshakeOutcome.Done(HandshakeResult { auth_key, aux_hash: aux, server_time: 0i32 })
+    HandshakeOutcome.Done(HandshakeResult { auth_key, aux_hash: aux, server_time: client.server_time })
 }
 
 /// Send a handshake request wrapped in an unencrypted message over a transport.

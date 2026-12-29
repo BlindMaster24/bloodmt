@@ -17,3 +17,17 @@ test "SessionPool binary persistence roundtrips" {
     bad[0u64] ^= 1u8
     assert bloodmt.mtproto.decode_pool(bad) is .None
 }
+
+test "SessionPool encoding is independent of key insertion order" {
+    let k2: Vec<u8> = Vec.new()
+    for i in 0..256u64 { k2.push((i * 3u64).to_u8()) }
+    let k4: Vec<u8> = Vec.new()
+    for i in 0..256u64 { k4.push((255u64 - i).to_u8()) }
+    let forward = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+    forward.set_key(2i32, k2.clone())
+    forward.set_key(4i32, k4.clone())
+    let reverse = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+    reverse.set_key(4i32, k4.clone())
+    reverse.set_key(2i32, k2.clone())
+    assert bloodmt.mtproto.encode_pool(forward) == bloodmt.mtproto.encode_pool(reverse)
+}
