@@ -40,7 +40,7 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 
 The package version is still `1.1.0`; the batches below are on `main` and will
 ship in the next minor release. Test counts and closure counts in this section
-are the current `main` totals (259 tests; 1,291 structs / 150 unions/enums).
+are the current `main` totals (264 tests; 1,291 structs / 150 unions/enums).
 
 - [x] SRP-6a (2FA) password flow: `account.getPassword`, SRP computations, `auth.checkPassword`, blocking login orchestration with typed outcomes and server-side SRP validation helpers.
 - [x] WSS transport: `WssTransport`/`WssClient` over pinned `pkg/http` `WsConn` (raw binary WebSocket MTProto packets, TLS 1.3 `wss://`, fail-closed defaults, loopback tests).

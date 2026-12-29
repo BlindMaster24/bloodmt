@@ -244,7 +244,7 @@ test "run_difference_loop reports TooLong and RPC error over FakeDc" {
         let (seen1, loop_result1) = result1
         assert seen1.0 == 5i32 && seen1.1 == 100i32 && seen1.2 == 1i32
         let too_long_ok = match loop_result1 {
-            .Some(.TooLong { pts, steps }) => pts == 99i32 && steps == 1u64,
+            .Some(.TooLong { pts, state, steps }) => pts == 99i32 && state.pts == 99i32 && steps == 1u64,
             _ => false,
         }
         assert too_long_ok

@@ -10,8 +10,9 @@ pub enum DifferenceStep {
     Finished { state: UpdatesState, new_messages: u64, other_updates: u64, chats: u64, users: u64 }
     /// Partial difference slice applied; continue requesting from `state`.
     Slice { state: UpdatesState, new_messages: u64, other_updates: u64, chats: u64, users: u64 }
-    /// Too much time passed; restart from `pts`.
-    TooLong { pts: i32 }
+    /// Too much time passed; the missed updates are gone. Persist `state`
+    /// (pts advanced to the server value) and refetch dialogs/messages.
+    TooLong { pts: i32, state: UpdatesState }
     /// Payload was malformed or not an updates.Difference constructor.
     Invalid
 }
@@ -20,7 +21,7 @@ pub enum DifferenceStep {
 @derive(std.Show)
 pub enum DifferenceLoopResult {
     Done { state: UpdatesState, steps: u64, new_messages: u64, other_updates: u64 }
-    TooLong { pts: i32, steps: u64 }
+    TooLong { pts: i32, state: UpdatesState, steps: u64 }
     Failed { state: UpdatesState, steps: u64 }
     LimitReached { state: UpdatesState, steps: u64 }
 }
@@ -61,7 +62,11 @@ pub fn apply_difference(current: UpdatesState, data: [u8]) -> DifferenceStep {
                     chats: x.chats.len(),
                     users: x.users.len(),
                 },
-                .UpdatesDifferenceTooLong(x) => DifferenceStep.TooLong { pts: x.pts },
+                .UpdatesDifferenceTooLong(x) => {
+                    let state_after = current
+                    advance_pts(mut state_after, x.pts)
+                    DifferenceStep.TooLong { pts: x.pts, state: state_after }
+                }
             }
         }
     }
@@ -104,9 +109,41 @@ pub fn run_difference_loop(mut c: bloodmt.Client, timestamp_ns: u64, initial: Up
                 others += other_updates
                 cur = state
             }
-            .TooLong { pts } => return DifferenceLoopResult.TooLong { pts, steps },
+            .TooLong { pts, state } => return DifferenceLoopResult.TooLong { pts, state, steps },
             .Invalid => return DifferenceLoopResult.Failed { state: cur, steps },
         }
     }
     DifferenceLoopResult.LimitReached { state: cur, steps }
+}
+
+/// What to do after a reconnect-aware RPC outcome when the request was not
+/// retry-safe. This is the in-code form of the reconciliation rule: never
+/// blindly resend a request that may already have executed.
+@derive(std.Show, std.Eq, Copy)
+pub enum UnsafeRpcNextStep {
+    /// A result or a definitive RPC error arrived; nothing to reconcile.
+    Done
+    /// The request was declared idempotent; resending cannot duplicate it.
+    RetrySafe
+    /// Execution is unknown. Run getDifference from the persisted state
+    /// (recover_updates), look for the request's effect in the returned
+    /// events (for example the sent message or the pts advance), and retry
+    /// only when the effect is absent.
+    RunDifferenceThenDecide
+    /// The request never reached the wire in a valid form; fix it first.
+    FixRequest
+}
+
+/// Map a reconnect-aware RPC outcome to the safe next step for unsafe calls.
+pub fn unsafe_rpc_next_step(outcome: bloodmt.RpcReconnectOutcome) -> UnsafeRpcNextStep {
+    match outcome {
+        .Result { .. } => UnsafeRpcNextStep.Done,
+        .RpcError { .. } => UnsafeRpcNextStep.Done,
+        .Disconnected { retry_safe, .. } => if retry_safe { UnsafeRpcNextStep.RetrySafe } else { UnsafeRpcNextStep.RunDifferenceThenDecide },
+        .NoResponse => UnsafeRpcNextStep.RunDifferenceThenDecide,
+        .NoRequest => UnsafeRpcNextStep.FixRequest,
+        .InvalidRequest => UnsafeRpcNextStep.FixRequest,
+        .InvalidPolicy => UnsafeRpcNextStep.FixRequest,
+        .NoEndpoint => UnsafeRpcNextStep.FixRequest,
+    }
 }

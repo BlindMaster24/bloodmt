@@ -89,7 +89,7 @@ test "apply_difference handles differenceSlice and differenceTooLong" {
     }
     assert ok
     let too_long = match bloodmt.updates.apply_difference(diff_state(), diff_too_long_bytes(99i32).view_of()) {
-        .TooLong { pts } => pts == 99i32,
+        .TooLong { pts, state } => pts == 99i32 && state.pts == 99i32,
         _ => false,
     }
     assert too_long

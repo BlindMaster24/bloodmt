@@ -7,7 +7,9 @@ pub enum ChannelDifferenceStep {
     /// No new events; pts/timeout update.
     Empty { final: bool, pts: i32, timeout: Option<i32> }
     /// Too many events; caller should fetch dialogs/messages again.
-    TooLong { final: bool, timeout: Option<i32>, messages: u64, chats: u64, users: u64 }
+    /// `pts` is the dialog pts to persist so a restart resumes after the gap
+    /// instead of asking from the stale position forever.
+    TooLong { final: bool, timeout: Option<i32>, pts: Option<i32>, messages: u64, chats: u64, users: u64 }
     /// Partial or complete channel difference.
     Difference { final: bool, pts: i32, timeout: Option<i32>, new_messages: u64, other_updates: u64, chats: u64, users: u64 }
     /// Payload was malformed or not an updates.ChannelDifference constructor.
@@ -35,6 +37,14 @@ pub fn get_channel_difference(channel: bloodmt.tl.InputChannelUnion, filter: blo
     Option.Some(w.buf)
 }
 
+/// The pts carried by a channelDifferenceTooLong dialog, when present.
+pub fn dialog_pts(dialog: bloodmt.tl.DialogUnion) -> Option<i32> {
+    match dialog {
+        .Dialog(d) => d.pts,
+        _ => Option<i32>.None,
+    }
+}
+
 /// Decode and classify one updates.ChannelDifference payload (strict: trailing bytes rejected).
 pub fn apply_channel_difference(data: [u8]) -> ChannelDifferenceStep {
     let r = bloodmt.tl.Reader.new(cd_copy(data))
@@ -50,6 +60,7 @@ pub fn apply_channel_difference(data: [u8]) -> ChannelDifferenceStep {
                 .UpdatesChannelDifferenceTooLong(x) => ChannelDifferenceStep.TooLong {
                     final: x.final,
                     timeout: x.timeout,
+                    pts: dialog_pts(x.dialog),
                     messages: x.messages.len(),
                     chats: x.chats.len(),
                     users: x.users.len(),

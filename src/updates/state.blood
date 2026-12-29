@@ -29,6 +29,18 @@ pub fn new_updates_state() -> UpdatesState {
     UpdatesState { pts: 0i32, qts: 0i32, seq: 0i32, date: 0i32 }
 }
 
+/// A persisted state is usable for getDifference recovery only when every
+/// field is non-negative; negative values mean a corrupt or foreign file.
+pub fn updates_state_valid(state: UpdatesState) -> bool {
+    state.pts >= 0i32 && state.qts >= 0i32 && state.seq >= 0i32 && state.date >= 0i32
+}
+
+/// True once a state carries a recovery position worth resuming from
+/// (as opposed to the all-zero seed, which needs getState first).
+pub fn updates_state_seeded(state: UpdatesState) -> bool {
+    updates_state_valid(state) && (state.pts > 0i32 || state.qts > 0i32 || state.date > 0i32)
+}
+
 /// Check whether an update with pts/pts_count applies cleanly, is duplicate, or needs getDifference.
 pub fn check_pts(state: UpdatesState, pts: i32, pts_count: i32) -> PtsCheck {
     if pts_count < 0i32 { return .Gap }

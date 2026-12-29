@@ -227,7 +227,7 @@ let body = bloodmt.updates.get_channel_difference(channel, filter, pts, 100i32) 
 let step2 = bloodmt.updates.apply_channel_difference(payload)
 ```
 
-`ChannelDifferenceStep.Difference { final, pts, timeout, new_messages, other_updates, chats, users }` carries counts and state; `TooLong` asks you to refresh dialogs/messages; `Empty` only updates pts/timeout.
+`ChannelDifferenceStep.Difference { final, pts, timeout, new_messages, other_updates, chats, users }` carries counts and state; `TooLong { pts, .. }` asks you to refresh dialogs/messages and persist the dialog `pts` (the runtime loop does this for you); `Empty` only updates pts/timeout.
 
 ## QR login token flow
 
@@ -299,7 +299,7 @@ if !pool.reconnect_client(mut client, 2i32, policy) {
 
 `Client.reconnect(addr, port)` performs one connect-then-swap attempt (preserving session ids/salt/msg state and keeping the old transport alive on failure). `Client.reconnect_with_policy` retries with deterministic delays from `ReconnectPolicy`.
 
-For RPC calls, use `Client.rpc_reconnecting(addr, port, policy, timestamp_ns, body, retry_safe)` or `pool.rpc_reconnecting(mut client, dc_id, policy, timestamp_ns, body, retry_safe)`. Set `retry_safe = true` only for idempotent requests: after response loss the request may already have executed, so unsafe calls return `Disconnected { phase: DisconnectPhase.Response, retry_safe: false, reconnected: ... }` and are never resent automatically; reconcile with updates state before deciding to retry. Connection setup failures (`DcPool.connect_with_policy`) are always safe to retry.
+For RPC calls, use `Client.rpc_reconnecting(addr, port, policy, timestamp_ns, body, retry_safe)` or `pool.rpc_reconnecting(mut client, dc_id, policy, timestamp_ns, body, retry_safe)`. Set `retry_safe = true` only for idempotent requests: after response loss the request may already have executed, so unsafe calls return `Disconnected { phase: DisconnectPhase.Response, retry_safe: false, reconnected: ... }` and are never resent automatically; reconcile with updates state before deciding to retry: `bloodmt.updates.unsafe_rpc_next_step(outcome)` returns `RunDifferenceThenDecide` for unknown execution — run `recover_updates` from the persisted state, look for the request's effect in the events, and retry only when it is absent. Connection setup failures (`DcPool.connect_with_policy`) are always safe to retry.
 
 ## Fetch dialog and history pages
 
@@ -370,15 +370,17 @@ For a two-step flow call `bloodmt.auth.request_code` first, then `sign_in_with_c
 ## Run a blocking updates loop
 
 ```blood
-let mut rt = bloodmt.updates.empty_updates_runtime()
-let outcome = bloodmt.updates.run_updates(mut rt, mut client, timestamp_ns, 32u64)?
+// After a restart, load the persisted runtime and recover missed updates
+// from its pts/qts/date/seq; state is saved after every batch.
+let mut rt = bloodmt.updates.load_updates_runtime(path)? ?? bloodmt.updates.empty_updates_runtime()
+let outcome = bloodmt.updates.recover_updates(mut rt, mut client, timestamp_ns, 32u64, Option.Some(path))?
 match outcome.status {
     .Done => {
         // handle outcome.events (ProcessedUpdate values), then persist the
         // runtime itself so per-channel state in rt.channels is kept:
         rt.save(path)?
     },
-    .TooLong { pts } => { /* refetch dialogs/messages from pts */ },
+    .TooLong { pts } => { /* state already advanced to pts and saved; refetch dialogs/messages */ },
     .LimitReached => {},
     .Failed { error } => {},
 }

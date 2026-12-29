@@ -309,7 +309,7 @@ test "apply_update detects pts gaps duplicates and empty differences" {
 }
 
 test "run_updates handles empty differences malformed payloads and RPC errors" {
-    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
         let auth = bloodmt.test.test_auth_key(92u8)
         let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
         defer dc0.close()

@@ -42,7 +42,9 @@ pub enum DifferenceBatch {
     Empty { state: UpdatesState }
     Finished { state: UpdatesState, events: Vec<ProcessedUpdate> }
     Slice { state: UpdatesState, events: Vec<ProcessedUpdate> }
-    TooLong { pts: i32 }
+    /// Missed updates are gone; `state` already carries the server pts so
+    /// persisting it makes the next recovery start after the gap.
+    TooLong { pts: i32, state: UpdatesState }
     Invalid
 }
 
@@ -50,7 +52,9 @@ pub enum DifferenceBatch {
 @derive(std.Show)
 pub enum ChannelDifferenceBatch {
     Empty { final: bool, pts: i32, timeout: Option<i32> }
-    TooLong { final: bool, timeout: Option<i32> }
+    /// `pts` is the dialog pts to persist; `events` are the latest messages
+    /// the server included, not the full missed history.
+    TooLong { final: bool, timeout: Option<i32>, pts: Option<i32>, events: Vec<ProcessedUpdate> }
     Difference { final: bool, pts: i32, timeout: Option<i32>, events: Vec<ProcessedUpdate> }
     Invalid
 }
@@ -171,8 +175,10 @@ pub fn decode_updates_runtime(data: [u8]) -> Option<UpdatesRuntime> {
             .Some(c) => c,
             .None => fail bloodmt.tl.TlError { at: r.pos },
         }
+        let state = UpdatesState { pts, qts, seq, date }
+        if !updates_state_valid(state) || unread_count < 0i32 { fail bloodmt.tl.TlError { at: r.pos } }
         Option.Some(UpdatesRuntime {
-            state: UpdatesState { pts, qts, seq, date },
+            state,
             unread_count,
             channels,
         })
@@ -435,7 +441,11 @@ pub fn apply_difference_batch(current: UpdatesState, data: [u8]) -> DifferenceBa
                     state: rt_from_tl_state(x.intermediate_state),
                     events: rt_events_from(x.new_messages, x.other_updates),
                 },
-                .UpdatesDifferenceTooLong(x) => DifferenceBatch.TooLong { pts: x.pts },
+                .UpdatesDifferenceTooLong(x) => {
+                    let state_after = current
+                    advance_pts(mut state_after, x.pts)
+                    DifferenceBatch.TooLong { pts: x.pts, state: state_after }
+                }
             }
         }
     }
@@ -455,7 +465,12 @@ pub fn apply_channel_difference_batch(data: [u8]) -> ChannelDifferenceBatch {
             if r.remaining() != 0u64 { return ChannelDifferenceBatch.Invalid }
             match value {
                 .UpdatesChannelDifferenceEmpty(x) => ChannelDifferenceBatch.Empty { final: x.final, pts: x.pts, timeout: x.timeout },
-                .UpdatesChannelDifferenceTooLong(x) => ChannelDifferenceBatch.TooLong { final: x.final, timeout: x.timeout },
+                .UpdatesChannelDifferenceTooLong(x) => ChannelDifferenceBatch.TooLong {
+                    final: x.final,
+                    timeout: x.timeout,
+                    pts: dialog_pts(x.dialog),
+                    events: rt_events_from(x.messages, Vec.new()),
+                },
                 .UpdatesChannelDifference(x) => ChannelDifferenceBatch.Difference {
                     final: x.final,
                     pts: x.pts,
@@ -467,29 +482,44 @@ pub fn apply_channel_difference_batch(data: [u8]) -> ChannelDifferenceBatch {
     }
 }
 
-/// Perform getState and then drive getDifference slices until done/TooLong/error/limit.
-pub fn run_updates(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: u64, max_steps: u64) -> UpdatesRunOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
-    let events: Vec<ProcessedUpdate> = Vec.new()
+priv fn rt_save_if(mut rt: UpdatesRuntime, save_path: Option<str>) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    match save_path {
+        .Some(path) => rt.save(path)?,
+        .None => {}
+    }
+}
+
+priv fn rt_seed_from_get_state(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: u64) -> Option<UpdatesError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
     let state_body = get_state()
     let state_maybe = c.rpc(timestamp_ns, state_body.view_of())?
     let state_result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match state_maybe {
         .Some(r) => r,
-        .None => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.NoResponse { stage: UpdatesStage.GetState } }, state: rt.state, unread_count: rt.unread_count, batches: 0u64, events },
+        .None => return Option.Some(UpdatesError.NoResponse { stage: UpdatesStage.GetState }),
     }
     let state_payload: Vec<u8> = match state_result {
-        .Err(error) => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.Rpc { stage: UpdatesStage.GetState, error } }, state: rt.state, unread_count: rt.unread_count, batches: 0u64, events },
+        .Err(error) => return Option.Some(UpdatesError.Rpc { stage: UpdatesStage.GetState, error }),
         .Ok(payload) => payload,
     }
     let snap = match decode_state_snapshot(state_payload.view_of()) {
         .Some(s) => s,
-        .None => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.GetState } }, state: rt.state, unread_count: rt.unread_count, batches: 0u64, events },
+        .None => return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.GetState }),
     }
-    let unread = match decode_state_unread(state_payload.view_of()) {
-        .Some(v) => v,
-        .None => 0i32,
+    if !updates_state_valid(snap) {
+        return Option.Some(UpdatesError.Malformed { stage: UpdatesStage.GetState })
     }
     rt.state = snap
-    rt.unread_count = unread
+    rt.unread_count = match decode_state_unread(state_payload.view_of()) {
+        .Some(v) => if v >= 0i32 { v } else { 0i32 },
+        .None => 0i32,
+    }
+    Option<UpdatesError>.None
+}
+
+/// Drive getDifference slices from rt.state, persisting after every applied
+/// batch when save_path is set, so a crash mid-loop resumes from the last
+/// slice instead of replaying or losing the position.
+priv fn rt_run_difference_batches(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: u64, max_steps: u64, save_path: Option<str>) -> UpdatesRunOutcome needs { std.sys.Net, std.sys.Fs } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let events: Vec<ProcessedUpdate> = Vec.new()
     let batches = 0u64
     while batches < max_steps {
         let body = get_difference(rt.state.pts, rt.state.date, rt.state.qts)
@@ -506,21 +536,26 @@ pub fn run_updates(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: 
             .Empty { state } => {
                 batches += 1u64
                 rt.state = state
+                rt_save_if(mut rt, save_path)?
                 return UpdatesRunOutcome { status: UpdatesRunStatus.Done, state: rt.state, unread_count: rt.unread_count, batches, events }
             }
             .Finished { state, events: more } => {
                 batches += 1u64
                 for i in 0..more.len() { events.push(more[i].clone()) }
                 rt.state = state
+                rt_save_if(mut rt, save_path)?
                 return UpdatesRunOutcome { status: UpdatesRunStatus.Done, state: rt.state, unread_count: rt.unread_count, batches, events }
             }
             .Slice { state, events: more } => {
                 batches += 1u64
                 for i in 0..more.len() { events.push(more[i].clone()) }
                 rt.state = state
+                rt_save_if(mut rt, save_path)?
             }
-            .TooLong { pts } => {
+            .TooLong { pts, state } => {
                 batches += 1u64
+                rt.state = state
+                rt_save_if(mut rt, save_path)?
                 return UpdatesRunOutcome { status: UpdatesRunStatus.TooLong { pts }, state: rt.state, unread_count: rt.unread_count, batches, events }
             }
             .Invalid => {
@@ -529,6 +564,32 @@ pub fn run_updates(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: 
         }
     }
     UpdatesRunOutcome { status: UpdatesRunStatus.LimitReached, state: rt.state, unread_count: rt.unread_count, batches, events }
+}
+
+/// Perform getState and then drive getDifference slices until done/TooLong/error/limit.
+/// This always reseeds from the server; use recover_updates to resume from a
+/// persisted position without losing the updates missed while offline.
+pub fn run_updates(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: u64, max_steps: u64) -> UpdatesRunOutcome needs { std.sys.Net, std.sys.Fs } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    match rt_seed_from_get_state(mut rt, mut c, timestamp_ns)? {
+        .Some(error) => UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error }, state: rt.state, unread_count: rt.unread_count, batches: 0u64, events: Vec.new() },
+        .None => rt_run_difference_batches(mut rt, mut c, timestamp_ns, max_steps, Option.None)?,
+    }
+}
+
+/// Recover missed updates after a restart: when rt.state already carries a
+/// persisted position, getDifference starts from it (pts/qts/date/seq) and
+/// getState is skipped, so offline updates are replayed instead of dropped.
+/// An all-zero state is seeded with getState first. With save_path set, the
+/// runtime is persisted after the seed and after every applied batch,
+/// including the TooLong pts advance.
+pub fn recover_updates(mut rt: UpdatesRuntime, mut c: bloodmt.Client, timestamp_ns: u64, max_steps: u64, save_path: Option<str> = Option.None) -> UpdatesRunOutcome needs { std.sys.Net, std.sys.Fs } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    if !updates_state_seeded(rt.state) {
+        match rt_seed_from_get_state(mut rt, mut c, timestamp_ns)? {
+            .Some(error) => return UpdatesRunOutcome { status: UpdatesRunStatus.Failed { error }, state: rt.state, unread_count: rt.unread_count, batches: 0u64, events: Vec.new() },
+            .None => rt_save_if(mut rt, save_path)?,
+        }
+    }
+    rt_run_difference_batches(mut rt, mut c, timestamp_ns, max_steps, save_path)?
 }
 
 /// Drive updates.getChannelDifference through batches, tracking/persisting per-channel pts.
@@ -565,9 +626,29 @@ pub fn run_channel_difference(mut rt: UpdatesRuntime, mut c: bloodmt.Client, tim
         }
         match apply_channel_difference_batch(payload.view_of()) {
             .Invalid => return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference } }, pts, timeout, final, batches, events },
-            .TooLong { final: f, timeout: t } => {
+            .TooLong { final: f, timeout: t, pts: dialog_pts_value, events: more } => {
                 batches += 1u64
-                return ChannelRunOutcome { status: ChannelRunStatus.TooLong, pts, timeout: t, final: f, batches, events }
+                match dialog_pts_value {
+                    .Some(p) => {
+                        if p < pts {
+                            return ChannelRunOutcome { status: ChannelRunStatus.StalePts { expected: pts, got: p }, pts, timeout, final: f, batches, events }
+                        }
+                        let merged = rt.merge_channel_state(ChannelUpdatesState { channel_id, pts: p, timeout: t })
+                        if merged is .Invalid {
+                            return ChannelRunOutcome { status: ChannelRunStatus.Failed { error: UpdatesError.Malformed { stage: UpdatesStage.ChannelDifference } }, pts, timeout, final: f, batches, events }
+                        }
+                        pts = p
+                    }
+                    .None => {}
+                }
+                for i in 0..more.len() { events.push(more[i].clone()) }
+                timeout = t
+                final = f
+                match save_path {
+                    .Some(path) => rt.save(path)?,
+                    .None => {}
+                }
+                return ChannelRunOutcome { status: ChannelRunStatus.TooLong, pts, timeout, final, batches, events }
             }
             .Empty { final: f, pts: p, timeout: t } => {
                 batches += 1u64

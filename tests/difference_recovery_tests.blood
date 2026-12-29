@@ -1,0 +1,319 @@
+namespace bloodmt.tests
+
+priv fn dr_tl_state(pts: i32, qts: i32, date: i32, seq: i32, unread: i32) -> bloodmt.tl.UpdatesState {
+    bloodmt.tl.UpdatesState { pts, qts, date, seq, unread_count: unread }
+}
+
+priv fn dr_slice_payload(pts: i32, qts: i32, date: i32, seq: i32) -> Vec<u8> {
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let enc: Vec<bloodmt.tl.EncryptedMessageUnion> = Vec.new()
+    let other: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceSlice(bloodmt.tl.UpdatesDifferenceSlice {
+        topics: Option.None,
+        new_messages: msgs,
+        new_encrypted_messages: enc,
+        other_updates: other,
+        chats,
+        users,
+        intermediate_state: dr_tl_state(pts, qts, date, seq, 0i32),
+    }, mut w)
+    w.buf
+}
+
+priv fn dr_empty_payload(date: i32, seq: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceEmpty(bloodmt.tl.UpdatesDifferenceEmpty { date, seq }, mut w)
+    w.buf
+}
+
+priv fn dr_too_long_payload(pts: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesDifferenceTooLong(bloodmt.tl.UpdatesDifferenceTooLong { pts }, mut w)
+    w.buf
+}
+
+priv fn dr_channel() -> bloodmt.tl.InputChannelUnion {
+    bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 111i64, access_hash: 222i64 })
+}
+
+priv fn dr_filter() -> bloodmt.tl.ChannelMessagesFilterUnion {
+    bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+}
+
+priv fn dr_channel_too_long_payload(dialog_pts: i32) -> Vec<u8> {
+    let d = bloodmt.tl.Dialog {
+        pinned: false,
+        unread_mark: false,
+        view_forum_as_messages: false,
+        spam: false,
+        peer: bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: 111i64 }),
+        top_message: 9i32,
+        read_inbox_max_id: 0i32,
+        read_outbox_max_id: 0i32,
+        unread_count: 0i32,
+        unread_mentions_count: 0i32,
+        unread_reactions_count: 0i32,
+        unread_poll_votes_count: 0i32,
+        notify_settings: bloodmt.tl.PeerNotifySettings {
+            show_previews: Option.None,
+            silent: Option.None,
+            mute_until: Option.None,
+            ios_sound: Option.None,
+            android_sound: Option.None,
+            other_sound: Option.None,
+            stories_muted: Option.None,
+            stories_hide_sender: Option.None,
+            stories_ios_sound: Option.None,
+            stories_android_sound: Option.None,
+            stories_other_sound: Option.None,
+        },
+        pts: Option.Some(dialog_pts),
+        draft: Option.None,
+        folder_id: Option.None,
+        ttl_period: Option.None,
+    }
+    let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    msgs.push(bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty {
+        id: 9i32,
+        peer_id: Option.Some(bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: 111i64 })),
+    }))
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifferenceTooLong(bloodmt.tl.UpdatesChannelDifferenceTooLong {
+        final: true,
+        timeout: Option.Some(30i32),
+        topics: Option.None,
+        dialog: bloodmt.tl.DialogUnion.Dialog(d),
+        messages: msgs,
+        chats,
+        users,
+    }, mut w)
+    w.buf
+}
+
+priv fn dr_channel_empty_payload(pts: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdatesChannelDifferenceEmpty(bloodmt.tl.UpdatesChannelDifferenceEmpty {
+        final: true,
+        pts,
+        timeout: Option.None,
+    }, mut w)
+    w.buf
+}
+
+/// Serve recovery: first request must be getDifference from the persisted
+/// state (pts 10, qts 2, date 100), never getState; then a slice, then empty.
+priv fn dr_serve_recover(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xa1u8)?
+        defer conn.close()
+        let req0 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r0 = bloodmt.tl.Reader.new(req0.body.clone())
+        let q0 = bloodmt.tl.decode_UpdatesGetDifference(mut r0)?
+        if r0.remaining() != 0u64 || q0.pts != 10i32 || q0.qts != 2i32 || q0.date != 100i32 { return false }
+        conn.send_rpc_result(req0.message_id, dr_slice_payload(15i32, 3i32, 120i32, 4i32).view_of())?
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let q1 = bloodmt.tl.decode_UpdatesGetDifference(mut r1)?
+        if r1.remaining() != 0u64 || q1.pts != 15i32 || q1.qts != 3i32 || q1.date != 120i32 { return false }
+        conn.send_rpc_result(req1.message_id, dr_empty_payload(150i32, 9i32).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn dr_serve_too_long(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xa2u8)?
+        defer conn.close()
+        let req0 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r0 = bloodmt.tl.Reader.new(req0.body.clone())
+        let q0 = bloodmt.tl.decode_UpdatesGetDifference(mut r0)?
+        if q0.pts != 10i32 { return false }
+        conn.send_rpc_result(req0.message_id, dr_too_long_payload(99i32).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+/// Channel: stored pts 40, server answers TooLong with dialog pts 90; after a
+/// restart from the persisted file the next request must start at pts 90.
+priv fn dr_serve_channel_too_long(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xa3u8)?
+        defer conn.close()
+        let req0 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r0 = bloodmt.tl.Reader.new(req0.body.clone())
+        let q0 = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r0)?
+        if q0.pts != 40i32 { return false }
+        conn.send_rpc_result(req0.message_id, dr_channel_too_long_payload(90i32).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn dr_serve_channel_after_restart(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xa4u8)?
+        defer conn.close()
+        let req0 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r0 = bloodmt.tl.Reader.new(req0.body.clone())
+        let q0 = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r0)?
+        if q0.pts != 90i32 { return false }
+        conn.send_rpc_result(req0.message_id, dr_channel_empty_payload(90i32).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "recover_updates resumes from persisted state and saves each batch over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.with_prefix("bloodmt_recover")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = std.path.join(std.r#test.TempDir.path(dir), "updates.bin")
+        let seed = bloodmt.updates.new_updates_runtime(bloodmt.updates.UpdatesState { pts: 10i32, qts: 2i32, seq: 3i32, date: 100i32 }, 5i32)
+        seed.save(path.clone())?
+        let rt = bloodmt.updates.load_updates_runtime(path.clone())? ?? return
+        let auth = bloodmt.test.test_auth_key(91u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let (outcome, server_ok) = scope {
+            let srv = fork { dr_serve_recover(dc) }
+            errdefer srv.cancel()
+            let result = bloodmt.updates.recover_updates(mut rt, mut client, 1_700_000_000_000_000_000u64, 4u64, Option.Some(path.clone()))?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        assert outcome.status is .Done && outcome.batches == 2u64
+        assert outcome.state.pts == 15i32 && outcome.state.qts == 3i32 && outcome.state.seq == 9i32 && outcome.state.date == 150i32
+        let loaded = bloodmt.updates.load_updates_runtime(path)? ?? return
+        assert loaded.state == outcome.state && loaded.unread_count == 5i32
+    }
+}
+
+test "difference TooLong advances pts and persists it for restart" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let current = bloodmt.updates.UpdatesState { pts: 10i32, qts: 2i32, seq: 3i32, date: 100i32 }
+        let step_ok = match bloodmt.updates.apply_difference(current, dr_too_long_payload(99i32).view_of()) {
+            .TooLong { pts, state } => pts == 99i32 && state.pts == 99i32 && state.qts == 2i32 && state.seq == 3i32 && state.date == 100i32,
+            _ => false,
+        }
+        assert step_ok
+        let dir = std.r#test.TempDir.with_prefix("bloodmt_toolong")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = std.path.join(std.r#test.TempDir.path(dir), "updates.bin")
+        let rt = bloodmt.updates.new_updates_runtime(current, 0i32)
+        let auth = bloodmt.test.test_auth_key(92u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let (outcome, server_ok) = scope {
+            let srv = fork { dr_serve_too_long(dc) }
+            errdefer srv.cancel()
+            let result = bloodmt.updates.recover_updates(mut rt, mut client, 1_700_000_000_000_000_000u64, 4u64, Option.Some(path.clone()))?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        assert outcome.status is .TooLong { pts: 99i32 }
+        assert outcome.state.pts == 99i32 && rt.state.pts == 99i32
+        let loaded = bloodmt.updates.load_updates_runtime(path)? ?? return
+        assert loaded.state.pts == 99i32 && loaded.state.qts == 2i32
+    }
+}
+
+test "channel difference TooLong persists dialog pts across restart over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks, std.sys.SystemFs, std.sys.SystemEnv } {
+        let step_ok = match bloodmt.updates.apply_channel_difference(dr_channel_too_long_payload(90i32).view_of()) {
+            .TooLong { final, pts, messages, .. } => final && pts == Option.Some(90i32) && messages == 1u64,
+            _ => false,
+        }
+        assert step_ok
+        let dir = std.r#test.TempDir.with_prefix("bloodmt_chan_toolong")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = std.path.join(std.r#test.TempDir.path(dir), "updates.bin")
+        let rt = bloodmt.updates.empty_updates_runtime()
+        assert rt.set_channel_state(bloodmt.updates.ChannelUpdatesState { channel_id: 111i64, pts: 40i32, timeout: Option.None })
+        let auth = bloodmt.test.test_auth_key(93u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let (outcome, server_ok) = scope {
+            let srv = fork { dr_serve_channel_too_long(dc) }
+            errdefer srv.cancel()
+            let result = bloodmt.updates.run_channel_difference(mut rt, mut client, 1_700_000_000_000_000_000u64, 111i64, dr_channel(), dr_filter(), 100i32, 3u64, Option.Some(path.clone()))?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        assert outcome.status is .TooLong && outcome.pts == 90i32 && outcome.events.len() == 1u64
+        let restarted = bloodmt.updates.load_updates_runtime(path.clone())? ?? return
+        let stored = restarted.channel_state(111i64) ?? return
+        assert stored.pts == 90i32 && stored.timeout == Option.Some(30i32)
+        let dc2 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc2.close()
+        let client2 = bloodmt.Client.connect(0x7f000001u32, dc2.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client2.close()
+        let (outcome2, server2_ok) = scope {
+            let srv = fork { dr_serve_channel_after_restart(dc2) }
+            errdefer srv.cancel()
+            let result = bloodmt.updates.run_channel_difference(mut restarted, mut client2, 1_700_000_000_000_000_000u64, 111i64, dr_channel(), dr_filter(), 100i32, 3u64, Option.Some(path))?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server2_ok
+        assert outcome2.status is .Done && outcome2.pts == 90i32
+    }
+}
+
+test "persisted updates state rejects negative fields" {
+    let bad = bloodmt.updates.UpdatesState { pts: -1i32, qts: 0i32, seq: 0i32, date: 0i32 }
+    assert !bloodmt.updates.updates_state_valid(bad)
+    assert bloodmt.updates.decode_state(bloodmt.updates.encode_state(bad).view_of()) is .None
+    let good = bloodmt.updates.UpdatesState { pts: 1i32, qts: 2i32, seq: 3i32, date: 4i32 }
+    assert bloodmt.updates.updates_state_valid(good)
+    let rt = bloodmt.updates.new_updates_runtime(good, -1i32)
+    assert bloodmt.updates.decode_updates_runtime(bloodmt.updates.encode_updates_runtime(rt).view_of()) is .None
+}
+
+test "unsafe RPC outcome maps to a reconciliation next step" {
+    let unknown = bloodmt.RpcReconnectOutcome.Disconnected { phase: bloodmt.DisconnectPhase.Response, retry_safe: false, reconnected: true }
+    assert bloodmt.updates.unsafe_rpc_next_step(unknown) is .RunDifferenceThenDecide
+    let safe = bloodmt.RpcReconnectOutcome.Disconnected { phase: bloodmt.DisconnectPhase.Response, retry_safe: true, reconnected: false }
+    assert bloodmt.updates.unsafe_rpc_next_step(safe) is .RetrySafe
+    assert bloodmt.updates.unsafe_rpc_next_step(bloodmt.RpcReconnectOutcome.NoResponse) is .RunDifferenceThenDecide
+    assert bloodmt.updates.unsafe_rpc_next_step(bloodmt.RpcReconnectOutcome.InvalidRequest) is .FixRequest
+    assert bloodmt.updates.unsafe_rpc_next_step(bloodmt.RpcReconnectOutcome.Result { result: Vec.new() }) is .Done
+}
