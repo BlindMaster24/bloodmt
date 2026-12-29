@@ -122,7 +122,8 @@ decision and is deliberately not done in docs batches.
 
 ## In progress
 
-- [~] Non-blocking/client runtime expansion (blocking reconnect, multi-DC pool, parallel upload and pooled invoke actor done; ping/keepalive, updates delivery from the actor and typed RPC over it remain).
+- [x] Invoke actor second slice: typed RPC over the actor (`wait_typed`/`into_typed`, `ActorTypedError`), idle keepalive ping racing the submit queue (pong correlated on next batch read), in-actor reconnect under `ReconnectPolicy` with no request replay; 363 tests.
+- [~] Non-blocking/client runtime expansion (blocking reconnect, multi-DC pool, parallel upload and pooled invoke actor done; updates delivery from the actor remains).
 
 ## Pending (post-1.1 backlog)
 
