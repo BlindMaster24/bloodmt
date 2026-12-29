@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The latest release is `1.1.0` (built on Blood `0.0.25`); current `main` is unreleased, targets Blood `0.0.26`, and pins TL layer 237. Security fixes are applied to the latest release line and the `main` branch.
+The latest release is `1.1.0` (built on Blood `0.0.25`); current `main` is unreleased, targets Blood `0.0.26`, and pins TL layer 238. Security fixes are applied to the latest release line and the `main` branch.
 
 ## Reporting a vulnerability
 
@@ -24,4 +24,4 @@ Do not open a public issue for a vulnerability. Include the affected version or 
 
 ## Supported protocol scope
 
-The library targets Telegram MTProto 2.0 with the pinned layer 237 schemas. It is not affiliated with or endorsed by Telegram; use at your own risk and comply with Telegram's terms of service and rate limits.
+The library targets Telegram MTProto 2.0 with the pinned layer 238 schemas. It is not affiliated with or endorsed by Telegram; use at your own risk and comply with Telegram's terms of service and rate limits.

@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Changed
+- Documentation drift cleanup: single status/test-count truth (366 tests, TL layer 238, closure 1,329/152) in README/PLAN/ROADMAP, SECURITY and examples updated to layer 238, duplicate feature bullets removed, honest Known limitations section added to README.
 - Pinned TL schema bumped 237 -> 238 (TDLib `48b4c4b` delta on tdesktop base): `updateChannelTooLong#97926e24` with optional `last_message`, `walletStakingInfo#d90a0d4a` with staking profit fields; `TL_LAYER` is now 238. Advertising 237 while decoding 238 (or vice versa) would fail on the new constructor id.
 
 ### Fixed

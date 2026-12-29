@@ -1,6 +1,6 @@
 # bloodmt development plan
 
-Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 238 (tdesktop `0828b3c1`). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
+Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 238 (tdesktop `0828b3c1` + TDLib `48b4c4b` delta). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
 
 ## Done
 
@@ -16,20 +16,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 ## Done on main (unreleased after 1.1.0)
 
 Batches are listed in commit order; test counts are the suite total after each
-batch. Current `main`: 264 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 267 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 263 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 257 tests (266 on `batch/entity`), closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 262 tests, closure 1,329 structs / 152 unions/enums.
-batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 265 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 271 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 265 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 266 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 260 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 269 tests, closure 1,291 structs / 150 unions/enums.
-batch. Current `main`: 257 tests (268 with the retry/flood batch), closure 1,291 structs / 150 unions/enums.
+batch. Current `main`: 366 tests, closure 1,329 structs / 152 unions/enums, pinned TL layer 238.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
