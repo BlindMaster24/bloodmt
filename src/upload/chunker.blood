@@ -20,17 +20,16 @@ pub fn valid_part_size(part_size: u32) -> bool {
 /// Split data into consecutive chunks; returns None for empty data or zero part size.
 pub fn split_parts(data: [u8], part_size: u32) -> Option<Vec<Vec<u8>>> {
     if part_size == 0u32 || data.len() == 0u64 { return Option<Vec<Vec<u8>>>.None }
-    let parts: Vec<Vec<u8>> = Vec.new()
+    let count = (data.len() + part_size.to_u64() - 1u64) / part_size.to_u64()
+    let parts: Vec<Vec<u8>> = Vec.with_capacity(count)
     let off = 0u64
     while off < data.len() {
         let end = if off + part_size.to_u64() < data.len() { off + part_size.to_u64() } else { data.len() }
-        let chunk: Vec<u8> = Vec.new()
-        let i = off
-        while i < end {
-            chunk.push(data[i])
-            i += 1u64
-        }
-        parts.push(chunk)
+        // Bulk slice copy instead of per-byte pushes.
+        let chunk: Vec<u8> = Vec.with_capacity(end - off)
+        let b = std.bytes.Bytes.from_vec(move chunk)
+        b.push_bytes(data[off..end])
+        parts.push(b.into_vec())
         off = end
     }
     Option.Some(parts)
@@ -38,12 +37,14 @@ pub fn split_parts(data: [u8], part_size: u32) -> Option<Vec<Vec<u8>>> {
 
 /// Concatenate parts into one byte buffer.
 pub fn join_parts(parts: Vec<Vec<u8>>) -> Vec<u8> {
-    let out: Vec<u8> = Vec.new()
+    let total = 0u64
+    for p in 0..parts.len() { total += parts[p].len() }
+    let out: Vec<u8> = Vec.with_capacity(total)
+    let b = std.bytes.Bytes.from_vec(move out)
     for p in 0..parts.len() {
-        let part = parts[p].clone()
-        for i in 0..part.len() { out.push(part[i]) }
+        b.push_bytes(parts[p].view_of())
     }
-    out
+    b.into_vec()
 }
 
 /// Concatenate parts and require the total byte count to equal total_size.
@@ -118,7 +119,7 @@ pub fn download_ranges(total_size: u64, chunk_size: u32 = MAX_DOWNLOAD_LIMIT) ->
         return Option<Vec<DownloadRange>>.None
     }
     if total_size > 9223372036854775807u64 { return Option<Vec<DownloadRange>>.None }
-    let ranges: Vec<DownloadRange> = Vec.new()
+    let ranges: Vec<DownloadRange> = Vec.with_capacity(total_size / chunk_size.to_u64() + 1u64)
     let off = 0u64
     while off < total_size {
         let frag_end = (off / 1048576u64 + 1u64) * 1048576u64

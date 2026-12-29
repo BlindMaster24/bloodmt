@@ -2,9 +2,10 @@
 namespace bloodmt.upload
 
 priv fn dl_copy_bytes(data: [u8]) -> Vec<u8> {
-    let out: Vec<u8> = Vec.new()
-    for i in 0..data.len { out.push(data[i]) }
-    out
+    let out: Vec<u8> = Vec.with_capacity(data.len)
+    let b = std.bytes.Bytes.from_vec(move out)
+    b.push_bytes(data)
+    b.into_vec()
 }
 
 /// Immutable CDN redirect metadata extracted from upload.fileCdnRedirect.
@@ -102,18 +103,19 @@ pub fn DownloadAssembler.add_chunk(mut a: DownloadAssembler, offset: u64, bytes:
         let c_end = c_start + c_len
         if offset < c_end && c_start < end { return DownloadChunkResult.Overlap }
     }
+    // Insert in sorted position shifting chunk headers only; the previous
+    // rebuild cloned every stored chunk's bytes on each insert (O(n^2) copies).
     let entry = DownloadChunk { offset, bytes: dl_copy_bytes(bytes) }
-    let sorted: Vec<DownloadChunk> = Vec.new()
-    let placed = false
+    let pos = a.chunks.len()
     for i in 0..a.chunks.len() {
-        if !placed && offset < a.chunks[i].offset {
-            sorted.push(entry.clone())
-            placed = true
-        }
-        sorted.push(a.chunks[i].clone())
+        if offset < a.chunks[i].offset { pos = i; break }
     }
-    if !placed { sorted.push(entry) }
-    a.chunks = sorted
+    a.chunks.push(entry)
+    let k = a.chunks.len() - 1u64
+    while k > pos {
+        a.chunks.swap(k - 1u64, k)
+        k -= 1u64
+    }
     a.received += bytes.len
     DownloadChunkResult.Accepted { received: a.received, complete: a.received == a.expected_size }
 }
@@ -134,19 +136,17 @@ pub fn DownloadAssembler.apply_fetched(mut a: DownloadAssembler, offset: u64, fe
 /// Concatenate all chunks in offset order; None unless every byte of [0, expected_size) is covered.
 pub fn DownloadAssembler.assemble(a: DownloadAssembler) -> Option<Vec<u8>> {
     if a.received != a.expected_size { return Option<Vec<u8>>.None }
-    let out: Vec<u8> = Vec.new()
+    let out: Vec<u8> = Vec.with_capacity(a.expected_size)
     if a.expected_size == 0u64 { return Option.Some(out) }
+    let b = std.bytes.Bytes.from_vec(move out)
     let cursor = 0u64
     for i in 0..a.chunks.len() {
-        let chunk = a.chunks[i].clone()
-        if chunk.offset != cursor { return Option<Vec<u8>>.None }
-        for j in 0..chunk.bytes.len() {
-            out.push(chunk.bytes[j])
-        }
-        cursor += chunk.bytes.len()
+        if a.chunks[i].offset != cursor { return Option<Vec<u8>>.None }
+        b.push_bytes(a.chunks[i].bytes.view_of())
+        cursor += a.chunks[i].bytes.len()
     }
     if cursor != a.expected_size { return Option<Vec<u8>>.None }
-    Option.Some(out)
+    Option.Some(b.into_vec())
 }
 
 /// Result of applying an encrypted CDN chunk to a DownloadAssembler.

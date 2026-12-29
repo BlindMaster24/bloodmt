@@ -387,11 +387,12 @@ priv fn mb_sort_pending(mut updates: Vec<MbPending>) {
     for i in 1..updates.len() {
         let pos = i
         while pos > 0u64 {
-            let prev = updates[pos - 1u64].clone()
-            let cur = updates[pos].clone()
-            if prev.pts - prev.pts_count <= cur.pts - cur.pts_count { break }
-            updates[pos - 1u64] = cur
-            updates[pos] = prev
+            // Compare fields in place and swap headers; cloning MbPending
+            // deep-clones the carried TL update on every comparison.
+            let prev_key = updates[pos - 1u64].pts - updates[pos - 1u64].pts_count
+            let cur_key = updates[pos].pts - updates[pos].pts_count
+            if prev_key <= cur_key { break }
+            updates.swap(pos - 1u64, pos)
             pos -= 1u64
         }
     }

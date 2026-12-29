@@ -31,19 +31,9 @@ priv fn xtime(x: u8) -> u8 {
     if hi { r ^ 0x1bu8 } else { r }
 }
 
-priv fn gf_mul(a: u8, b: u8) -> u8 {
-    let p: u8 = 0u8
-    let aa: u8 = a
-    let bb: u8 = b
-    for _i in 0..8u64 {
-        if (bb & 1u8) != 0u8 { p ^= aa }
-        let hi = (aa & 0x80u8) != 0u8
-        aa = aa << 1u8
-        if hi { aa ^= 0x1bu8 }
-        bb = bb >> 1u8
-    }
-    p
-}
+// Constant GF(2^8) multipliers via xtime chains (no generic 8-step loop):
+// 2 = xtime, 3 = xtime ^ x, 9/11/13/14 from x2/x4/x8 combinations.
+priv fn mul3(x: u8) -> u8 { xtime(x) ^ x }
 
 /// Expand a 32-byte AES-256 key, or None for any other length.
 pub fn Aes256.new(key: [u8]) -> Option<Aes256> {
@@ -118,10 +108,10 @@ priv fn mix_columns(mut s: [u8; 16]) {
         let a1 = s[i + 1u64]
         let a2 = s[i + 2u64]
         let a3 = s[i + 3u64]
-        s[i] = gf_mul(a0, 2u8) ^ gf_mul(a1, 3u8) ^ a2 ^ a3
-        s[i + 1u64] = a0 ^ gf_mul(a1, 2u8) ^ gf_mul(a2, 3u8) ^ a3
-        s[i + 2u64] = a0 ^ a1 ^ gf_mul(a2, 2u8) ^ gf_mul(a3, 3u8)
-        s[i + 3u64] = gf_mul(a0, 3u8) ^ a1 ^ a2 ^ gf_mul(a3, 2u8)
+        s[i] = xtime(a0) ^ mul3(a1) ^ a2 ^ a3
+        s[i + 1u64] = a0 ^ xtime(a1) ^ mul3(a2) ^ a3
+        s[i + 2u64] = a0 ^ a1 ^ xtime(a2) ^ mul3(a3)
+        s[i + 3u64] = mul3(a0) ^ a1 ^ a2 ^ xtime(a3)
     }
 }
 
@@ -132,10 +122,23 @@ priv fn inv_mix_columns(mut s: [u8; 16]) {
         let a1 = s[i + 1u64]
         let a2 = s[i + 2u64]
         let a3 = s[i + 3u64]
-        s[i] = gf_mul(a0, 14u8) ^ gf_mul(a1, 11u8) ^ gf_mul(a2, 13u8) ^ gf_mul(a3, 9u8)
-        s[i + 1u64] = gf_mul(a0, 9u8) ^ gf_mul(a1, 14u8) ^ gf_mul(a2, 11u8) ^ gf_mul(a3, 13u8)
-        s[i + 2u64] = gf_mul(a0, 13u8) ^ gf_mul(a1, 9u8) ^ gf_mul(a2, 14u8) ^ gf_mul(a3, 11u8)
-        s[i + 3u64] = gf_mul(a0, 11u8) ^ gf_mul(a1, 13u8) ^ gf_mul(a2, 9u8) ^ gf_mul(a3, 14u8)
+        // Per-byte x2/x4/x8 chains: 9=x8^x, 11=x8^x2^x, 13=x8^x4^x, 14=x8^x4^x2.
+        let b0 = xtime(a0)
+        let c0 = xtime(b0)
+        let d0 = xtime(c0)
+        let b1 = xtime(a1)
+        let c1 = xtime(b1)
+        let d1 = xtime(c1)
+        let b2 = xtime(a2)
+        let c2 = xtime(b2)
+        let d2 = xtime(c2)
+        let b3 = xtime(a3)
+        let c3 = xtime(b3)
+        let d3 = xtime(c3)
+        s[i] = (d0 ^ c0 ^ b0) ^ (d1 ^ b1 ^ a1) ^ (d2 ^ c2 ^ a2) ^ (d3 ^ a3)
+        s[i + 1u64] = (d0 ^ a0) ^ (d1 ^ c1 ^ b1) ^ (d2 ^ b2 ^ a2) ^ (d3 ^ c3 ^ a3)
+        s[i + 2u64] = (d0 ^ c0 ^ a0) ^ (d1 ^ a1) ^ (d2 ^ c2 ^ b2) ^ (d3 ^ b3 ^ a3)
+        s[i + 3u64] = (d0 ^ b0 ^ a0) ^ (d1 ^ c1 ^ a1) ^ (d2 ^ a2) ^ (d3 ^ c3 ^ b3)
     }
 }
 
@@ -182,7 +185,7 @@ priv fn byte_at(data: [u8], offset: u64) -> u8 {
 pub fn ige_encrypt(key: [u8], iv: [u8], data: [u8]) -> Option<Vec<u8>> {
     if iv.len != 32u64 || data.len % 16u64 != 0u64 { return Option<Vec<u8>>.None }
     let cipher = Aes256.new(key) ?? return Option<Vec<u8>>.None
-    let out: Vec<u8> = Vec.new()
+    let out: Vec<u8> = Vec.with_capacity(data.len)
     let prev_c: [u8; 16] = [0u8; 16]
     let prev_p: [u8; 16] = [0u8; 16]
     for i in 0..16u64 {
@@ -212,7 +215,7 @@ pub fn ige_encrypt(key: [u8], iv: [u8], data: [u8]) -> Option<Vec<u8>> {
 pub fn ige_decrypt(key: [u8], iv: [u8], data: [u8]) -> Option<Vec<u8>> {
     if iv.len != 32u64 || data.len % 16u64 != 0u64 { return Option<Vec<u8>>.None }
     let cipher = Aes256.new(key) ?? return Option<Vec<u8>>.None
-    let out: Vec<u8> = Vec.new()
+    let out: Vec<u8> = Vec.with_capacity(data.len)
     let prev_c: [u8; 16] = [0u8; 16]
     let prev_p: [u8; 16] = [0u8; 16]
     for i in 0..16u64 {
@@ -241,7 +244,7 @@ pub fn ige_decrypt(key: [u8], iv: [u8], data: [u8]) -> Option<Vec<u8>> {
 /// AES-256-CTR XOR keystream over data (iv is a 16-byte initial counter).
 pub fn ctr_crypt(key: [u8], iv: [u8; 16], data: [u8]) -> Option<Vec<u8>> {
     let cipher = Aes256.new(key) ?? return Option<Vec<u8>>.None
-    let out: Vec<u8> = Vec.new()
+    let out: Vec<u8> = Vec.with_capacity(data.len)
     let counter: [u8; 16] = iv
     let n = data.len
     let i: u64 = 0u64
@@ -265,8 +268,9 @@ pub fn ctr_crypt(key: [u8], iv: [u8; 16], data: [u8]) -> Option<Vec<u8>> {
 }
 
 /// Stateful AES-256-CTR stream (continuous across chunks, big-endian counter).
+/// The expanded key schedule is computed once at construction, not per block.
 pub struct CtrStream {
-    priv key: Vec<u8>,
+    priv cipher: Aes256,
     priv counter: [u8; 16],
     priv keystream: [u8; 16],
     priv pos: u64,
@@ -274,20 +278,17 @@ pub struct CtrStream {
 
 /// Create a continuous CTR stream from a 32-byte key and 16-byte IV.
 pub fn CtrStream.new(key: [u8], iv: [u8; 16]) -> Option<CtrStream> {
-    if key.len != 32u64 { return Option<CtrStream>.None }
-    let k: Vec<u8> = Vec.new()
-    for i in 0..key.len { k.push(key[i]) }
-    .Some(CtrStream { key: k, counter: iv, keystream: [0u8; 16], pos: 16u64 })
+    let cipher = Aes256.new(key) ?? return Option<CtrStream>.None
+    .Some(CtrStream { cipher, counter: iv, keystream: [0u8; 16], pos: 16u64 })
 }
 
 /// XOR data with the next bytes of the continuous keystream.
 pub fn CtrStream.apply(mut s: CtrStream, data: [u8]) -> Option<Vec<u8>> {
-    let out: Vec<u8> = Vec.new()
+    let out: Vec<u8> = Vec.with_capacity(data.len)
     let i: u64 = 0u64
     while i < data.len {
         if s.pos == 16u64 {
-            let cipher = Aes256.new(s.key) ?? return Option<Vec<u8>>.None
-            s.keystream = cipher.encrypt_block(s.counter)
+            s.keystream = s.cipher.encrypt_block(s.counter)
             let mut_pos: u64 = 16u64
             loop {
                 if mut_pos == 0u64 { break }
@@ -298,9 +299,14 @@ pub fn CtrStream.apply(mut s: CtrStream, data: [u8]) -> Option<Vec<u8>> {
             }
             s.pos = 0u64
         }
-        out.push(data[i] ^ s.keystream[s.pos])
-        s.pos += 1u64
-        i += 1u64
+        let avail = 16u64 - s.pos
+        let remaining = data.len - i
+        let take = if remaining < avail { remaining } else { avail }
+        for j in 0..take {
+            out.push(data[i + j] ^ s.keystream[s.pos + j])
+        }
+        s.pos += take
+        i += take
     }
     .Some(out)
 }
@@ -323,7 +329,7 @@ pub fn ctr_crypt_at(key: [u8], iv: [u8], offset: u64, data: [u8]) -> Option<Vec<
         counter[pos] = (sum & 0xFFu16).to_u8()
         carry = sum >> 8u16
     }
-    let out: Vec<u8> = Vec.new()
+    let out: Vec<u8> = Vec.with_capacity(data.len)
     let i: u64 = 0u64
     let first: bool = true
     while i < data.len {

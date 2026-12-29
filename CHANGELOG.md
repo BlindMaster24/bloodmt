@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Performance
+- Hot paths: AES MixColumns/InvMixColumns use xtime chains instead of generic 8-step GF multiplication; `CtrStream` expands the key schedule once at construction (was per 16-byte block) and applies block-wise; IGE/CTR outputs pre-sized (13 -> 1 allocation per 64 KiB op). Transfer: `split_parts`/`join_parts`/`assemble` bulk-copy via `Bytes.push_bytes` with exact preallocation, `DownloadAssembler.add_chunk` inserts by swapping chunk headers instead of cloning every stored chunk's bytes per insert, MessageBox pending sort compares/swaps in place instead of deep-cloning TL updates per comparison. Wire bytes and public API unchanged; regression tests in `tests/perf_hotpath_tests.blood`.
+
 ### Changed
 - Documentation drift cleanup: single status/test-count truth (366 tests, TL layer 238, closure 1,329/152) in README/PLAN/ROADMAP, SECURITY and examples updated to layer 238, duplicate feature bullets removed, honest Known limitations section added to README.
 - Pinned TL schema bumped 237 -> 238 (TDLib `48b4c4b` delta on tdesktop base): `updateChannelTooLong#97926e24` with optional `last_message`, `walletStakingInfo#d90a0d4a` with staking profit fields; `TL_LAYER` is now 238. Advertising 237 while decoding 238 (or vice versa) would fail on the new constructor id.

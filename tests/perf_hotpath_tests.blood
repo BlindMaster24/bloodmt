@@ -1,0 +1,65 @@
+namespace bloodmt.tests
+
+priv fn perf_payload(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(n)
+    for i in 0..n { out.push(((i * 31u64 + 7u64) % 251u64).to_u8()) }
+    out
+}
+
+test "perf: IGE roundtrip over many blocks stays exact" {
+    let key = perf_payload(32u64)
+    let iv = perf_payload(32u64)
+    let data = perf_payload(65536u64)
+    let enc = bloodmt.crypto.ige_encrypt(key.view_of(), iv.view_of(), data.view_of()) ?? return
+    assert enc.len() == data.len()
+    let dec = bloodmt.crypto.ige_decrypt(key.view_of(), iv.view_of(), enc.view_of()) ?? return
+    assert dec == data
+}
+
+test "perf: CtrStream chunked apply matches one-shot ctr_crypt" {
+    let key = perf_payload(32u64)
+    let iv: [u8; 16] = [9u8; 16]
+    let data = perf_payload(100000u64)
+    let expected = bloodmt.crypto.ctr_crypt(key.view_of(), iv, data.view_of()) ?? return
+    let stream = bloodmt.crypto.CtrStream.new(key.view_of(), iv) ?? return
+    let out: Vec<u8> = Vec.with_capacity(data.len())
+    let b = std.bytes.Bytes.from_vec(move out)
+    // Uneven chunk sizes crossing block boundaries.
+    let sizes: [u64; 5] = [1u64, 15u64, 16u64, 17u64, 4097u64]
+    let off = 0u64
+    let k = 0u64
+    while off < data.len() {
+        let want = sizes[k % 5u64]
+        let end = if off + want < data.len() { off + want } else { data.len() }
+        let part = stream.apply(data[off..end]) ?? return
+        b.push_bytes(part.view_of())
+        off = end
+        k += 1u64
+    }
+    assert b.into_vec() == expected
+}
+
+test "perf: split_parts and join_parts roundtrip uneven tail" {
+    let data = perf_payload(200001u64)
+    let parts = bloodmt.upload.split_parts(data.view_of(), 65536u32) ?? return
+    assert parts.len() == 4u64
+    assert parts[3u64].len() == 3393u64
+    assert bloodmt.upload.join_parts(parts) == data
+}
+
+test "perf: download assembler accepts many out-of-order chunks" {
+    let data = perf_payload(65536u64)
+    let a = bloodmt.upload.new_download_assembler(data.len())
+    // Insert in reverse order: sorted insertion must keep offset order.
+    let chunk = 4096u64
+    let off = data.len() - chunk
+    loop {
+        let r = a.add_chunk(off, data[off..off + chunk])
+        assert r is .Accepted { .. }
+        if off == 0u64 { break }
+        off -= chunk
+    }
+    assert a.complete()
+    let assembled = a.assemble() ?? return
+    assert assembled == data
+}
