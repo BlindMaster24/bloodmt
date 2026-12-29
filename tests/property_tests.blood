@@ -1,0 +1,276 @@
+namespace bloodmt.tests
+
+@derive(Copy)
+priv struct PropRng {
+    state: u64
+}
+
+priv fn prop_rng(seed: u64) -> PropRng {
+    PropRng { state: seed ^ 0xA0761D6478BD642Fu64 }
+}
+
+priv fn PropRng.next(mut r: PropRng) -> u64 {
+    r.state = std.u64.wrapping_add(r.state, 0x9E3779B97F4A7C15u64)
+    let z = r.state
+    let a = std.u64.wrapping_mul(z ^ (z >> 30u64), 0xBF58476D1CE4E5B9u64)
+    let b = std.u64.wrapping_mul(a ^ (a >> 27u64), 0x94D049BB133111EBu64)
+    b ^ (b >> 31u64)
+}
+
+priv fn prop_bytes(mut r: PropRng, n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push((r.next() & 0xFFu64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn prop_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+test "property: TL bytes roundtrip and 4-byte alignment for every length 0..600" {
+    let r = prop_rng(1u64)
+    let n = 0u64
+    while n <= 600u64 {
+        let data = prop_bytes(mut r, n)
+        let w = bloodmt.tl.Writer.new()
+        w.write_tl_bytes(data.clone())
+        assert w.buf.len() % 4u64 == 0u64
+        let prefix: u64 = if n < 254u64 { 1u64 } else { 4u64 }
+        let pad = w.buf.len() - prefix - n
+        let i = 0u64
+        while i < pad {
+            assert w.buf[prefix + n + i] == 0u8
+            i += 1u64
+        }
+        let rd = bloodmt.tl.Reader.new(w.buf.clone())
+        assert prop_eq(rd.read_tl_bytes()?, data)
+        assert rd.remaining() == 0u64
+        n += 1u64
+    }
+}
+
+test "property: TL scalar roundtrip over random bit patterns" {
+    let r = prop_rng(2u64)
+    let i = 0u64
+    while i < 2000u64 {
+        let v = r.next()
+        let w = bloodmt.tl.Writer.new()
+        w.write_u64(v)
+        w.write_i64(std.u64.cast_signed(v))
+        w.write_u32((v & 0xFFFFFFFFu64).to_u32())
+        w.write_i32(std.u32.cast_signed((v >> 32u64).to_u32()))
+        let rd = bloodmt.tl.Reader.new(w.buf.clone())
+        assert rd.read_u64()? == v
+        assert rd.read_i64()? == std.u64.cast_signed(v)
+        assert rd.read_u32()? == (v & 0xFFFFFFFFu64).to_u32()
+        assert rd.read_i32()? == std.u32.cast_signed((v >> 32u64).to_u32())
+        assert rd.remaining() == 0u64
+        i += 1u64
+    }
+}
+
+test "property: TL f64 preserves exact bits including NaN payloads" {
+    let r = prop_rng(3u64)
+    let i = 0u64
+    while i < 1000u64 {
+        let bits = r.next()
+        let w = bloodmt.tl.Writer.new()
+        w.write_f64(std.f64.from_bits(bits))
+        let rd = bloodmt.tl.Reader.new(w.buf.clone())
+        assert std.f64.to_bits(rd.read_f64()?) == bits
+        i += 1u64
+    }
+}
+
+test "TL reader rejects 0xFF length marker and truncated padding" {
+    let bad: Vec<u8> = [0xFFu8, 1u8, 2u8, 3u8]
+    let rd = bloodmt.tl.Reader.new(bad)
+    let ok = try { let _ = rd.read_tl_bytes()?; false } catch { bloodmt.tl.TlError { .. } => true }
+    assert ok
+    // length 2 needs 1 pad byte; supply none
+    let short: Vec<u8> = [2u8, 9u8, 9u8]
+    let rd2 = bloodmt.tl.Reader.new(short)
+    let ok2 = try { let _ = rd2.read_tl_bytes()?; false } catch { bloodmt.tl.TlError { .. } => true }
+    assert ok2
+}
+
+test "TL string reader rejects invalid UTF-8" {
+    let w = bloodmt.tl.Writer.new()
+    let raw: Vec<u8> = [0xFFu8, 0xFEu8]
+    w.write_tl_bytes(raw)
+    let rd = bloodmt.tl.Reader.new(w.buf.clone())
+    let ok = try { let _ = rd.read_tl_string()?; false } catch { bloodmt.tl.TlError { .. } => true }
+    assert ok
+}
+
+test "property: msg ids strictly increase and stay divisible by 4 under random clocks" {
+    let r = prop_rng(4u64)
+    let st = bloodmt.mtproto.new_msg_state(0i64)
+    let last = 0u64
+    let i = 0u64
+    while i < 5000u64 {
+        // random timestamps, often going backwards
+        let ts = 1_700_000_000_000_000_000u64 + (r.next() % 10_000_000_000u64)
+        match bloodmt.mtproto.next_msg_id(mut st, ts) {
+            .Some(id) => {
+                assert id > last
+                assert id % 4u64 == 0u64
+                last = id
+            },
+            .None => assert false,
+        }
+        i += 1u64
+    }
+}
+
+test "property: seq_no parity matches content-related flag" {
+    let r = prop_rng(5u64)
+    let st = bloodmt.mtproto.new_msg_state(0i64)
+    let i = 0u64
+    while i < 1000u64 {
+        let content = r.next() % 2u64 == 0u64
+        let seq = bloodmt.mtproto.next_seq_no(mut st, content)
+        assert bloodmt.mtproto.is_content_related(seq.to_i32()) == content
+        i += 1u64
+    }
+}
+
+test "property: check_pts classifies apply duplicate gap exhaustively" {
+    let state = bloodmt.updates.UpdatesState { pts: 100i32, qts: 0i32, seq: 0i32, date: 0i32 }
+    let pts = 0i32
+    while pts <= 210i32 {
+        let count = 0i32
+        while count <= 10i32 {
+            let got = bloodmt.updates.check_pts(state, pts, count)
+            if pts - count == 100i32 {
+                assert got is .Apply
+            } else if pts <= 100i32 {
+                assert got is .Duplicate
+            } else {
+                assert got is .Gap
+            }
+            count += 1i32
+        }
+        pts += 1i32
+    }
+}
+
+test "property: constant_time_eq matches plain equality on random inputs" {
+    let r = prop_rng(6u64)
+    let i = 0u64
+    while i < 500u64 {
+        let a = prop_bytes(mut r, r.next() % 65u64)
+        let b = a.clone()
+        assert bloodmt.crypto.constant_time_eq(a, b)
+        if a.len() > 0u64 {
+            b[0] = b[0] ^ 0xFFu8
+            assert !bloodmt.crypto.constant_time_eq(a, b)
+        }
+        let c = prop_bytes(mut r, a.len() + 1u64)
+        assert !bloodmt.crypto.constant_time_eq(a, c)
+        i += 1u64
+    }
+}
+
+test "property: session string import rejects single-character corruption" {
+    let data = bloodmt.session.SessionData.new(2i32, 4i32)
+    let text = bloodmt.session.export_string(data)
+    assert bloodmt.session.import_string(text.clone()) is .Some(_)
+    let i = 0u64
+    while i < text.len() {
+        let corrupted = text
+        // flip one character to a different base64-ish char via byte splice
+        let ch = if corrupted.byte(i) == 65u8 { "B" } else { "A" }
+        let head = corrupted[0u64..i].clone()
+        let tail = corrupted[i + 1u64..corrupted.len()].clone()
+        let mutated = "${head}${ch}${tail}"
+        let rejected_or_identical = match bloodmt.session.import_string(mutated) {
+            .Some(back) => bloodmt.session.export_string(back) == text,
+            .None => true,
+        }
+        assert rejected_or_identical
+        i += 1u64
+    }
+}
+
+test "property: AES-IGE and AES-CTR roundtrip random keys and payloads" {
+    let r = prop_rng(7u64)
+    let i = 0u64
+    while i < 200u64 {
+        let key = prop_bytes(mut r, 32u64)
+        let iv = prop_bytes(mut r, 32u64)
+        let blocks = 1u64 + r.next() % 8u64
+        let data = prop_bytes(mut r, blocks * 16u64)
+        match bloodmt.crypto.ige_encrypt(key, iv, data) {
+            .Some(ct) => {
+                assert !prop_eq(ct, data)
+                match bloodmt.crypto.ige_decrypt(key, iv, ct) {
+                    .Some(pt) => assert prop_eq(pt, data),
+                    .None => assert false,
+                }
+            },
+            .None => assert false,
+        }
+        let iv16: [u8; 16] = [0u8; 16]
+        let j = 0u64
+        while j < 16u64 { iv16[j] = iv[j]; j += 1u64 }
+        match bloodmt.crypto.ctr_crypt(key, iv16, data) {
+            .Some(ct) => match bloodmt.crypto.ctr_crypt(key, iv16, ct) {
+                .Some(pt) => assert prop_eq(pt, data),
+                .None => assert false,
+            },
+            .None => assert false,
+        }
+        i += 1u64
+    }
+}
+
+test "property: framing stream reassembles frames under random chunking" {
+    let r = prop_rng(8u64)
+    let payloads: Vec<Vec<u8>> = Vec.new()
+    let wire: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 20u64 {
+        let payload = prop_bytes(mut r, 4u64 * (1u64 + r.next() % 40u64))
+        payloads.push(payload.clone())
+        match bloodmt.transport.encode_abridged(payload) {
+            .Some(frame) => {
+                let j = 0u64
+                while j < frame.len() { wire.push(frame[j]); j += 1u64 }
+            },
+            .None => assert false,
+        }
+        i += 1u64
+    }
+    let stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Abridged)
+    let pos = 0u64
+    let got = 0u64
+    while pos < wire.len() {
+        let chunk = 1u64 + r.next() % 17u64
+        let end = if pos + chunk > wire.len() { wire.len() } else { pos + chunk }
+        bloodmt.transport.push_bytes(mut stream, wire[pos..end].clone())
+        pos = end
+        let draining = true
+        while draining {
+            match bloodmt.transport.take_frame(mut stream) {
+                .Frame { payload, .. } => {
+                    assert prop_eq(payload, payloads[got])
+                    got += 1u64
+                },
+                .NeedMore => draining = false,
+                .Invalid => assert false,
+            }
+        }
+    }
+    assert got == 20u64
+}
