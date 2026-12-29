@@ -6,6 +6,8 @@ Entries are grouped by commit date (from git history); test counts are suite tot
 - `check_password_request`/`password_verifier` validate server SRP params (2048-bit safe prime, generator, salt bounds, B range) before proof/verifier; `is_probable_prime(rounds=0)` uses all bases instead of skipping; `MAX_PENDING_ACKS` caps ack queue. Reason: hostile-server downgrade of 2FA and unbounded session memory.
 ## 2026-12-29 — friendly API expansion
 - Added Telethon-style `get_me`, `reply_message`, `edit_message`, `delete_messages`, `pin_message`/`unpin_message`, `react`, `search_messages` wrappers over existing builders/typed RPC; FakeDc test covers the sequence. Gate: `blood check` ok; targeted test timed out under parallel load, parent integration gate to confirm.
+## 2026-12-29 — session store presence and import cap
+- `SessionStore.exists()` plus oversized `import_string` rejection before decoding; 2 tests. SQLite store remains its own pending batch (parallel worktree), not duplicated here.
 
 ## 2026-12-27
 - Fetched and pinned TL schemas (tdesktop layer 237) with PROVENANCE.md. Reason: reproducible TL generation.

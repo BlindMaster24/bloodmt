@@ -79,6 +79,32 @@ test "memory and file session stores roundtrip and clear" {
     }
 }
 
+test "session store exists tracks save and clear without decoding" {
+    provide { std.sys.MemFs } {
+        let mem = bloodmt.session.SessionStore.memory()
+        assert !mem.exists()?
+        mem.save(sdata_store())?
+        assert mem.exists()?
+        mem.clear()?
+        assert !mem.exists()?
+
+        let file = bloodmt.session.SessionStore.file("/exists.bloodmt")
+        assert !file.exists()?
+        // Corrupt contents still exist; only load judges validity.
+        std.sys.Fs.write("/exists.bloodmt", [1u8, 2u8, 3u8])?
+        assert file.exists()?
+        assert file.load()? is .None
+        file.clear()?
+        assert !file.exists()?
+    }
+}
+
+test "string session import rejects oversized input" {
+    let huge = "bloodmt1:"
+    for _ in 0..2000000u64 { huge.push("A") }
+    assert bloodmt.session.import_string(huge) is .None
+}
+
 test "string session export and import roundtrip" {
     let text = bloodmt.session.export_string(sdata_store())
     assert text.starts_with("bloodmt1:")

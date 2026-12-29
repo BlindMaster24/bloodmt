@@ -20,6 +20,10 @@ const TAG_HOME: u32 = 2u32
 const TAG_SESSION: u32 = 3u32
 const TAG_UPDATES: u32 = 4u32
 const STRING_PREFIX: str = "bloodmt1:"
+/// Longest valid string session: prefix plus base64url-no-pad of a
+/// maximum-size envelope. Imports longer than this are rejected before
+/// any decoding work, so untrusted strings cannot force large allocations.
+const STRING_MAX_CHARS: u64 = 9u64 + (DATA_MAX_BYTES * 4u64 + 2u64) / 3u64
 
 /// Everything needed to resume a client: per-DC auth keys, the home DC
 /// endpoint, the live MTProto session state and the updates state.
@@ -296,6 +300,17 @@ pub fn SessionStore.load(s: SessionStore) -> Option<SessionData> needs { std.sys
     }
 }
 
+/// Whether the store holds anything at all, without decoding it.
+/// `true` does not imply the contents are valid; use `load` for that.
+/// Lets login flows decide "resume or fresh login" cheaply.
+pub fn SessionStore.exists(s: SessionStore) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    match s.kind {
+        .Memory => s.bytes.is_some(),
+        .File => std.sys.Fs.exists(s.path)?,
+        .Sqlite => std.sys.Fs.exists(s.path)?,
+    }
+}
+
 /// Drop any persisted session data.
 pub fn SessionStore.clear(mut s: SessionStore) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
     match s.kind {
@@ -327,6 +342,7 @@ pub fn export_string(data: SessionData) -> str {
 /// Import a string session produced by `export_string`. Strict: exact
 /// prefix, canonical base64url without padding, valid envelope.
 pub fn import_string(text: str) -> Option<SessionData> {
+    if text.len() > STRING_MAX_CHARS { return Option.None }
     if !text.starts_with(STRING_PREFIX) { return Option.None }
     let payload = text[STRING_PREFIX.len()..].clone()
     if payload.is_empty() { return Option.None }
