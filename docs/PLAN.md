@@ -22,6 +22,7 @@ batch. Current `main`: 263 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 257 tests (266 on `batch/entity`), closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 262 tests, closure 1,329 structs / 152 unions/enums.
 batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
+batch. Current `main`: 265 tests, closure 1,291 structs / 150 unions/enums.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
@@ -60,6 +61,7 @@ batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
 - [x] Multi-DC live suite: opt-in unauthenticated probe across DCs (`parse_live_suite_config`/`run_live_suite`/`suite_summary`/`format_suite_report`, `examples/live_multi_dc.blood` with per-DC report and exit codes), offline harness tests; 263 tests.
 - [x] Entity cache + PeerRef (`bloodmt.peer`): bounded LRU cache with SecureMap indexes, username resolution, persistence/session bundle; 266 tests.
 - [x] TL API closure expansion #7: messages sendMultiMedia/sendReaction/views/reactions-list/read-contents/read-mentions/replies/discussion/pinned/unpin-all/deleteHistory, channels getMessages/readHistory/getParticipant/check+updateUsername/exportMessageLink/deleteHistory/toggleSlowMode, help getCdnConfig/getSupport/getTermsOfServiceUpdate/getAppUpdate plus getNearestDc/getConfig builders; 262 tests.
+- [x] Pluggable session store (`bloodmt.session`): `SessionData` envelope (versioned, SHA-256-checksummed, fail-closed decode) behind memory/file `SessionStore`, `bloodmt1:` string sessions and Telethon string-session interop; 265 tests.
 
 ## In progress
 
@@ -68,6 +70,8 @@ batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
 ## Pending (post-1.1 backlog)
 
 - [ ] Full TL API closure beyond current roots.
+- [ ] SQLite-backed `SessionStore` (memory/file/string stores done; needs `bsqlite` dependency + capability grants as its own reviewed batch).
+- [~] Multi-DC live test suite (opt-in unauthenticated probe done).
 - [~] Non-blocking client runtime (see In progress).
 
 ## Gate for every batch

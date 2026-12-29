@@ -1,0 +1,125 @@
+namespace bloodmt.tests
+
+priv fn skey_store(seed: u8) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(((seed.to_u64() + i) % 256u64).to_u8()) }
+    out
+}
+
+priv fn sdata_store() -> bloodmt.session.SessionData {
+    let pool = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+    pool.set_key(2i32, skey_store(1u8))
+    pool.set_key(4i32, skey_store(7u8))
+    let sess = bloodmt.mtproto.Session.new(skey_store(1u8), 777i64, -42i64, 3i64)
+    bloodmt.session.SessionData {
+        pool,
+        home: Option.Some(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, addr: 0x5BB6016Eu32, port: 443u16 }),
+        session: Option.Some(sess),
+        updates: Option.Some(bloodmt.updates.UpdatesState { pts: 11i32, qts: 2i32, seq: 3i32, date: 999i32 }),
+    }
+}
+
+priv fn assert_sdata(back: bloodmt.session.SessionData) {
+    assert back.pool.main_dc == 2i32 && back.pool.media_dc == 4i32
+    assert back.pool.keys.len() == 2u64
+    let home = back.home ?? return
+    assert home.dc_id == 2i32 && home.addr == 0x5BB6016Eu32 && home.port == 443u16
+    let sess = back.session ?? return
+    assert sess.session_id == 777i64 && sess.salt == -42i64 && sess.auth_key.len() == 256u64
+    let upd = back.updates ?? return
+    assert upd.pts == 11i32 && upd.qts == 2i32 && upd.seq == 3i32 && upd.date == 999i32
+}
+
+test "session data envelope roundtrips pool home session and updates" {
+    let encoded = bloodmt.session.encode_data(sdata_store())
+    let back = bloodmt.session.decode_data(encoded) ?? return
+    assert_sdata(back)
+    // Equal data encodes identically (deterministic section order).
+    assert bloodmt.session.encode_data(sdata_store()) == bloodmt.session.encode_data(sdata_store())
+}
+
+test "session data envelope rejects corruption fail-closed" {
+    let good = bloodmt.session.encode_data(sdata_store())
+    assert bloodmt.session.decode_data(good.clone()) is .Some(_)
+    // Every single-byte flip in header, sections and checksum is rejected.
+    for i in 0..good.len() {
+        let bad = good.clone()
+        bad[i] ^= 0xFFu8
+        assert bloodmt.session.decode_data(bad) is .None
+    }
+    // Truncation at any point is rejected.
+    for n in 0..good.len() {
+        assert bloodmt.session.decode_data(good.slice(0u64, n)) is .None
+    }
+    let extra = good.clone()
+    extra.push(0u8)
+    assert bloodmt.session.decode_data(extra) is .None
+    assert bloodmt.session.decode_data([]) is .None
+}
+
+test "memory and file session stores roundtrip and clear" {
+    provide { std.sys.MemFs } {
+        let mem = bloodmt.session.SessionStore.memory()
+        assert mem.load()? is .None
+        mem.save(sdata_store())?
+        assert_sdata(mem.load()? ?? return)
+        mem.clear()?
+        assert mem.load()? is .None
+
+        let file = bloodmt.session.SessionStore.file("/session.bloodmt")
+        assert file.load()? is .None
+        file.save(sdata_store())?
+        assert_sdata(file.load()? ?? return)
+        // Corrupt file content loads as None, never as partial data.
+        std.sys.Fs.write("/session.bloodmt", [1u8, 2u8, 3u8])?
+        assert file.load()? is .None
+        file.save(sdata_store())?
+        file.clear()?
+        assert file.load()? is .None
+    }
+}
+
+test "string session export and import roundtrip" {
+    let text = bloodmt.session.export_string(sdata_store())
+    assert text.starts_with("bloodmt1:")
+    let back = bloodmt.session.import_string(text.clone()) ?? return
+    assert_sdata(back)
+    assert bloodmt.session.import_string("") is .None
+    assert bloodmt.session.import_string("bloodmt1:") is .None
+    assert bloodmt.session.import_string("bloodmt2:AAAA") is .None
+    assert bloodmt.session.import_string("bloodmt1:not!base64") is .None
+    // Tampered payload fails the checksum.
+    let tampered = text.clone()
+    assert bloodmt.session.import_string(tampered.replace("A", "B")) is .None
+}
+
+test "telethon string session import and export are compatible" {
+    // Telethon format: '1' + urlsafe-base64(dc u8, ipv4, port u16 BE, 256-byte key).
+    let text = bloodmt.session.export_telethon_string(sdata_store()) ?? return
+    assert text.len() == 353u64
+    assert text.starts_with("1")
+    let back = bloodmt.session.import_telethon_string(text.clone()) ?? return
+    assert back.pool.main_dc == 2i32
+    let key = back.pool.auth_key(2i32) ?? return
+    assert key == skey_store(1u8)
+    let home = back.home ?? return
+    assert home.dc_id == 2i32 && home.addr == 0x5BB6016Eu32 && home.port == 443u16
+    assert bloodmt.session.import_telethon_string("") is .None
+    assert bloodmt.session.import_telethon_string("2AAAA") is .None
+    assert bloodmt.session.import_telethon_string("1AAAA") is .None
+    // Export requires a home endpoint and its auth key.
+    let bare = bloodmt.session.SessionData.new(2i32, 4i32)
+    assert bloodmt.session.export_telethon_string(bare) is .None
+}
+
+test "session data converts between stores without loss" {
+    provide { std.sys.MemFs } {
+        let mem = bloodmt.session.SessionStore.memory()
+        mem.save(sdata_store())?
+        let file = bloodmt.session.SessionStore.file("/converted.bloodmt")
+        file.save(mem.load()? ?? return)?
+        assert_sdata(file.load()? ?? return)
+        let text = bloodmt.session.export_string(file.load()? ?? return)
+        assert_sdata(bloodmt.session.import_string(text) ?? return)
+    }
+}

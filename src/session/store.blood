@@ -1,0 +1,313 @@
+/// Pluggable session storage: one versioned, checksummed `SessionData`
+/// envelope behind memory and file stores, plus string-session export.
+///
+/// The envelope is the conversion hub between stores: every store reads
+/// and writes the same bytes, so data moves memory -> file -> string
+/// without loss. Decoding is fail-closed: bad magic, unknown version,
+/// unknown or duplicate section, truncation, trailing bytes or a
+/// checksum mismatch all yield `None`, never partial data. The checksum
+/// is an integrity check against corruption, not authentication; session
+/// files and strings contain auth keys and must be protected like
+/// credentials.
+namespace bloodmt.session
+
+const DATA_MAGIC: u32 = 0x424C4D54u32
+const DATA_VERSION: u32 = 1u32
+const DATA_MAX_BYTES: u64 = 1048576u64
+const TAG_POOL: u32 = 1u32
+const TAG_HOME: u32 = 2u32
+const TAG_SESSION: u32 = 3u32
+const TAG_UPDATES: u32 = 4u32
+const STRING_PREFIX: str = "bloodmt1:"
+
+/// Everything needed to resume a client: per-DC auth keys, the home DC
+/// endpoint, the live MTProto session state and the updates state.
+/// `session`/`updates`/`home` are optional so a fresh login (pool only)
+/// and a Telethon string import (pool + home) are representable.
+pub struct SessionData {
+    pub pool: bloodmt.mtproto.SessionPool
+    pub home: Option<bloodmt.mtproto.DcEndpoint> = Option.None
+    pub session: Option<bloodmt.mtproto.Session> = Option.None
+    pub updates: Option<bloodmt.updates.UpdatesState> = Option.None
+}
+
+/// Empty session data for a main/media DC pair, before any login.
+pub fn SessionData.new(main_dc: i32, media_dc: i32) -> SessionData {
+    SessionData { pool: bloodmt.mtproto.SessionPool.new(main_dc, media_dc) }
+}
+
+priv fn write_section(mut w: bloodmt.tl.Writer, tag: u32, payload: Vec<u8>) {
+    w.write_u32(tag)
+    w.write_u32(payload.len().to_u32())
+    w.write_fixed(payload)
+}
+
+/// Encode session data as a versioned, SHA-256-checksummed envelope.
+/// Sections are written in fixed tag order, so equal data encodes to
+/// identical bytes.
+pub fn encode_data(data: SessionData) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(DATA_MAGIC)
+    w.write_u32(DATA_VERSION)
+    let count: u32 = 1u32
+    if data.home.is_some() { count += 1u32 }
+    if data.session.is_some() { count += 1u32 }
+    if data.updates.is_some() { count += 1u32 }
+    w.write_u32(count)
+    write_section(mut w, TAG_POOL, bloodmt.mtproto.encode_pool(data.pool))
+    match data.home {
+        .Some(home) => {
+            let hw = bloodmt.tl.Writer.new()
+            hw.write_i32(home.dc_id)
+            hw.write_u32(home.addr)
+            hw.write_u32(home.port.to_u32())
+            write_section(mut w, TAG_HOME, hw.buf)
+        },
+        .None => (),
+    }
+    match data.session {
+        .Some(sess) => write_section(mut w, TAG_SESSION, bloodmt.mtproto.encode_session_state(sess)),
+        .None => (),
+    }
+    match data.updates {
+        .Some(upd) => write_section(mut w, TAG_UPDATES, bloodmt.updates.encode_state(upd)),
+        .None => (),
+    }
+    let digest = std.crypto.sha256(w.buf.view_of())
+    w.write_fixed(digest)
+    w.buf
+}
+
+priv fn decode_home(payload: [u8]) -> Option<bloodmt.mtproto.DcEndpoint> {
+    if payload.len != 12u64 { return Option.None }
+    let raw: Vec<u8> = Vec.new()
+    for i in 0..payload.len { raw.push(payload[i]) }
+    let r = bloodmt.tl.Reader.new(raw)
+    let parsed: Option<bloodmt.mtproto.DcEndpoint> = try {
+        let dc_id = r.read_i32()?
+        let addr = r.read_u32()?
+        let port = r.read_u32()?
+        if dc_id <= 0i32 || port == 0u32 || port > 65535u32 { fail bloodmt.tl.TlError { at: r.pos } }
+        Option.Some(bloodmt.mtproto.DcEndpoint { dc_id, addr, port: port.to_u16() })
+    } catch { bloodmt.tl.TlError { .. } => Option.None }
+    parsed
+}
+
+/// Decode a session-data envelope; `None` on any corruption (see module
+/// docs). A pool section is required.
+pub fn decode_data(data: [u8]) -> Option<SessionData> {
+    if data.len < 44u64 || data.len > DATA_MAX_BYTES { return Option.None }
+    let body_len = data.len - 32u64
+    let digest = std.crypto.sha256(data[0u64..body_len])
+    for i in 0..32u64 {
+        if digest[i] != data[body_len + i] { return Option.None }
+    }
+    let raw: Vec<u8> = Vec.new()
+    for i in 0..body_len { raw.push(data[i]) }
+    let r = bloodmt.tl.Reader.new(raw)
+    let parsed: Option<SessionData> = try {
+        if r.read_u32()? != DATA_MAGIC { fail bloodmt.tl.TlError { at: 0u64 } }
+        if r.read_u32()? != DATA_VERSION { fail bloodmt.tl.TlError { at: 4u64 } }
+        let count = r.read_u32()?
+        if count == 0u32 || count > 8u32 { fail bloodmt.tl.TlError { at: r.pos } }
+        let pool: Option<bloodmt.mtproto.SessionPool> = Option.None
+        let home: Option<bloodmt.mtproto.DcEndpoint> = Option.None
+        let session: Option<bloodmt.mtproto.Session> = Option.None
+        let updates: Option<bloodmt.updates.UpdatesState> = Option.None
+        let seen: u32 = 0u32
+        let i: u32 = 0u32
+        while i < count {
+            let tag = r.read_u32()?
+            let len = r.read_u32()?
+            if tag == 0u32 || tag > 31u32 { fail bloodmt.tl.TlError { at: r.pos } }
+            let bit = 1u32 << tag
+            if (seen & bit) != 0u32 { fail bloodmt.tl.TlError { at: r.pos } }
+            seen |= bit
+            if len.to_u64() > r.remaining() { fail bloodmt.tl.TlError { at: r.pos } }
+            let payload: Vec<u8> = Vec.new()
+            let j: u64 = 0u64
+            while j < len.to_u64() {
+                payload.push(r.read_u8()?)
+                j += 1u64
+            }
+            if tag == TAG_POOL {
+                pool = bloodmt.mtproto.decode_pool(payload)
+                if pool.is_none() { fail bloodmt.tl.TlError { at: r.pos } }
+            } else if tag == TAG_HOME {
+                home = decode_home(payload)
+                if home.is_none() { fail bloodmt.tl.TlError { at: r.pos } }
+            } else if tag == TAG_SESSION {
+                session = bloodmt.mtproto.decode_session_state(payload)
+                if session.is_none() { fail bloodmt.tl.TlError { at: r.pos } }
+            } else if tag == TAG_UPDATES {
+                updates = bloodmt.updates.decode_state(payload)
+                if updates.is_none() { fail bloodmt.tl.TlError { at: r.pos } }
+            } else {
+                fail bloodmt.tl.TlError { at: r.pos }
+            }
+            i += 1u32
+        }
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let pool_v = match pool {
+            .Some(p) => p,
+            .None => fail bloodmt.tl.TlError { at: r.pos },
+        }
+        Option.Some(SessionData { pool: pool_v, home, session, updates })
+    } catch { bloodmt.tl.TlError { .. } => Option.None }
+    parsed
+}
+
+priv enum StoreKind {
+    Memory
+    File
+}
+
+/// A pluggable session store. Construct with `SessionStore.memory()` or
+/// `SessionStore.file(path)`; both persist the same `SessionData`
+/// envelope. A SQLite-backed store is deferred (see docs/PLAN.md): it
+/// needs a new package dependency and capability grants, which should
+/// land as its own reviewed batch.
+pub struct SessionStore {
+    priv kind: StoreKind
+    priv path: str = ""
+    priv bytes: Option<Vec<u8>> = Option.None
+}
+
+/// In-memory store: keeps the envelope in the store value itself.
+/// Suitable for tests and serverless processes that export a string
+/// session instead of touching disk.
+pub fn SessionStore.memory() -> SessionStore {
+    SessionStore { kind: .Memory }
+}
+
+/// File store: writes the envelope atomically to `path` on save.
+pub fn SessionStore.file(path: str) -> SessionStore {
+    SessionStore { kind: .File, path: path.clone() }
+}
+
+/// Persist session data, replacing any previous contents.
+pub fn SessionStore.save(mut s: SessionStore, data: SessionData) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let encoded = encode_data(data)
+    match s.kind {
+        .Memory => { s.bytes = Option.Some(encoded) },
+        .File => { std.sys.Fs.write_atomic(s.path, encoded.view_of())? },
+    }
+}
+
+/// Load session data, or `None` when the store is empty or its contents
+/// are corrupt. I/O failures other than a missing file still fail.
+pub fn SessionStore.load(s: SessionStore) -> Option<SessionData> needs { std.sys.Fs } fails { std.sys.IoError } {
+    match s.kind {
+        .Memory => match s.bytes {
+            .Some(bytes) => decode_data(bytes),
+            .None => Option.None,
+        },
+        .File => {
+            if !std.sys.Fs.exists(s.path)? { return Option.None }
+            let bytes = std.sys.Fs.read(s.path)?
+            decode_data(bytes)
+        },
+    }
+}
+
+/// Drop any persisted session data.
+pub fn SessionStore.clear(mut s: SessionStore) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    match s.kind {
+        .Memory => { s.bytes = Option.None },
+        .File => {
+            if std.sys.Fs.exists(s.path)? { std.sys.Fs.remove(s.path)? }
+        },
+    }
+}
+
+/// Export as a string session: `bloodmt1:` followed by base64url
+/// (no padding) of the session-data envelope. Contains auth keys;
+/// treat the string as a credential.
+pub fn export_string(data: SessionData) -> str {
+    let out = STRING_PREFIX.clone()
+    out.push(std.enc.base64_str(encode_data(data), .UrlNoPad))
+    out
+}
+
+/// Import a string session produced by `export_string`. Strict: exact
+/// prefix, canonical base64url without padding, valid envelope.
+pub fn import_string(text: str) -> Option<SessionData> {
+    if !text.starts_with(STRING_PREFIX) { return Option.None }
+    let payload = text[STRING_PREFIX.len()..].clone()
+    if payload.is_empty() { return Option.None }
+    let decoded: Option<Vec<u8>> = try {
+        Option.Some(std.enc.base64_decode_vec_with(payload, .UrlNoPad, .Strict)?)
+    } catch { std.Malformed { .. } => Option.None }
+    let bytes = match decoded {
+        .Some(b) => b,
+        .None => return Option.None,
+    }
+    let data = decode_data(bytes) ?? return Option.None
+    // Reject non-canonical encodings (padding, alternate alphabet bits).
+    if export_string(data) != text { return Option.None }
+    Option.Some(data)
+}
+
+/// Export in Telethon's string-session format for interoperability:
+/// `1` + urlsafe-base64(dc_id u8, IPv4 address, port u16 big-endian,
+/// 256-byte auth key). Only the home DC is carried, matching Telethon;
+/// session/updates state and other DC keys are not included.
+/// `None` without a home endpoint and its 256-byte key.
+pub fn export_telethon_string(data: SessionData) -> Option<str> {
+    let home = data.home ?? return Option.None
+    if home.dc_id <= 0i32 || home.dc_id > 255i32 { return Option.None }
+    let key = data.pool.auth_key(home.dc_id) ?? return Option.None
+    if key.len() != 256u64 { return Option.None }
+    let raw: Vec<u8> = Vec.new()
+    raw.push(home.dc_id.to_u8())
+    raw.push(((home.addr >> 24u32) & 0xFFu32).to_u8())
+    raw.push(((home.addr >> 16u32) & 0xFFu32).to_u8())
+    raw.push(((home.addr >> 8u32) & 0xFFu32).to_u8())
+    raw.push((home.addr & 0xFFu32).to_u8())
+    raw.push(((home.port.to_u32() >> 8u32) & 0xFFu32).to_u8())
+    raw.push((home.port.to_u32() & 0xFFu32).to_u8())
+    for i in 0..256u64 { raw.push(key[i]) }
+    let out = "1".clone()
+    out.push(std.enc.base64_str(raw, .Url))
+    Option.Some(out)
+}
+
+/// Import a Telethon string session (IPv4 form, 353 characters).
+/// The result carries the home endpoint and that DC's auth key;
+/// media DC defaults to the home DC. IPv6 Telethon strings are
+/// rejected because `DcEndpoint` is IPv4-only for now.
+pub fn import_telethon_string(text: str) -> Option<SessionData> {
+    if text.len() != 353u64 || !text.starts_with("1") { return Option.None }
+    let payload = text[1u64..].clone()
+    let decoded: Option<Vec<u8>> = try {
+        Option.Some(std.enc.base64_decode_vec_with(payload, .Url, .Strict)?)
+    } catch { std.Malformed { .. } => Option.None }
+    let raw = match decoded {
+        .Some(b) => b,
+        .None => return Option.None,
+    }
+    if raw.len() != 263u64 { return Option.None }
+    let dc_id = raw[0u64].to_i32()
+    if dc_id <= 0i32 { return Option.None }
+    let addr = (raw[1u64].to_u32() << 24u32) | (raw[2u64].to_u32() << 16u32)
+        | (raw[3u64].to_u32() << 8u32) | raw[4u64].to_u32()
+    let port = ((raw[5u64].to_u32() << 8u32) | raw[6u64].to_u32()).to_u16()
+    if port == 0u16 { return Option.None }
+    let key: Vec<u8> = Vec.new()
+    let any_key: bool = false
+    for i in 0..256u64 {
+        key.push(raw[7u64 + i])
+        if raw[7u64 + i] != 0u8 { any_key = true }
+    }
+    if !any_key { return Option.None }
+    let pool = bloodmt.mtproto.SessionPool.new(dc_id, dc_id)
+    pool.set_key(dc_id, key)
+    let data = SessionData {
+        pool,
+        home: Option.Some(bloodmt.mtproto.DcEndpoint { dc_id, addr, port }),
+    }
+    // Reject non-canonical encodings.
+    let roundtrip = export_telethon_string(data) ?? return Option.None
+    if roundtrip != text { return Option.None }
+    Option.Some(data)
+}
