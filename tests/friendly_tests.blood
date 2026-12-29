@@ -306,3 +306,85 @@ test "friendly Client wrappers send forward read typing and fetch by id" {
         assert ok
     }
 }
+
+priv fn fr_serve_friendly2(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xD4u8)?
+        defer conn.close()
+        for i in 0..8u64 {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            if req.body.len() < 4u64 { return false }
+            let payload = if i == 0u64 {
+                let w = bloodmt.tl.Writer.new()
+                w.write_u32(0x1cb5c415u32)
+                w.write_u32(1u32)
+                bloodmt.tl.encode_UserUnion(bloodmt.tl.UserUnion.UserEmpty(bloodmt.tl.UserEmpty { id: 42i64 }), mut w)
+                w.buf
+            } else if i == 3u64 {
+                let w = bloodmt.tl.Writer.new()
+                bloodmt.tl.encode_MessagesAffectedMessages(bloodmt.tl.MessagesAffectedMessages { pts: 9i32, pts_count: 2i32 }, mut w)
+                w.buf
+            } else if i == 7u64 {
+                let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+                msgs.push(fr_msg_empty(77i32))
+                fr_slice_payload(1i32, msgs)
+            } else {
+                let w = bloodmt.tl.Writer.new()
+                bloodmt.tl.encode_UpdatesUnion(bloodmt.tl.UpdatesUnion.UpdatesTooLong(bloodmt.tl.UpdatesTooLong {}), mut w)
+                w.buf
+            }
+            conn.send_rpc_result(req.message_id, payload.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "friendly wrappers get_me reply edit delete pin unpin react search" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(114u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let peer = fr_peer(10i64)
+        let ts = 1_700_000_000_000_000_000u64
+        let ok = scope {
+            let srv = fork { fr_serve_friendly2(dc) }
+            errdefer srv.cancel()
+            let me = client.get_me(ts)?
+            match me {
+                .Ok(v) => match v {
+                    .Some(u) => match u {
+                        .UserEmpty(e) => assert e.id == 42i64,
+                        _ => assert false,
+                    },
+                    .None => assert false,
+                },
+                .Err(_) => assert false,
+            }
+            assert client.reply_message(ts, peer, 5i32, "re", 2i64)? is .Ok { value: .UpdatesTooLong { .. } }
+            assert client.edit_message(ts, peer, 5i32, "edited")? is .Ok { value: .UpdatesTooLong { .. } }
+            let deleted = client.delete_messages(ts, [5i32, 6i32])?
+            match deleted {
+                .Ok(m) => assert m.pts == 9i32 && m.pts_count == 2i32,
+                .Err(_) => assert false,
+            }
+            assert client.pin_message(ts, peer, 5i32)? is .Ok { value: .UpdatesTooLong { .. } }
+            assert client.unpin_message(ts, peer, 5i32)? is .Ok { value: .UpdatesTooLong { .. } }
+            assert client.react(ts, peer, 5i32, "👍")? is .Ok { value: .UpdatesTooLong { .. } }
+            let found = client.search_messages(ts, peer, "hello")?
+            match found {
+                .Ok(v) => match v {
+                    .MessagesMessagesSlice(s) => assert s.count == 1i32 && s.messages.len() == 1u64,
+                    _ => assert false,
+                },
+                .Err(_) => assert false,
+            }
+            srv.join_ok()
+        }
+        assert ok
+    }
+}

@@ -234,3 +234,83 @@ pub fn Client.set_typing(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.Inpu
         },
     }
 }
+
+/// Fetch own account user via users.getUsers(inputUserSelf); None when the
+/// server returns an empty vector.
+pub fn Client.get_me(mut c: Client, timestamp_ns: u64) -> Result<Option<bloodmt.tl.UserUnion>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let ids: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+    ids.push(bloodmt.tl.InputUserUnion.InputUserSelf(bloodmt.tl.InputUserSelf {}))
+    let body = bloodmt.users.get_users(ids)
+    let users = match c.rpc_users_get_users(timestamp_ns, body.view_of())? {
+        .Ok(v) => v,
+        .Err(e) => return Result.Err(e),
+    }
+    if users.len() == 0u64 { return Result.Ok(Option<bloodmt.tl.UserUnion>.None) }
+    Result.Ok(Option.Some(users[0u64].clone()))
+}
+
+/// Reply to a message: send_message with reply_to preset to reply_to_msg_id.
+/// Caller options keep their other fields; an explicit reply_to in options
+/// is replaced.
+pub fn Client.reply_message(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, reply_to_msg_id: i32, message: str, random_id: i64, options: bloodmt.messages.SendMessageOptions = bloodmt.messages.SendMessageOptions {}) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let opts = options
+    opts.reply_to = Option.Some(bloodmt.tl.InputReplyToUnion.InputReplyToMessage(bloodmt.tl.InputReplyToMessage {
+        reply_to_msg_id,
+        top_msg_id: Option.None,
+        reply_to_peer_id: Option.None,
+        quote_text: Option.None,
+        quote_entities: Option.None,
+        quote_offset: Option.None,
+        monoforum_peer_id: Option.None,
+        todo_item_id: Option.None,
+        poll_option: Option.None,
+        quote_rich: Option.None,
+    }))
+    c.send_message(timestamp_ns, peer, message, random_id, opts)?
+}
+
+/// Edit own message text via messages.editMessage.
+pub fn Client.edit_message(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, id: i32, text: str, options: bloodmt.messages.EditMessageOptions = bloodmt.messages.EditMessageOptions {}) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    c.edit_message_text(timestamp_ns, peer, id, text, options)?
+}
+
+/// Delete messages by id via messages.deleteMessages.
+pub fn Client.delete_messages(mut c: Client, timestamp_ns: u64, ids: [i32], revoke: bool = true) -> Result<bloodmt.tl.MessagesAffectedMessages, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    c.delete_messages_by_id(timestamp_ns, ids, revoke)?
+}
+
+/// Pin a message via messages.updatePinnedMessage.
+pub fn Client.pin_message(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, id: i32, silent: bool = false) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.update_pinned_message(peer, id, silent, false, false)
+    c.rpc_messages_update_pinned_message(timestamp_ns, body.view_of())?
+}
+
+/// Unpin a message via messages.updatePinnedMessage with unpin set.
+pub fn Client.unpin_message(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, id: i32) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.update_pinned_message(peer, id, false, true, false)
+    c.rpc_messages_update_pinned_message(timestamp_ns, body.view_of())?
+}
+
+/// React to a message with an emoji via messages.sendReaction; an empty
+/// emoticon clears the reaction.
+pub fn Client.react(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, msg_id: i32, emoticon: str, big: bool = false) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let reaction = if emoticon.len == 0u64 {
+        Option<Vec<bloodmt.tl.ReactionUnion>>.None
+    } else {
+        let bytes: Vec<u8> = Vec.new()
+        for i in 0..emoticon.len { bytes.push(emoticon.byte(i)) }
+        let list: Vec<bloodmt.tl.ReactionUnion> = Vec.new()
+        list.push(bloodmt.tl.ReactionUnion.ReactionEmoji(bloodmt.tl.ReactionEmoji { emoticon: bytes }))
+        Option.Some(list)
+    }
+    let body = bloodmt.messages.send_reaction(peer, msg_id, reaction, big, false)
+    c.rpc_messages_send_reaction(timestamp_ns, body.view_of())?
+}
+
+/// Search messages in a peer via messages.search with Telethon-style
+/// defaults (empty filter, unbounded dates/ids).
+pub fn Client.search_messages(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, query: str, limit: i32 = 100i32, offset_id: i32 = 0i32) -> Result<bloodmt.tl.MessagesMessagesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let filter = bloodmt.tl.MessagesFilterUnion.InputMessagesFilterEmpty(bloodmt.tl.InputMessagesFilterEmpty {})
+    let body = bloodmt.messages.search(peer, query, filter, 0i32, 0i32, offset_id, 0i32, limit, 0i32, 0i32)
+    c.rpc_messages_search(timestamp_ns, body.view_of())?
+}

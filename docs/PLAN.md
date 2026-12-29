@@ -50,6 +50,7 @@ batch. Current `main`: 366 tests, closure 1,329 structs / 152 unions/enums, pinn
 - [x] TL API closure expansion #6: channels full/admin/banned/admin-log/discussion, account authorizations/notify settings, contacts statuses/block, help.getAppConfig; 257 tests.
 - [x] Parallel download with fileref recovery: `parallel_download_file` (width - 1 concurrency, per-worker CDN redirect/reupload, final hash verification, FILE_REFERENCE_EXPIRED recovery via refreshed location); 267 tests.
 - [x] QR login flow: pure state machine plus blocking export/poll/import drivers with DC migrate and SRP 2FA handoff; 262 tests.
+- [x] Friendly API expansion: get_me/reply/edit/delete/pin/unpin/react/search wrappers.
 - [x] Friendly API layer: IterBuffer-style message/dialog item iterators with limit-aware paging and collect-with-total, send/forward/read/typing/fetch-by-id wrappers; 262 tests.
 - [x] Concurrent pooled invoke first slice: actor-owned session, bounded submit queue with linear reply handles, container batching, msg_id correlation, bad_msg resend-once, disconnect resolution, `invoke_pooled` with width-1 worker cap; 265 tests.
 - [x] Typed event dispatch: `bloodmt.events` builds typed events (new/edit/delete, callback, inline, raw escape hatch) from TL updates and runtime batches, data filters, handler service with Stop propagation and non-fatal errors, recorder test layer; 266 tests.
