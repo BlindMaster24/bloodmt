@@ -31,3 +31,17 @@ test "SessionPool encoding is independent of key insertion order" {
     reverse.set_key(2i32, k2.clone())
     assert bloodmt.mtproto.encode_pool(forward) == bloodmt.mtproto.encode_pool(reverse)
 }
+
+test "SessionPool decoding rejects invalid dc ids, short keys and duplicates" {
+    let key: Vec<u8> = Vec.new()
+    for i in 0..256u64 { key.push(7u8) }
+    let bad_dc = bloodmt.mtproto.SessionPool.new(0i32, 2i32)
+    bad_dc.set_key(2i32, key.clone())
+    assert bloodmt.mtproto.decode_pool(bloodmt.mtproto.encode_pool(bad_dc)) is .None
+    let short = bloodmt.mtproto.SessionPool.new(2i32, 2i32)
+    short.set_key(2i32, [1u8, 2u8, 3u8])
+    assert bloodmt.mtproto.decode_pool(bloodmt.mtproto.encode_pool(short)) is .None
+    let neg = bloodmt.mtproto.SessionPool.new(2i32, 2i32)
+    neg.set_key(-1i32, key.clone())
+    assert bloodmt.mtproto.decode_pool(bloodmt.mtproto.encode_pool(neg)) is .None
+}

@@ -10,7 +10,7 @@
 namespace bloodmt.auth
 
 /// State of a QR login attempt.
-@derive(std.Show)
+// No Show derive: carries secrets (tokens/hashes).
 pub enum QrLoginState {
     Start
     Waiting { token: Vec<u8>, expires: i32 }
@@ -21,7 +21,7 @@ pub enum QrLoginState {
 }
 
 /// Events fed into the QR login state machine.
-@derive(std.Show)
+// No Show derive: carries secrets (tokens/hashes).
 pub enum QrLoginEvent {
     Begin
     TokenExported { data: Vec<u8> }
@@ -31,7 +31,7 @@ pub enum QrLoginEvent {
 }
 
 /// What the caller should do next after a QR login step.
-@derive(std.Show)
+// No Show derive: carries secrets (tokens/hashes).
 pub enum QrLoginAction {
     ExportToken
     ShowToken { token: Vec<u8>, expires: i32 }
@@ -42,7 +42,7 @@ pub enum QrLoginAction {
 }
 
 /// Outcome of the blocking QR login drivers.
-@derive(std.Show)
+// No Show derive: carries secrets (tokens/hashes).
 pub enum QrLoginOutcome {
     Waiting { token: Vec<u8>, expires: i32 }
     Migrate { dc_id: i32, token: Vec<u8> }

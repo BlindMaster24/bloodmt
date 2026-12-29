@@ -91,6 +91,7 @@ pub fn decode_pool(data: [u8]) -> Option<SessionPool> {
         if r.read_u32()? != POOL_VERSION { fail bloodmt.tl.TlError { at: 0u64 } }
         let main_dc = r.read_i32()?
         let media_dc = r.read_i32()?
+        if main_dc <= 0i32 || media_dc <= 0i32 { fail bloodmt.tl.TlError { at: r.pos } }
         let count = r.read_u32()?
         if count > 64u64 { fail bloodmt.tl.TlError { at: r.pos } }
         let pool = SessionPool.new(main_dc, media_dc)
@@ -98,6 +99,7 @@ pub fn decode_pool(data: [u8]) -> Option<SessionPool> {
         while i < count {
             let dc_id = r.read_i32()?
             let key = r.read_tl_bytes()?
+            if dc_id <= 0i32 || key.len() != 256u64 || pool.has_key(dc_id) { fail bloodmt.tl.TlError { at: r.pos } }
             pool.set_key(dc_id, key)
             i += 1u64
         }

@@ -48,7 +48,7 @@ pub enum AuthNextCodeType {
 }
 
 /// Decoded auth.SentCode metadata.
-@derive(std.Show)
+// No Show derive: carries secrets (tokens/hashes).
 pub struct AuthSentCodeInfo {
     pub phone_code_hash: str
     pub code_type: AuthCodeChannel
@@ -59,7 +59,7 @@ pub struct AuthSentCodeInfo {
 }
 
 /// Result of request_code/sign_in/check_password_login/login_with_code.
-@derive(std.Show)
+// No Show derive: carries secrets (tokens/hashes).
 pub enum AuthOutcome {
     Authorized {
         user_id: i64,
