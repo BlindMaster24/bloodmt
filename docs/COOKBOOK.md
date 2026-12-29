@@ -458,3 +458,19 @@ let first_page = dialogs.next_page(mut client, timestamp_ns)? ?? return
 ```
 
 Build/run the offline demo: `blood build bloodmt.examples.demo_flow.main -o demo_flow` then run the binary.
+
+## Parallel multi-part upload over independent client sessions
+
+```blood
+let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+specs.push(bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: port_a, auth_key: key_a, session_id: 900i64, salt: 17i64, time_offset_seconds: 0i64 })
+specs.push(bloodmt.RpcWorkerSpec { addr: 0x7f000001u32, port: port_b, auth_key: key_b, session_id: 901i64, salt: 17i64, time_offset_seconds: 0i64 })
+let outcome = bloodmt.parallel_upload_file(specs, data, 1024u32, file_id, timestamp_ns)
+match outcome {
+    .Uploaded { parts, big, .. } => { /* uploaded */ }
+    .Failed { worker, part, reason } => { /* retry part */ }
+    _ => { /* invalid plan/workers */ }
+}
+```
+
+Requires `provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks }` in tests/mains; every spec must use a distinct session id and independent connection.

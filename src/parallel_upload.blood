@@ -1,0 +1,199 @@
+/// Optional concurrent multi-part upload on std.tasks with independent client connections.
+namespace bloodmt
+
+/// Connection/session specification for one concurrent worker; each worker owns its own Client.
+@derive(std.Show)
+pub struct RpcWorkerSpec {
+    pub addr: u32
+    pub port: u16
+    pub auth_key: Vec<u8>
+    pub session_id: i64
+    pub salt: i64
+    pub time_offset_seconds: i64
+}
+
+/// Per-part failure reason for parallel uploads.
+@derive(std.Show, std.Eq)
+pub enum ParallelPartError {
+    ConnectFailed
+    NoResponse
+    Rpc { error: bloodmt.mtproto.RpcCallError }
+    Rejected
+    MalformedBool
+    InvalidRequest
+    Incomplete
+}
+
+/// Structured outcome of parallel_upload_file.
+@derive(std.Show)
+pub enum ParallelUploadOutcome {
+    Uploaded { file_id: i64, parts: u32, total_bytes: u64, big: bool, concurrency: u32 }
+    InvalidPlan
+    InvalidWorkers
+    Failed { worker: u32, part: u32, reason: ParallelPartError }
+}
+
+priv fn pu_workers_valid(specs: Vec<RpcWorkerSpec>) -> bool {
+    if specs.len() == 0u64 { return false }
+    for i in 0..specs.len() {
+        let s = specs[i].clone()
+        if s.port == 0u16 || s.auth_key.len() == 0u64 { return false }
+        for j in 0..i {
+            if specs[j].session_id == s.session_id { return false }
+        }
+    }
+    true
+}
+
+@derive(std.Show)
+priv struct PuWorkerReport {
+    worker: u32
+    complete: bool
+    completed: u32
+    failed_part: u32
+    error: Option<ParallelPartError>
+}
+
+priv fn pu_part_bytes(data: [u8], part_size: u32, part: u32, total_parts: u32) -> Vec<u8> {
+    let start = part.to_u64() * part_size.to_u64()
+    let end_raw = start + part_size.to_u64()
+    let end = if end_raw < data.len { end_raw } else { data.len }
+    let out: Vec<u8> = Vec.new()
+    let _ = total_parts
+    if start >= data.len { return out }
+    for i in start..end { out.push(data[i]) }
+    out
+}
+
+priv fn pu_upload_part(mut c: bloodmt.Client, timestamp_ns: u64, file_id: i64, big: bool, total_parts: u32, part: u32, data: [u8], part_size: u32) -> Option<ParallelPartError> needs { std.sys.Net } {
+    let raw = pu_part_bytes(data, part_size, part, total_parts)
+    if raw.len() == 0u64 { return Option.Some(ParallelPartError.InvalidRequest) }
+    let body_opt: Option<Vec<u8>> = if big {
+        bloodmt.upload.save_big_file_part(file_id, part.to_i32(), total_parts.to_i32(), raw.view_of())
+    } else {
+        bloodmt.upload.save_file_part(file_id, part.to_i32(), raw.view_of())
+    }
+    let body = match body_opt {
+        .Some(v) => v,
+        .None => return Option.Some(ParallelPartError.InvalidRequest),
+    }
+    let outcome = try {
+        match c.rpc(timestamp_ns, body.view_of())? {
+            .None => Option.Some(ParallelPartError.NoResponse),
+            .Some(r) => match r {
+                .Err(error) => Option.Some(ParallelPartError.Rpc { error }),
+                .Ok(payload) => match bloodmt.decode_rpc_bool(payload.view_of()) {
+                    .Ok(true) => Option.None,
+                    .Ok(false) => Option.Some(ParallelPartError.Rejected),
+                    .Err(_) => Option.Some(ParallelPartError.MalformedBool),
+                },
+            },
+        }
+    } catch {
+        std.sys.IoError { .. } => Option.Some(ParallelPartError.NoResponse),
+        bloodmt.tl.TlError { .. } => Option.Some(ParallelPartError.InvalidRequest),
+    }
+    outcome
+}
+
+priv fn pu_worker(spec: RpcWorkerSpec, worker: u32, active_workers: u32, file_id: i64, big: bool, total_parts: u32, data: [u8], part_size: u32, timestamp_ns: u64) -> PuWorkerReport needs { std.sys.Net } {
+    let connected_opt: Option<bloodmt.Client> = try {
+        Option.Some(bloodmt.Client.connect(spec.addr, spec.port, spec.auth_key, spec.session_id, spec.salt, spec.time_offset_seconds)?)
+    } catch {
+        std.sys.IoError { .. } => Option<bloodmt.Client>.None,
+    }
+    let client = match connected_opt {
+        .Some(c) => c,
+        .None => return PuWorkerReport { worker, complete: false, completed: 0u32, failed_part: worker, error: Option.Some(ParallelPartError.ConnectFailed) },
+    }
+    defer client.close()
+    let completed = 0u32
+    let part = worker
+    while part < total_parts {
+        match pu_upload_part(mut client, timestamp_ns, file_id, big, total_parts, part, data, part_size) {
+            .Some(err) => return PuWorkerReport { worker, complete: false, completed, failed_part: part, error: Option.Some(err) },
+            .None => completed += 1u32,
+        }
+        part += active_workers
+    }
+    PuWorkerReport { worker, complete: true, completed, failed_part: 0u32, error: Option.None }
+}
+
+/// Upload a file's parts concurrently across independent workers (specs.len bounds concurrency).
+///
+/// Each worker opens its own Client/session; worker specs must have unique session ids and valid
+/// ports/auth keys. Parts are assigned round-robin per worker and results are aggregated in
+/// deterministic part order. Requires std.tasks.Tasks (PoolTasks) and std.sys.Net.
+pub fn parallel_upload_file(specs: Vec<RpcWorkerSpec>, data: [u8], part_size: u32, file_id: i64, timestamp_ns: u64, policy: bloodmt.upload.UploadPolicy = bloodmt.upload.UploadPolicy {}) -> ParallelUploadOutcome needs { std.tasks.Tasks, std.sys.Net } {
+    if !pu_workers_valid(specs) { return ParallelUploadOutcome.InvalidWorkers }
+    let plan = match bloodmt.upload.new_upload_plan(data, part_size) {
+        .Some(p) => p,
+        .None => return ParallelUploadOutcome.InvalidPlan,
+    }
+    if !bloodmt.upload.upload_plan_valid(plan) { return ParallelUploadOutcome.InvalidPlan }
+    let total_parts = plan.parts.len().to_u32()
+    let big = plan.needs_big(policy)
+    let total_bytes = plan.total_bytes()
+    let active = if specs.len() < total_parts.to_u64() { specs.len().to_u32() } else { total_parts }
+    let collected = std.tasks.run_workers(active.to_u64(), |worker_index: u64| -> PuWorkerReport {
+        let wi = worker_index.to_u32()
+        let spec = specs[worker_index].clone()
+        pu_worker(spec, wi, active, file_id, big, total_parts, data, part_size, timestamp_ns)
+    })
+    // Deterministic order by worker index.
+    let sorted: Vec<PuWorkerReport> = Vec.new()
+    for i in 0..collected.len() {
+        let rep = collected[i].clone()
+        sorted.push(rep)
+        let k = sorted.len() - 1u64
+        while k > 0u64 {
+            let a = sorted[k - 1u64].clone()
+            let b = sorted[k].clone()
+            if a.worker <= b.worker { break }
+            sorted[k - 1u64] = b
+            sorted[k] = a
+        }
+    }
+    let best_worker = 0u32
+    let best_part = 0u32
+    let best_err: Option<ParallelPartError> = Option.None
+    let completed_total = 0u32
+    for i in 0..sorted.len() {
+        let r = sorted[i].clone()
+        completed_total += r.completed
+        match r.error.clone() {
+            .Some(err) => {
+                let replace = match best_err.clone() {
+                    .None => true,
+                    .Some(_) => r.failed_part < best_part,
+                }
+                if replace {
+                    best_worker = r.worker
+                    best_part = r.failed_part
+                    best_err = Option.Some(err)
+                }
+            }
+            .None => {
+                if !r.complete {
+                    let replace = match best_err.clone() {
+                        .None => true,
+                        .Some(_) => r.failed_part < best_part,
+                    }
+                    if replace {
+                        best_worker = r.worker
+                        best_part = r.failed_part
+                        best_err = Option.Some(ParallelPartError.Incomplete)
+                    }
+                }
+            }
+        }
+    }
+    match best_err {
+        .Some(err) => return ParallelUploadOutcome.Failed { worker: best_worker, part: best_part, reason: err },
+        .None => {}
+    }
+    if completed_total != total_parts {
+        return ParallelUploadOutcome.Failed { worker: 0u32, part: 0u32, reason: ParallelPartError.Incomplete }
+    }
+    ParallelUploadOutcome.Uploaded { file_id, parts: total_parts, total_bytes, big, concurrency: active }
+}

@@ -1,0 +1,205 @@
+namespace bloodmt.tests
+
+priv fn cu_data(n: u64, seed: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < n {
+        out.push(((i + seed * 17u64) % 251u64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn cu_slice(data: [u8], start: u64, end: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let i = start
+    while i < end {
+        out.push(data[i])
+        i += 1u64
+    }
+    out
+}
+
+priv fn cu_equals(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn cu_bool_bytes(value: bool) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(if value { 0x997275b5u32 } else { 0xbc799737u32 })
+    w.buf
+}
+
+priv fn cu_closed_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+    let l = std.sys.Net.listen(std.sys.SocketAddr.localhost(0u16), std.sys.ListenOptions { backlog: 4 })?
+    let p = try { std.sys.Net.local_port(l)? } catch { err => { std.sys.Net.close_quiet(move l); fail err } }
+    std.sys.Net.close_quiet(move l)
+    p
+}
+
+priv fn cu_serve_worker(dc: bloodmt.test.FakeDc, file_id: i64, data: [u8], part_size: u32, worker: u32, active: u32, expect_big: bool) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xD1u8)?
+        defer conn.close()
+        let total_parts = ((data.len + part_size.to_u64() - 1u64) / part_size.to_u64()).to_i32()
+        let ok_bytes = cu_bool_bytes(true)
+        let part = worker
+        while part < total_parts.to_u32() {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            let r = bloodmt.tl.Reader.new(req.body.clone())
+            let start = part.to_u64() * part_size.to_u64()
+            let end = if start + part_size.to_u64() < data.len { start + part_size.to_u64() } else { data.len }
+            let expected = cu_slice(data, start, end)
+            if expect_big {
+                let q = bloodmt.tl.decode_UploadSaveBigFilePart(mut r)?
+                if r.remaining() != 0u64 || q.file_id != file_id || q.file_part != part.to_i32() || q.file_total_parts != total_parts || !cu_equals(q.bytes.view_of(), expected.view_of()) { return false }
+            } else {
+                let q = bloodmt.tl.decode_UploadSaveFilePart(mut r)?
+                if r.remaining() != 0u64 || q.file_id != file_id || q.file_part != part.to_i32() || !cu_equals(q.bytes.view_of(), expected.view_of()) { return false }
+            }
+            conn.send_rpc_result(req.message_id, ok_bytes.view_of())?
+            part += active
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn cu_serve_reject(dc: bloodmt.test.FakeDc, file_id: i64, fail_part: i32) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xD2u8)?
+        defer conn.close()
+        let ok_bytes = cu_bool_bytes(true)
+        let bad_bytes = cu_bool_bytes(false)
+        let part = 0i32
+        while part < 3i32 {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            let r = bloodmt.tl.Reader.new(req.body.clone())
+            let q = bloodmt.tl.decode_UploadSaveFilePart(mut r)?
+            if r.remaining() != 0u64 || q.file_id != file_id || q.file_part != part { return false }
+            if part == fail_part {
+                conn.send_rpc_result(req.message_id, bad_bytes.view_of())?
+                return true
+            }
+            conn.send_rpc_result(req.message_id, ok_bytes.view_of())?
+            part += 1i32
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn cu_spec(port: u16, auth: [u8], session_id: i64) -> bloodmt.RpcWorkerSpec {
+    bloodmt.RpcWorkerSpec {
+        addr: 0x7f000001u32,
+        port,
+        auth_key: cu_slice(auth, 0u64, auth.len),
+        session_id,
+        salt: 17i64,
+        time_offset_seconds: 0i64,
+    }
+}
+
+test "parallel_upload_file uploads small parts across independent workers" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(111u8)
+        let data = cu_data(2500u64, 3u64)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc0.close()
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 901i64, 17i64)?
+        defer dc1.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(cu_spec(dc0.port, auth.view_of(), 900i64))
+        specs.push(cu_spec(dc1.port, auth.view_of(), 901i64))
+        let (outcome, ok0, ok1) = scope {
+            let srv0 = fork { cu_serve_worker(dc0, 42i64, data.view_of(), 1024u32, 0u32, 2u32, false) }
+            errdefer srv0.cancel()
+            let srv1 = fork { cu_serve_worker(dc1, 42i64, data.view_of(), 1024u32, 1u32, 2u32, false) }
+            errdefer srv1.cancel()
+            let out = bloodmt.parallel_upload_file(specs, data.view_of(), 1024u32, 42i64, 1_700_000_000_000_000_000u64)
+            let a = srv0.join_ok()
+            let b = srv1.join_ok()
+            (out, a, b)
+        }
+        assert ok0 && ok1
+        match outcome {
+            .Uploaded { file_id, parts, total_bytes, big, concurrency } => assert file_id == 42i64 && parts == 3u32 && total_bytes == 2500u64 && !big && concurrency == 2u32,
+            _ => assert false,
+        }
+    }
+}
+
+test "parallel_upload_file selects saveBigFilePart under UploadPolicy" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(112u8)
+        let data = cu_data(3000u64, 4u64)
+        let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc0.close()
+        let dc1 = bloodmt.test.FakeDc.bind(auth.view_of(), 901i64, 17i64)?
+        defer dc1.close()
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(cu_spec(dc0.port, auth.view_of(), 900i64))
+        specs.push(cu_spec(dc1.port, auth.view_of(), 901i64))
+        let policy = bloodmt.upload.UploadPolicy { small_max_bytes: 1024u64 }
+        let (outcome, ok0, ok1) = scope {
+            let srv0 = fork { cu_serve_worker(dc0, 43i64, data.view_of(), 1024u32, 0u32, 2u32, true) }
+            errdefer srv0.cancel()
+            let srv1 = fork { cu_serve_worker(dc1, 43i64, data.view_of(), 1024u32, 1u32, 2u32, true) }
+            errdefer srv1.cancel()
+            let out = bloodmt.parallel_upload_file(specs, data.view_of(), 1024u32, 43i64, 1_700_000_000_000_000_000u64, policy)
+            let a = srv0.join_ok()
+            let b = srv1.join_ok()
+            (out, a, b)
+        }
+        assert ok0 && ok1
+        match outcome {
+            .Uploaded { file_id, parts, total_bytes, big, concurrency } => assert file_id == 43i64 && parts == 3u32 && total_bytes == 3000u64 && big && concurrency == 2u32,
+            _ => assert false,
+        }
+    }
+}
+
+test "parallel_upload_file validates specs plans and reports failures" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(113u8)
+        let data = cu_data(2500u64, 5u64)
+        let empty: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        assert bloodmt.parallel_upload_file(empty, data.view_of(), 1024u32, 44i64, 1u64) is .InvalidWorkers
+        let dc_a = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_a.close()
+        let dup: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        dup.push(cu_spec(dc_a.port, auth.view_of(), 900i64))
+        dup.push(cu_spec(dc_a.port, auth.view_of(), 900i64))
+        assert bloodmt.parallel_upload_file(dup, data.view_of(), 1024u32, 44i64, 1u64) is .InvalidWorkers
+        let specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        specs.push(cu_spec(dc_a.port, auth.view_of(), 900i64))
+        assert bloodmt.parallel_upload_file(specs, data.view_of(), 0u32, 44i64, 1u64) is .InvalidPlan
+        let dead_port = cu_closed_port()?
+        let dead_specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        dead_specs.push(cu_spec(dead_port, auth.view_of(), 900i64))
+        assert bloodmt.parallel_upload_file(dead_specs, data.view_of(), 1024u32, 44i64, 1u64) is .Failed { worker: 0u32, part: 0u32, reason: .ConnectFailed }
+        let dc_reject = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc_reject.close()
+        let reject_specs: Vec<bloodmt.RpcWorkerSpec> = Vec.new()
+        reject_specs.push(cu_spec(dc_reject.port, auth.view_of(), 900i64))
+        let (outcome, server_ok) = scope {
+            let srv = fork { cu_serve_reject(dc_reject, 44i64, 1i32) }
+            errdefer srv.cancel()
+            let out = bloodmt.parallel_upload_file(reject_specs, data.view_of(), 1024u32, 44i64, 1_700_000_000_000_000_000u64)
+            let ok = srv.join_ok()
+            (out, ok)
+        }
+        assert server_ok
+        assert outcome is .Failed { worker: 0u32, part: 1u32, reason: .Rejected }
+    }
+}

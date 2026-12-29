@@ -98,3 +98,6 @@ src/client*.blood                      transport + session convenience clients
 - Crypto and networking are built on Blood's pre-alpha stack and have not undergone external auditing.
 - Secrets (auth keys, session state, message keys) must never be logged; persistence helpers write files atomically.
 - WSS relies on Blood's pre-alpha `pkg/http`/`pkg/tls` WebSocket and TLS 1.3 implementations; they are unaudited and must not be treated as production-grade. 2FA/SRP-6a helpers are implemented and tested but remain cryptographically unaudited.
+## Concurrent upload design
+
+`src/parallel_upload.blood` provides an opt-in blocking concurrent helper over `std.tasks.run_workers`. Workers are bounded by the caller-provided `RpcWorkerSpec` list (one independent connection/session each, unique session ids enforced); no linear `Client` is shared and input bytes are read-only. Parts are statically assigned round-robin and every part is sent at most once. The result is aggregated deterministically in worker/part order (lowest failing part wins), with structured `ParallelUploadOutcome`/`ParallelPartError` values so failures do not require exceptions. On single-threaded task layers workers execute inline and produce the same outcome.
