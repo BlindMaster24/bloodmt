@@ -27,7 +27,7 @@ blood build bloodmt.examples.hello.main -o hello
 ./hello
 ```
 
-Expected output: `hello from bloodmt (MTProto layer 237)`.
+Expected output: `hello from bloodmt (MTProto layer 238)`.
 
 ## 3. How the layers fit together
 

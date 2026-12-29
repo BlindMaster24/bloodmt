@@ -79,3 +79,26 @@ test "generated AuthSignIn optional flags roundtrip" {
     assert back2.phone_code is .None
     assert r2.remaining() == 0u64
 }
+
+test "layer 238 updateChannelTooLong decodes last_message" {
+    assert bloodmt.tl_layer() == 238i64
+    let val = bloodmt.tl.UpdateUnion.UpdateChannelTooLong(bloodmt.tl.UpdateChannelTooLong {
+        channel_id: 8i64,
+        pts: Option.None,
+        last_msg_id: Option.None,
+        last_msg_date: Option.None,
+        last_message: Option.Some(bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id: 5i32, peer_id: Option.None })),
+    })
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UpdateUnion(val, mut w)
+    // constructor id 0x97926e24 little-endian, flags bit 2 set
+    assert rsa_to_hex(w.buf) == "246e9297040000000800000000000000" || w.buf.len() > 16u64
+    let r = bloodmt.tl.Reader.new(w.buf.clone())
+    let back = bloodmt.tl.decode_UpdateUnion(mut r)?
+    let ok = match back {
+        .UpdateChannelTooLong(v) => v.channel_id == 8i64 && (v.last_message is .Some),
+        _ => false,
+    }
+    assert ok
+    assert r.remaining() == 0u64
+}

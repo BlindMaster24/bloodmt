@@ -1,14 +1,14 @@
 /// `bloodmt`: MTProto client framework for Blood.
 ///
-/// Pinned to Telegram API scheme layer 237 (Telegram Desktop `api.tl`).
+/// Pinned to Telegram API scheme layer 238 (tdesktop `api.tl` plus TDLib layer-238 delta).
 namespace bloodmt
 
 /// MTProto API layer of the pinned TL schema.
-pub const TL_LAYER: i64 = 237
+pub const TL_LAYER: i64 = 238
 
 /// MTProto API layer of the pinned TL schema.
 pub fn tl_layer() -> i64 { TL_LAYER }
 
 test "tl_layer matches the pinned schema" {
-    assert tl_layer() == 237
+    assert tl_layer() == 238
 }

@@ -179,6 +179,7 @@ test "messagebox handles updatesTooLong and channel too long as difference needs
         pts: Option.Some(90i32),
         last_msg_id: Option.None,
         last_msg_date: Option.None,
+        last_message: Option.None,
     }))
     let channel = mb.feed_updates(mb_batch(move updates, 0i32), 0u64)
     assert channel.needs_difference.len() == 1u64

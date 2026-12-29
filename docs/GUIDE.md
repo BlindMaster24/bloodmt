@@ -1,6 +1,6 @@
 # bloodmt guide
 
-Complete public API walkthrough for `bloodmt` on Blood 0.0.26 (TL layer 237). See [GETTING_STARTED.md](GETTING_STARTED.md), [COOKBOOK.md](COOKBOOK.md) and [TESTING.md](TESTING.md) for companion guides.
+Complete public API walkthrough for `bloodmt` on Blood 0.0.26 (TL layer 238). See [GETTING_STARTED.md](GETTING_STARTED.md), [COOKBOOK.md](COOKBOOK.md) and [TESTING.md](TESTING.md) for companion guides.
 
 ## 1. TL codecs
 
@@ -131,7 +131,7 @@ client.close()
 - `bloodmt.ObfuscatedClient` uses `ObfuscatedTransport` (connect takes a 64-byte `random` array).
 - `bloodmt.WssClient.connect(url, auth_key, session_id, salt, time_offset_seconds, extra_headers, protocol, config)` pairs a `Session` with `WssTransport` and exposes `send_body`, `receive_events`, `rpc` and `close`; it needs the same host services as `WssTransport`.
 - All three expose `send_body`, `receive_events`, `rpc` and `close`. `rpc(timestamp_ns, body)` waits for the matching `RpcResult`/`RpcError` (up to 32 packets) and returns `Option<Result<Vec<u8>, RpcCallError>>` on plain TCP, obfuscated2 and WebSocket alike.
-- `bloodmt.tl_layer()` returns the pinned layer (`237`).
+- `bloodmt.tl_layer()` returns the pinned layer (`238`).
 ## 9. Upload and download helpers
 
 `bloodmt.upload` provides pure transfer planning plus TL builders:

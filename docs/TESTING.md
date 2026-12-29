@@ -69,7 +69,7 @@ dispatch, pinned to Blood 0.0.26. Documentation-only changes skip CI via
 3. `blood check`
 4. `blood test`
 5. `blood lint` (the local finish gate uses `blood lint --format=compact`)
-6. Build and run the `hello` example, checking `hello from bloodmt (MTProto layer 237)`. CI does not build `demo_flow` or `live_test_dc`; those are manual checks.
+6. Build and run the `hello` example, checking `hello from bloodmt (MTProto layer 238)`. CI does not build `demo_flow` or `live_test_dc`; those are manual checks.
 
 A separate `cache-prune.yml` workflow prunes Actions caches daily at 09:00 UTC
 to the newest three entries.

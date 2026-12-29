@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Pinned TL schema bumped 237 -> 238 (TDLib `48b4c4b` delta on tdesktop base): `updateChannelTooLong#97926e24` with optional `last_message`, `walletStakingInfo#d90a0d4a` with staking profit fields; `TL_LAYER` is now 238. Advertising 237 while decoding 238 (or vice versa) would fail on the new constructor id.
+
 ### Fixed
 - Crypto audit: server-direction MTProto `msg_key` now uses `auth_key[96..128]` (was the client slice, breaking server-message authentication against real servers); `msg_key` takes a `client` direction parameter. DH handshake validation now requires a 2048-bit safe prime and a valid generator, and the derived auth_key is padded to exactly 256 bytes. Telegram RSA rejects blocks at/above the modulus and exponents <= 1; SRP server verification rejects client `A` outside `(1, p)`; `mod_pow` rejects negative exponents and non-positive moduli and normalizes negative bases; `CtrStream.new` rejects non-32-byte keys at construction. Six regression tests in `tests/crypto_audit_tests.blood`; handshake test vectors regenerated on a real safe prime.
 

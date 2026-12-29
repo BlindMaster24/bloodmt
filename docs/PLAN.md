@@ -1,6 +1,6 @@
 # bloodmt development plan
 
-Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 237 (tdesktop `0828b3c1`). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
+Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 238 (tdesktop `0828b3c1`). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
 
 ## Done
 

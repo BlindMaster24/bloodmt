@@ -10,5 +10,5 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 }
 
 test "hello names the pinned layer" {
-    assert message() == "hello from bloodmt (MTProto layer 237)"
+    assert message() == "hello from bloodmt (MTProto layer 238)"
 }
