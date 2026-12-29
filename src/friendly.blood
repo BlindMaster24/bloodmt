@@ -1,0 +1,236 @@
+/// Friendly blocking API layer over builders, typed RPC and paginators.
+///
+/// Item iterators buffer one page at a time (IterBuffer-style): `next`
+/// yields buffered items without network I/O and fetches the next page only
+/// when the buffer drains. A failed fetch leaves buffer and cursor
+/// untouched, so the caller can retry the same `next` call. An optional
+/// total limit caps how many items the iterator yields and shrinks the
+/// final page request to what is still needed.
+namespace bloodmt
+
+priv fn fr_page_size(page_limit: i32, left: Option<u64>) -> i32 {
+    match left {
+        .None => page_limit,
+        .Some(n) => if n < page_limit.to_u64() { n.to_i32() } else { page_limit },
+    }
+}
+
+/// Collected result of MessageIter.collect: items plus server total and side entities.
+@derive(std.Show)
+pub struct TotalMessages {
+    pub messages: Vec<bloodmt.tl.MessageUnion>
+    pub total: Option<i32>
+    pub chats: Vec<bloodmt.tl.ChatUnion>
+    pub users: Vec<bloodmt.tl.UserUnion>
+}
+
+/// Item iterator over messages.getHistory, buffering one page at a time.
+pub struct MessageIter {
+    pub paginator: HistoryPaginator
+    pub buffer: Vec<bloodmt.tl.MessageUnion>
+    pub index: u64
+    pub left: Option<u64>
+    pub total: Option<i32>
+    pub chats: Vec<bloodmt.tl.ChatUnion>
+    pub users: Vec<bloodmt.tl.UserUnion>
+}
+
+/// Create a message iterator; page_limit must be 1..=100 and limit, when
+/// given, caps the total number of yielded messages.
+pub fn MessageIter.new(peer: bloodmt.tl.InputPeerUnion, page_limit: i32 = 100i32, limit: Option<u64> = Option.None, max_id: i32 = 0i32, min_id: i32 = 0i32) -> Option<MessageIter> {
+    let paginator = match HistoryPaginator.new(peer, page_limit, max_id, min_id) {
+        .Some(p) => p,
+        .None => return Option<MessageIter>.None,
+    }
+    let buffer: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    Option.Some(MessageIter { paginator, buffer, index: 0u64, left: limit, total: Option.None, chats, users })
+}
+
+/// Yield the next message, fetching a page only when the buffer is drained.
+/// Returns None at the end (server exhausted or limit reached). On error the
+/// buffer and cursor are unchanged, so retrying `next` is safe.
+pub fn MessageIter.next(mut it: MessageIter, mut c: Client, timestamp_ns: u64) -> Result<Option<bloodmt.tl.MessageUnion>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    if it.index >= it.buffer.len() {
+        match it.left {
+            .Some(0u64) => return Result.Ok(Option<bloodmt.tl.MessageUnion>.None),
+            _ => {}
+        }
+        if it.paginator.done { return Result.Ok(Option<bloodmt.tl.MessageUnion>.None) }
+        it.paginator.limit = fr_page_size(it.paginator.limit, it.left)
+        let page = match it.paginator.next_page(mut c, timestamp_ns)? {
+            .Ok(p) => p,
+            .Err(e) => return Result.Err(e),
+        }
+        match page.count {
+            .Some(n) => it.total = Option.Some(n),
+            .None => {}
+        }
+        it.chats = page.chats
+        it.users = page.users
+        it.buffer = page.messages
+        it.index = 0u64
+        if it.buffer.len() == 0u64 { return Result.Ok(Option<bloodmt.tl.MessageUnion>.None) }
+    }
+    let item = it.buffer[it.index].clone()
+    it.index += 1u64
+    match it.left {
+        .Some(n) => it.left = Option.Some(n - 1u64),
+        .None => {}
+    }
+    Result.Ok(Option.Some(item))
+}
+
+/// Drain the iterator into TotalMessages with the last seen server total.
+pub fn MessageIter.collect(mut it: MessageIter, mut c: Client, timestamp_ns: u64) -> Result<TotalMessages, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let messages: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    loop {
+        match it.next(mut c, timestamp_ns)? {
+            .Err(e) => return Result.Err(e),
+            .Ok(maybe) => match maybe {
+                .None => break,
+                .Some(m) => messages.push(m),
+            },
+        }
+    }
+    Result.Ok(TotalMessages { messages, total: it.total, chats: it.chats.clone(), users: it.users.clone() })
+}
+
+/// Collected result of DialogIter.collect: dialogs plus total and side entities.
+@derive(std.Show)
+pub struct TotalDialogs {
+    pub dialogs: Vec<bloodmt.tl.DialogUnion>
+    pub total: Option<i32>
+    pub messages: Vec<bloodmt.tl.MessageUnion>
+    pub chats: Vec<bloodmt.tl.ChatUnion>
+    pub users: Vec<bloodmt.tl.UserUnion>
+}
+
+/// Item iterator over messages.getDialogs, buffering one page at a time.
+pub struct DialogIter {
+    pub paginator: DialogPaginator
+    pub buffer: Vec<bloodmt.tl.DialogUnion>
+    pub index: u64
+    pub left: Option<u64>
+    pub total: Option<i32>
+    pub messages: Vec<bloodmt.tl.MessageUnion>
+    pub chats: Vec<bloodmt.tl.ChatUnion>
+    pub users: Vec<bloodmt.tl.UserUnion>
+}
+
+/// Create a dialog iterator; page_limit must be 1..=100 and limit, when
+/// given, caps the total number of yielded dialogs.
+pub fn DialogIter.new(page_limit: i32 = 100i32, limit: Option<u64> = Option.None, exclude_pinned: bool = false, folder_id: Option<i32> = Option.None) -> Option<DialogIter> {
+    let paginator = match DialogPaginator.new(page_limit, exclude_pinned, folder_id) {
+        .Some(p) => p,
+        .None => return Option<DialogIter>.None,
+    }
+    let buffer: Vec<bloodmt.tl.DialogUnion> = Vec.new()
+    let messages: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    Option.Some(DialogIter { paginator, buffer, index: 0u64, left: limit, total: Option.None, messages, chats, users })
+}
+
+/// Yield the next dialog, fetching a page only when the buffer is drained.
+/// Returns None at the end (server exhausted or limit reached). On error the
+/// buffer and cursor are unchanged, so retrying `next` is safe.
+pub fn DialogIter.next(mut it: DialogIter, mut c: Client, timestamp_ns: u64) -> Result<Option<bloodmt.tl.DialogUnion>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    if it.index >= it.buffer.len() {
+        match it.left {
+            .Some(0u64) => return Result.Ok(Option<bloodmt.tl.DialogUnion>.None),
+            _ => {}
+        }
+        if it.paginator.done { return Result.Ok(Option<bloodmt.tl.DialogUnion>.None) }
+        it.paginator.limit = fr_page_size(it.paginator.limit, it.left)
+        let page = match it.paginator.next_page(mut c, timestamp_ns)? {
+            .Ok(p) => p,
+            .Err(e) => return Result.Err(e),
+        }
+        match page.count {
+            .Some(n) => it.total = Option.Some(n),
+            .None => {}
+        }
+        it.messages = page.messages
+        it.chats = page.chats
+        it.users = page.users
+        it.buffer = page.dialogs
+        it.index = 0u64
+        if it.buffer.len() == 0u64 { return Result.Ok(Option<bloodmt.tl.DialogUnion>.None) }
+    }
+    let item = it.buffer[it.index].clone()
+    it.index += 1u64
+    match it.left {
+        .Some(n) => it.left = Option.Some(n - 1u64),
+        .None => {}
+    }
+    Result.Ok(Option.Some(item))
+}
+
+/// Drain the iterator into TotalDialogs with the last seen server total.
+pub fn DialogIter.collect(mut it: DialogIter, mut c: Client, timestamp_ns: u64) -> Result<TotalDialogs, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let dialogs: Vec<bloodmt.tl.DialogUnion> = Vec.new()
+    loop {
+        match it.next(mut c, timestamp_ns)? {
+            .Err(e) => return Result.Err(e),
+            .Ok(maybe) => match maybe {
+                .None => break,
+                .Some(d) => dialogs.push(d),
+            },
+        }
+    }
+    Result.Ok(TotalDialogs { dialogs, total: it.total, messages: it.messages.clone(), chats: it.chats.clone(), users: it.users.clone() })
+}
+
+/// Friendly send: messages.sendMessage returning typed Updates.
+pub fn Client.send_message(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, message: str, random_id: i64, options: bloodmt.messages.SendMessageOptions = bloodmt.messages.SendMessageOptions {}) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    c.send_text_message(timestamp_ns, peer, message, random_id, options)?
+}
+
+/// Friendly history iterator over a peer; see MessageIter.
+pub fn Client.get_messages(c: Client, peer: bloodmt.tl.InputPeerUnion, page_limit: i32 = 100i32, limit: Option<u64> = Option.None, max_id: i32 = 0i32, min_id: i32 = 0i32) -> Option<MessageIter> {
+    let _ = c
+    MessageIter.new(peer, page_limit, limit, max_id, min_id)
+}
+
+/// Friendly dialog iterator; see DialogIter.
+pub fn Client.iter_dialogs(c: Client, page_limit: i32 = 100i32, limit: Option<u64> = Option.None, exclude_pinned: bool = false, folder_id: Option<i32> = Option.None) -> Option<DialogIter> {
+    let _ = c
+    DialogIter.new(page_limit, limit, exclude_pinned, folder_id)
+}
+
+/// Fetch specific messages by input selectors via messages.getMessages.
+pub fn Client.fetch_messages_by_id(mut c: Client, timestamp_ns: u64, ids: Vec<bloodmt.tl.InputMessageUnion>) -> Result<bloodmt.tl.MessagesMessagesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.get_messages(ids)
+    c.rpc_messages_get_messages(timestamp_ns, body.view_of())?
+}
+
+/// Forward messages via messages.forwardMessages; None result means the
+/// builder rejected empty or mismatched ids/random_ids before any RPC.
+pub fn Client.forward_messages(mut c: Client, timestamp_ns: u64, from_peer: bloodmt.tl.InputPeerUnion, ids: [i32], random_ids: [i64], to_peer: bloodmt.tl.InputPeerUnion, options: bloodmt.messages.ForwardMessagesOptions = bloodmt.messages.ForwardMessagesOptions {}) -> Option<Result<bloodmt.tl.UpdatesUnion, TypedRpcError>> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = match bloodmt.messages.forward_messages(from_peer, ids, random_ids, to_peer, options) {
+        .Some(b) => b,
+        .None => return Option<Result<bloodmt.tl.UpdatesUnion, TypedRpcError>>.None,
+    }
+    Option.Some(c.rpc_messages_forward_messages(timestamp_ns, body.view_of())?)
+}
+
+/// Mark history read up to max_id via messages.readHistory.
+pub fn Client.read_history(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, max_id: i32) -> Result<bloodmt.tl.MessagesAffectedMessages, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.read_history(peer, max_id)
+    c.rpc_messages_read_history(timestamp_ns, body.view_of())?
+}
+
+/// Send a typing action via messages.setTyping, returning the Bool result.
+pub fn Client.set_typing(mut c: Client, timestamp_ns: u64, peer: bloodmt.tl.InputPeerUnion, action: bloodmt.tl.SendMessageActionUnion, top_msg_id: Option<i32> = Option.None) -> Result<bool, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let body = bloodmt.messages.set_typing(peer, action, top_msg_id)
+    let maybe = c.rpc(timestamp_ns, body.view_of())?
+    match maybe {
+        .None => Result.Err(TypedRpcError.NoResponse),
+        .Some(r) => match r {
+            .Err(error) => Result.Err(TypedRpcError.RpcError { error }),
+            .Ok(payload) => decode_rpc_bool(payload.view_of()),
+        },
+    }
+}

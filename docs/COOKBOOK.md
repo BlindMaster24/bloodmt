@@ -460,6 +460,14 @@ while !history.done {
 }
 let dialogs = bloodmt.DialogPaginator.new(20i32) ?? return
 let first_page = dialogs.next_page(mut client, timestamp_ns)? ?? return
+
+// Friendly item iterators buffer one page at a time; limit caps the total.
+let messages = client.get_messages(peer, 20i32, Option.Some(50u64)) ?? return
+let total = messages.collect(mut client, timestamp_ns)? ?? return
+// total.messages / total.total / total.chats / total.users
+let dialog_iter = client.iter_dialogs(20i32) ?? return
+let next_dialog = dialog_iter.next(mut client, timestamp_ns)? ?? return
+let sent_friendly = client.send_message(timestamp_ns, peer, "hello", random_id)?
 ```
 
 Build/run the offline demo: `blood build bloodmt.examples.demo_flow.main -o demo_flow` then run the binary.

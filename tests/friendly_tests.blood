@@ -1,0 +1,308 @@
+namespace bloodmt.tests
+
+priv fn fr_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 5i64 })
+}
+
+priv fn fr_msg_empty(id: i32) -> bloodmt.tl.MessageUnion {
+    bloodmt.tl.MessageUnion.MessageEmpty(bloodmt.tl.MessageEmpty { id, peer_id: Option.None })
+}
+
+priv fn fr_slice_payload(count: i32, msgs: Vec<bloodmt.tl.MessageUnion>) -> Vec<u8> {
+    let topics: Vec<bloodmt.tl.ForumTopicUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesMessagesUnion(bloodmt.tl.MessagesMessagesUnion.MessagesMessagesSlice(bloodmt.tl.MessagesMessagesSlice {
+        inexact: false,
+        count,
+        next_rate: Option.None,
+        offset_id_offset: Option.None,
+        search_flood: Option.None,
+        messages: msgs.clone(),
+        topics,
+        chats,
+        users,
+    }), mut w)
+    w.buf
+}
+
+priv fn fr_dialog(peer_user_id: i64, top_message: i32) -> bloodmt.tl.DialogUnion {
+    let notify = bloodmt.tl.PeerNotifySettings {
+        show_previews: Option.None,
+        silent: Option.None,
+        mute_until: Option.None,
+        ios_sound: Option.None,
+        android_sound: Option.None,
+        other_sound: Option.None,
+        stories_muted: Option.None,
+        stories_hide_sender: Option.None,
+        stories_ios_sound: Option.None,
+        stories_android_sound: Option.None,
+        stories_other_sound: Option.None,
+    }
+    bloodmt.tl.DialogUnion.Dialog(bloodmt.tl.Dialog {
+        pinned: false,
+        unread_mark: false,
+        view_forum_as_messages: false,
+        spam: false,
+        peer: bloodmt.tl.PeerUnion.PeerUser(bloodmt.tl.PeerUser { user_id: peer_user_id }),
+        top_message,
+        read_inbox_max_id: 0i32,
+        read_outbox_max_id: 0i32,
+        unread_count: 0i32,
+        unread_mentions_count: 0i32,
+        unread_reactions_count: 0i32,
+        unread_poll_votes_count: 0i32,
+        notify_settings: notify,
+        pts: Option.None,
+        draft: Option.None,
+        folder_id: Option.None,
+        ttl_period: Option.None,
+    })
+}
+
+priv fn fr_dialog_slice_payload(count: i32, dialogs: Vec<bloodmt.tl.DialogUnion>) -> Vec<u8> {
+    let topics: Option<Vec<bloodmt.tl.ForumTopicUnion>> = Option.None
+    let messages: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesDialogsUnion(bloodmt.tl.MessagesDialogsUnion.MessagesDialogsSlice(bloodmt.tl.MessagesDialogsSlice {
+        count,
+        topics,
+        dialogs: dialogs.clone(),
+        messages,
+        chats,
+        users,
+    }), mut w)
+    w.buf
+}
+
+priv fn fr_serve_messages(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xD1u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let q1 = bloodmt.tl.decode_MessagesGetHistory(mut r1)?
+        if r1.remaining() != 0u64 || q1.offset_id != 0i32 || q1.limit != 2i32 { return false }
+        let msgs1: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        msgs1.push(fr_msg_empty(30i32))
+        msgs1.push(fr_msg_empty(29i32))
+        conn.send_rpc_result(req1.message_id, fr_slice_payload(10i32, msgs1).view_of())?
+        let req2 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let q2 = bloodmt.tl.decode_MessagesGetHistory(mut r2)?
+        // Limit-aware: only one item is still needed, so the page request shrinks to 1.
+        if r2.remaining() != 0u64 || q2.offset_id != 29i32 || q2.limit != 1i32 { return false }
+        let msgs2: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+        msgs2.push(fr_msg_empty(28i32))
+        conn.send_rpc_result(req2.message_id, fr_slice_payload(10i32, msgs2).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn fr_serve_dialogs_retry(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xD2u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        conn.send_rpc_error(req1.message_id, 500i32, "TIMEOUT")?
+        let req2 = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let q2 = bloodmt.tl.decode_MessagesGetDialogs(mut r2)?
+        // The failed fetch must not move the cursor: the retry asks from the start.
+        if r2.remaining() != 0u64 || q2.offset_id != 0i32 || q2.limit != 2i32 { return false }
+        let d1: Vec<bloodmt.tl.DialogUnion> = Vec.new()
+        d1.push(fr_dialog(42i64, 100i32))
+        d1.push(fr_dialog(43i64, 90i32))
+        conn.send_rpc_result(req2.message_id, fr_dialog_slice_payload(2i32, d1).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn fr_serve_wrappers(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xD3u8)?
+        defer conn.close()
+        let expected = [0xfef48f62u32, 0x13704a7cu32, 0x0e306d3au32, 0x58943ee2u32, 0x63c66506u32]
+        for i in 0..expected.len() {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            let rr = bloodmt.tl.Reader.new(req.body.clone())
+            if rr.read_u32()? != expected[i] { return false }
+            let payload = if i == 2u64 {
+                let w = bloodmt.tl.Writer.new()
+                bloodmt.tl.encode_MessagesAffectedMessages(bloodmt.tl.MessagesAffectedMessages { pts: 7i32, pts_count: 1i32 }, mut w)
+                w.buf
+            } else if i == 3u64 {
+                let w = bloodmt.tl.Writer.new()
+                w.write_u32(0x997275b5u32)
+                w.buf
+            } else if i == 4u64 {
+                let msgs: Vec<bloodmt.tl.MessageUnion> = Vec.new()
+                msgs.push(fr_msg_empty(11i32))
+                fr_slice_payload(1i32, msgs)
+            } else {
+                let w = bloodmt.tl.Writer.new()
+                bloodmt.tl.encode_UpdatesUnion(bloodmt.tl.UpdatesUnion.UpdatesTooLong(bloodmt.tl.UpdatesTooLong {}), mut w)
+                w.buf
+            }
+            conn.send_rpc_result(req.message_id, payload.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "MessageIter collect honors limit, shrinks last page and reports total" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(111u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        assert bloodmt.MessageIter.new(fr_peer(1i64), 0i32) is .None
+        let it = client.get_messages(fr_peer(1i64), 2i32, Option.Some(3u64)) ?? return
+        let ts = 1_700_000_000_000_000_000u64
+        let ok = scope {
+            let srv = fork { fr_serve_messages(dc) }
+            errdefer srv.cancel()
+            let total = match it.collect(mut client, ts)? {
+                .Ok(v) => v,
+                .Err(_) => {
+                    assert false
+                    bloodmt.TotalMessages { messages: Vec.new(), total: Option.None, chats: Vec.new(), users: Vec.new() }
+                }
+            }
+            assert total.total == Option.Some(10i32) && total.messages.len() == 3u64
+            match total.messages[0u64].clone() {
+                .MessageEmpty(m) => assert m.id == 30i32,
+                _ => assert false,
+            }
+            match total.messages[2u64].clone() {
+                .MessageEmpty(m) => assert m.id == 28i32,
+                _ => assert false,
+            }
+            // Limit reached: further next calls end without another RPC.
+            let after = it.next(mut client, ts)?
+            assert after is .Ok { value: .None }
+            (srv.join_ok(), total.messages.len())
+        }
+        assert ok.0 && ok.1 == 3u64
+    }
+}
+
+test "DialogIter next retries after RPC error without moving cursor" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(112u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let it = client.iter_dialogs(2i32) ?? return
+        let ts = 1_700_000_000_000_000_000u64
+        let ok = scope {
+            let srv = fork { fr_serve_dialogs_retry(dc) }
+            errdefer srv.cancel()
+            let failed = it.next(mut client, ts)?
+            let mapped = match failed {
+                .Err(error) => match error {
+                    .RpcError { error: rpc } => rpc.code == 500i32 && rpc.message == "TIMEOUT",
+                    _ => false,
+                },
+                .Ok(_) => false,
+            }
+            assert mapped && it.index == 0u64 && it.buffer.len() == 0u64 && !it.paginator.done
+            let first = match it.next(mut client, ts)? {
+                .Ok(v) => v,
+                .Err(_) => {
+                    assert false
+                    Option<bloodmt.tl.DialogUnion>.None
+                }
+            }
+            match first {
+                .Some(d) => match d {
+                    .Dialog(v) => assert v.top_message == 100i32,
+                    _ => assert false,
+                },
+                .None => assert false,
+            }
+            let second = match it.next(mut client, ts)? {
+                .Ok(v) => v,
+                .Err(_) => {
+                    assert false
+                    Option<bloodmt.tl.DialogUnion>.None
+                }
+            }
+            match second {
+                .Some(d) => match d {
+                    .Dialog(v) => assert v.top_message == 90i32,
+                    _ => assert false,
+                },
+                .None => assert false,
+            }
+            let end = it.next(mut client, ts)?
+            assert end is .Ok { value: .None }
+            assert it.total == Option.Some(2i32)
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
+
+test "friendly Client wrappers send forward read typing and fetch by id" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(113u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let peer = fr_peer(10i64)
+        let ts = 1_700_000_000_000_000_000u64
+        // Builder rejection happens before any RPC.
+        assert client.forward_messages(ts, peer, [1i32], [1i64, 2i64], peer)? is .None
+        let ok = scope {
+            let srv = fork { fr_serve_wrappers(dc) }
+            errdefer srv.cancel()
+            let sent = client.send_message(ts, peer, "hello", 1i64)?
+            assert sent is .Ok { value: .UpdatesTooLong { .. } }
+            let forwarded: Result<bloodmt.tl.UpdatesUnion, bloodmt.TypedRpcError> = match client.forward_messages(ts, peer, [5i32], [9i64], peer)? {
+                .Some(v) => v,
+                .None => {
+                    assert false
+                    Result.Err(bloodmt.TypedRpcError.NoResponse)
+                }
+            }
+            assert forwarded is .Ok { value: .UpdatesTooLong { .. } }
+            let read = client.read_history(ts, peer, 5i32)?
+            match read {
+                .Ok(m) => assert m.pts == 7i32 && m.pts_count == 1i32,
+                .Err(_) => assert false,
+            }
+            let action = bloodmt.tl.SendMessageActionUnion.SendMessageTypingAction(bloodmt.tl.SendMessageTypingAction {})
+            let typing = client.set_typing(ts, peer, action)?
+            assert typing is .Ok { value: true }
+            let ids: Vec<bloodmt.tl.InputMessageUnion> = Vec.new()
+            ids.push(bloodmt.tl.InputMessageUnion.InputMessageID(bloodmt.tl.InputMessageID { id: 11i32 }))
+            let fetched = client.fetch_messages_by_id(ts, ids)?
+            match fetched {
+                .Ok(v) => match v {
+                    .MessagesMessagesSlice(s) => assert s.count == 1i32 && s.messages.len() == 1u64,
+                    _ => assert false,
+                },
+                .Err(_) => assert false,
+            }
+            srv.join_ok()
+        }
+        assert ok
+    }
+}

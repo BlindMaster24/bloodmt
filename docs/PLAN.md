@@ -23,6 +23,7 @@ batch. Current `main`: 257 tests (266 on `batch/entity`), closure 1,291 structs 
 batch. Current `main`: 262 tests, closure 1,329 structs / 152 unions/enums.
 batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 265 tests, closure 1,291 structs / 150 unions/enums.
+batch. Current `main`: 262 tests, closure 1,291 structs / 150 unions/enums.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
@@ -56,6 +57,7 @@ batch. Current `main`: 265 tests, closure 1,291 structs / 150 unions/enums.
 - [x] TL API closure expansion #6: channels full/admin/banned/admin-log/discussion, account authorizations/notify settings, contacts statuses/block, help.getAppConfig; 257 tests.
 - [x] Parallel download with fileref recovery: `parallel_download_file` (width - 1 concurrency, per-worker CDN redirect/reupload, final hash verification, FILE_REFERENCE_EXPIRED recovery via refreshed location); 267 tests.
 - [x] QR login flow: pure state machine plus blocking export/poll/import drivers with DC migrate and SRP 2FA handoff; 262 tests.
+- [x] Friendly API layer: IterBuffer-style message/dialog item iterators with limit-aware paging and collect-with-total, send/forward/read/typing/fetch-by-id wrappers; 262 tests.
 - [x] Handshake correctness fixes: `HandshakeResult.server_time` carries the ServerDHInnerData value, `dh_gen_retry`/`dh_gen_fail` fail closed instead of finishing with a dead key, `encode_pool` writes keys sorted by DC id; 259 tests.
 - [x] Difference recovery completeness: `recover_updates` resumes from persisted pts/qts/date/seq with per-batch persistence, account/channel TooLong advances and persists pts (dialog pts), persisted-state validation, `unsafe_rpc_next_step` reconciliation; 264 tests.
 - [x] Multi-DC live suite: opt-in unauthenticated probe across DCs (`parse_live_suite_config`/`run_live_suite`/`suite_summary`/`format_suite_report`, `examples/live_multi_dc.blood` with per-DC report and exit codes), offline harness tests; 263 tests.
