@@ -8,6 +8,8 @@ pub enum AuthStage {
     SignIn
     GetPassword
     CheckPassword
+    ExportLoginToken
+    ImportLoginToken
 }
 
 /// Typed auth flow failures.

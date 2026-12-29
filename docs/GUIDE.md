@@ -63,6 +63,7 @@ All return encoded TL payloads ready for wrapping in a session request:
 - `log_out()`, `reset_authorizations()`
 - `check_password(srp_id, A, M1)`
 - QR/login tokens: `export_login_token(api_id, api_hash, except_ids)`, `import_login_token(token)`, `accept_login_token(token)`; `decode_login_token(data)` returns the typed `AuthLoginTokenUnion` (`AuthLoginToken`, `AuthLoginTokenMigrateTo`, `AuthLoginTokenSuccess`).
+- QR login flow: pure `QrLoginState` machine via `qr_login_step(state, event)` (Begin/LoginTokenUpdate -> ExportToken, waiting -> ShowToken, migrate -> ImportToken, `SESSION_PASSWORD_NEEDED` -> CheckPassword), plus blocking drivers `qr_login_once`/`qr_login_poll`/`qr_login_import` returning `QrLoginOutcome` (Waiting/Migrate/PasswordNeeded/Done/Failed); supply password + `random_a` to complete SRP 2FA automatically.
 - Password recovery: `request_password_recovery()`, `recover_password(code, new_settings)`, `check_recovery_password(code)`; `decode_password_recovery(data)` returns `AuthPasswordRecovery { email_pattern }`.
 
 ### 2FA password helpers

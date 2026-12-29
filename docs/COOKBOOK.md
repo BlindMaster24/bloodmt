@@ -232,19 +232,22 @@ let step2 = bloodmt.updates.apply_channel_difference(payload)
 ## QR login token flow
 
 ```blood
-let body = bloodmt.auth.export_login_token(api_id, api_hash, [])
-// send through Client.rpc and decode the auth.LoginToken result:
-let token = bloodmt.auth.decode_login_token(payload.view_of()) ?? return
-match token {
-    .AuthLoginToken(wait) => {
-        // render wait.token as QR code, poll export_login_token again before wait.expires
+let outcome = bloodmt.auth.qr_login_poll(mut client, timestamp_ns, api_id, api_hash, [], password, random_a, 30u32)?
+match outcome {
+    .Waiting { token, expires } => {
+        // render token as QR code (tg://login?token=...), poll again before expires
     }
-    .AuthLoginTokenMigrateTo(migrate) => {
-        // reconnect to migrate.dc_id and import with bloodmt.auth.import_login_token(migrate.token)
+    .Migrate { dc_id, token } => {
+        // reconnect to dc_id, then:
+        let done = bloodmt.auth.qr_login_import(mut migrated_client, timestamp_ns, token.view_of(), password, random_a)?
     }
-    .AuthLoginTokenSuccess(_) => {
+    .PasswordNeeded => {
+        // 2FA required: retry with password + random_a, or call check_password_login
+    }
+    .Done { outcome } => {
         // login complete; use accept_login_token(token) when approving a QR on another device
     }
+    .Failed { error } => {}
 }
 ```
 

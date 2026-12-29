@@ -44,6 +44,7 @@ are the current `main` totals (264 tests; 1,291 structs / 150 unions/enums).
 are the current `main` totals (267 tests; 1,291 structs / 150 unions/enums).
 are the current `main` totals (263 tests; 1,291 structs / 150 unions/enums).
 are the current `main` totals (262 tests; 1,329 structs / 152 unions/enums).
+are the current `main` totals (262 tests; 1,291 structs / 150 unions/enums).
 
 - [x] SRP-6a (2FA) password flow: `account.getPassword`, SRP computations, `auth.checkPassword`, blocking login orchestration with typed outcomes and server-side SRP validation helpers.
 - [x] WSS transport: `WssTransport`/`WssClient` over pinned `pkg/http` `WsConn` (raw binary WebSocket MTProto packets, TLS 1.3 `wss://`, fail-closed defaults, loopback tests).

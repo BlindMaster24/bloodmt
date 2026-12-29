@@ -1,0 +1,218 @@
+namespace bloodmt.tests
+
+priv fn qr_bytes(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len() { out.push(s.byte(i)) }
+    out
+}
+
+priv fn qr_equals(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
+priv fn qr_waiting(token: str, expires: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthLoginToken(bloodmt.tl.AuthLoginToken { expires, token: qr_bytes(token) }, mut w)
+    w.buf
+}
+
+priv fn qr_migrate(dc_id: i32, token: str) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthLoginTokenMigrateTo(bloodmt.tl.AuthLoginTokenMigrateTo { dc_id, token: qr_bytes(token) }, mut w)
+    w.buf
+}
+
+priv fn qr_success(user_id: i64) -> Vec<u8> {
+    let auth = bloodmt.tl.AuthAuthorization {
+        setup_password_required: false,
+        otherwise_relogin_days: Option.None,
+        tmp_sessions: Option.None,
+        future_auth_token: Option.None,
+        user: bloodmt.tl.UserUnion.UserEmpty(bloodmt.tl.UserEmpty { id: user_id }),
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AuthLoginTokenSuccess(
+        bloodmt.tl.AuthLoginTokenSuccess { authorization: bloodmt.tl.AuthAuthorizationUnion.AuthAuthorization(auth) },
+        mut w,
+    )
+    w.buf
+}
+
+test "qr login state machine waits migrates and completes" {
+    let state = bloodmt.auth.QrLoginState.Start
+    let action = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.Begin)
+    assert action is .ExportToken
+    let action2 = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.TokenExported { data: qr_waiting("tok-1", 1_700_000_030i32) })
+    match action2 {
+        .ShowToken { token, expires } => assert qr_equals(token.view_of(), qr_bytes("tok-1").view_of()) && expires == 1_700_000_030i32,
+        _ => assert false,
+    }
+    assert state is .Waiting { expires: 1_700_000_030i32, .. }
+    // Scan notification: re-export to learn the result.
+    let action3 = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.LoginTokenUpdate)
+    assert action3 is .ExportToken
+    let action4 = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.TokenExported { data: qr_migrate(4i32, "tok-mig") })
+    match action4 {
+        .ImportToken { dc_id, token } => assert dc_id == 4i32 && qr_equals(token.view_of(), qr_bytes("tok-mig").view_of()),
+        _ => assert false,
+    }
+    assert state is .Migrating { dc_id: 4i32, .. }
+    let action5 = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.TokenImported { data: qr_success(4242i64) })
+    match action5 {
+        .Done { outcome } => assert outcome is .Authorized { user_id: 4242i64, .. },
+        _ => assert false,
+    }
+    assert state is .Authorized { user_id: 4242i64, .. }
+    // Terminal states ignore further events.
+    let action6 = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.Begin)
+    assert action6 is .Done { .. }
+}
+
+test "qr login state machine hands off to password and fails closed" {
+    let state = bloodmt.auth.QrLoginState.Start
+    let _ = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.Begin)
+    let err = bloodmt.mtproto.RpcCallError { code: 400i32, message: "SESSION_PASSWORD_NEEDED" }
+    let action = bloodmt.auth.qr_login_step(mut state, bloodmt.auth.QrLoginEvent.RpcFailed { error: err })
+    assert action is .CheckPassword
+    assert state is .PasswordNeeded
+    let state2 = bloodmt.auth.QrLoginState.Start
+    let _ = bloodmt.auth.qr_login_step(mut state2, bloodmt.auth.QrLoginEvent.Begin)
+    let bad = bloodmt.tl.Writer.new()
+    bad.write_u32(0x11223344u32)
+    let action2 = bloodmt.auth.qr_login_step(mut state2, bloodmt.auth.QrLoginEvent.TokenExported { data: bad.buf })
+    match action2 {
+        .Failed { error } => assert error is .Malformed { stage: .ExportLoginToken },
+        _ => assert false,
+    }
+    assert state2 is .Failed { .. }
+    let state3 = bloodmt.auth.QrLoginState.Start
+    let _ = bloodmt.auth.qr_login_step(mut state3, bloodmt.auth.QrLoginEvent.Begin)
+    let err3 = bloodmt.mtproto.RpcCallError { code: 400i32, message: "AUTH_TOKEN_EXPIRED" }
+    let action3 = bloodmt.auth.qr_login_step(mut state3, bloodmt.auth.QrLoginEvent.RpcFailed { error: err3 })
+    match action3 {
+        .Failed { error } => match error {
+            .Rpc { stage, error: rpc } => assert stage == bloodmt.auth.AuthStage.ExportLoginToken && rpc.message == "AUTH_TOKEN_EXPIRED",
+            _ => assert false,
+        },
+        _ => assert false,
+    }
+}
+
+priv fn qr_serve_export_then_migrate(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x91u8)?
+        defer conn.close()
+        let req1 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r1 = bloodmt.tl.Reader.new(req1.body.clone())
+        let q1 = bloodmt.tl.decode_AuthExportLoginToken(mut r1)?
+        if r1.remaining() != 0u64 || q1.api_id != 1234i32 { return false }
+        conn.send_rpc_result(req1.message_id, qr_waiting("tok-wait", 1_700_000_030i32).view_of())?
+        let req2 = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r2 = bloodmt.tl.Reader.new(req2.body.clone())
+        let _q2 = bloodmt.tl.decode_AuthExportLoginToken(mut r2)?
+        if r2.remaining() != 0u64 { return false }
+        conn.send_rpc_result(req2.message_id, qr_migrate(2i32, "tok-mig").view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn qr_serve_import_success(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x92u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let q = bloodmt.tl.decode_AuthImportLoginToken(mut r)?
+        if r.remaining() != 0u64 || !qr_equals(q.token.view_of(), qr_bytes("tok-mig").view_of()) { return false }
+        conn.send_rpc_result(req.message_id, qr_success(5151i64).view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+priv fn qr_serve_password_needed(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x93u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? {
+            .Some(r) => r,
+            .None => return false,
+        }
+        conn.send_rpc_error(req.message_id, 400i32, "SESSION_PASSWORD_NEEDED")?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "qr login poll exports waits then reports migrate over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(91u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let (outcome, server_ok) = scope {
+            let srv = fork { qr_serve_export_then_migrate(dc) }
+            errdefer srv.cancel()
+            let result = bloodmt.auth.qr_login_poll(mut client, 1_700_000_000_000_000_000u64, 1234i32, "hash-x", [], Option.None, [], 4u32)?
+            let ok = srv.join_ok()
+            (result, ok)
+        }
+        assert server_ok
+        match outcome {
+            .Migrate { dc_id, token } => assert dc_id == 2i32 && qr_equals(token.view_of(), qr_bytes("tok-mig").view_of()),
+            _ => assert false,
+        }
+        // Import on the migrated DC completes the login.
+        let dc2 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc2.close()
+        let client2 = bloodmt.Client.connect(0x7f000001u32, dc2.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client2.close()
+        let (outcome2, server_ok2) = scope {
+            let srv2 = fork { qr_serve_import_success(dc2) }
+            errdefer srv2.cancel()
+            let result = bloodmt.auth.qr_login_import(mut client2, 1_700_000_000_000_000_000u64, qr_bytes("tok-mig").view_of(), Option.None, [])?
+            let ok = srv2.join_ok()
+            (result, ok)
+        }
+        assert server_ok2
+        match outcome2 {
+            .Done { outcome: inner } => assert inner is .Authorized { user_id: 5151i64, .. },
+            _ => assert false,
+        }
+        // SESSION_PASSWORD_NEEDED without a password surfaces PasswordNeeded.
+        let dc3 = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc3.close()
+        let client3 = bloodmt.Client.connect(0x7f000001u32, dc3.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client3.close()
+        let (outcome3, server_ok3) = scope {
+            let srv3 = fork { qr_serve_password_needed(dc3) }
+            errdefer srv3.cancel()
+            let result = bloodmt.auth.qr_login_once(mut client3, 1_700_000_000_000_000_000u64, 1234i32, "hash-x", [], Option.None, [])?
+            let ok = srv3.join_ok()
+            (result, ok)
+        }
+        assert server_ok3
+        assert outcome3 is .PasswordNeeded
+    }
+}

@@ -1,0 +1,238 @@
+/// QR login-token flow: pure state machine plus blocking Client drivers.
+///
+/// The state machine owns no I/O: the caller exports a token, renders it as
+/// a QR code, and feeds export/import results (or an `updateLoginToken`
+/// notification) back as events. A migrate result means the token must be
+/// imported on another DC; the blocking drivers surface that as
+/// `QrLoginOutcome.Migrate` so the caller can reconnect and call
+/// `qr_login_import`. `SESSION_PASSWORD_NEEDED` hands off to the existing
+/// SRP-6a `check_password_login` flow when a password is supplied.
+namespace bloodmt.auth
+
+/// State of a QR login attempt.
+@derive(std.Show)
+pub enum QrLoginState {
+    Start
+    Waiting { token: Vec<u8>, expires: i32 }
+    Migrating { dc_id: i32, token: Vec<u8> }
+    PasswordNeeded
+    Authorized { user_id: i64, access_hash: i64 }
+    Failed { error: AuthError }
+}
+
+/// Events fed into the QR login state machine.
+@derive(std.Show)
+pub enum QrLoginEvent {
+    Begin
+    TokenExported { data: Vec<u8> }
+    TokenImported { data: Vec<u8> }
+    LoginTokenUpdate
+    RpcFailed { error: bloodmt.mtproto.RpcCallError }
+}
+
+/// What the caller should do next after a QR login step.
+@derive(std.Show)
+pub enum QrLoginAction {
+    ExportToken
+    ShowToken { token: Vec<u8>, expires: i32 }
+    ImportToken { dc_id: i32, token: Vec<u8> }
+    CheckPassword
+    Done { outcome: AuthOutcome }
+    Failed { error: AuthError }
+}
+
+/// Outcome of the blocking QR login drivers.
+@derive(std.Show)
+pub enum QrLoginOutcome {
+    Waiting { token: Vec<u8>, expires: i32 }
+    Migrate { dc_id: i32, token: Vec<u8> }
+    PasswordNeeded
+    Done { outcome: AuthOutcome }
+    Failed { error: AuthError }
+}
+
+priv fn qr_authorized_ids(outcome: AuthOutcome) -> (i64, i64) {
+    match outcome {
+        .Authorized { user_id, access_hash, .. } => (user_id, access_hash),
+        _ => (0i64, 0i64),
+    }
+}
+
+priv fn qr_classify(data: [u8], stage: AuthStage) -> QrLoginOutcome {
+    let union = match decode_login_token(data) {
+        .Some(v) => v,
+        .None => return QrLoginOutcome.Failed { error: AuthError.Malformed { stage } },
+    }
+    match union {
+        .AuthLoginToken(wait) => QrLoginOutcome.Waiting { token: wait.token.clone(), expires: wait.expires },
+        .AuthLoginTokenMigrateTo(migrate) => QrLoginOutcome.Migrate { dc_id: migrate.dc_id, token: migrate.token.clone() },
+        .AuthLoginTokenSuccess(success) => match success.authorization {
+            .AuthAuthorization(a) => QrLoginOutcome.Done { outcome: flow_authorized(a) },
+            .AuthAuthorizationSignUpRequired(_) => QrLoginOutcome.Failed { error: AuthError.Malformed { stage } },
+        },
+    }
+}
+
+priv fn qr_apply(mut state: QrLoginState, move outcome: QrLoginOutcome) -> QrLoginAction {
+    match move outcome {
+        .Waiting { token, expires } => {
+            state = QrLoginState.Waiting { token: token.clone(), expires }
+            QrLoginAction.ShowToken { token: token.clone(), expires }
+        }
+        .Migrate { dc_id, token } => {
+            state = QrLoginState.Migrating { dc_id, token: token.clone() }
+            QrLoginAction.ImportToken { dc_id, token: token.clone() }
+        }
+        .PasswordNeeded => {
+            state = QrLoginState.PasswordNeeded
+            QrLoginAction.CheckPassword
+        }
+        .Done { outcome: inner } => {
+            let (user_id, access_hash) = qr_authorized_ids(inner.clone())
+            state = QrLoginState.Authorized { user_id, access_hash }
+            QrLoginAction.Done { outcome: inner.clone() }
+        }
+        .Failed { error } => {
+            state = QrLoginState.Failed { error: error.clone() }
+            QrLoginAction.Failed { error: error.clone() }
+        }
+    }
+}
+
+/// Advance the QR login state machine by one event (pure, no I/O).
+pub fn qr_login_step(mut state: QrLoginState, move event: QrLoginEvent) -> QrLoginAction {
+    match state.clone() {
+        .Authorized { user_id, access_hash } => {
+            let _ = event
+            return QrLoginAction.Done {
+                outcome: AuthOutcome.Authorized {
+                    user_id,
+                    access_hash,
+                    setup_password_required: false,
+                    tmp_sessions: Option.None,
+                    otherwise_relogin_days: Option.None,
+                    future_auth_token: Option.None,
+                },
+            }
+        }
+        .Failed { error } => {
+            let _ = event
+            return QrLoginAction.Failed { error }
+        }
+        _ => {}
+    }
+    match move event {
+        .Begin => QrLoginAction.ExportToken,
+        .LoginTokenUpdate => QrLoginAction.ExportToken,
+        .TokenExported { data } => qr_apply(mut state, move qr_classify(data.view_of(), AuthStage.ExportLoginToken)),
+        .TokenImported { data } => qr_apply(mut state, move qr_classify(data.view_of(), AuthStage.ImportLoginToken)),
+        .RpcFailed { error } => {
+            if error.code == 400i32 && error.message == "SESSION_PASSWORD_NEEDED" {
+                state = QrLoginState.PasswordNeeded
+                return QrLoginAction.CheckPassword
+            }
+            let stage = match state.clone() {
+                .Migrating { .. } => AuthStage.ImportLoginToken,
+                _ => AuthStage.ExportLoginToken,
+            }
+            let failure = AuthError.Rpc { stage, error: error.clone() }
+            state = QrLoginState.Failed { error: failure.clone() }
+            QrLoginAction.Failed { error: failure.clone() }
+        }
+    }
+}
+
+priv fn qr_rpc_outcome(
+    mut c: bloodmt.Client,
+    timestamp_ns: u64,
+    body: Vec<u8>,
+    stage: AuthStage,
+    password: Option<str>,
+    random_a: [u8],
+) -> QrLoginOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let maybe = c.rpc(timestamp_ns, body.view_of())?
+    let result: Result<Vec<u8>, bloodmt.mtproto.RpcCallError> = match maybe {
+        .Some(r) => r,
+        .None => return QrLoginOutcome.Failed { error: AuthError.NoResponse { stage } },
+    }
+    match result {
+        .Err(error) => {
+            if error.code == 400i32 && error.message == "SESSION_PASSWORD_NEEDED" {
+                match password {
+                    .Some(pw) => {
+                        let outcome = check_password_login(mut c, timestamp_ns, pw, random_a)?
+                        if outcome is .Authorized { .. } {
+                            return QrLoginOutcome.Done { outcome }
+                        }
+                        return match outcome {
+                            .Failed { error: inner } => QrLoginOutcome.Failed { error: inner.clone() },
+                            _ => QrLoginOutcome.PasswordNeeded,
+                        }
+                    }
+                    .None => return QrLoginOutcome.PasswordNeeded,
+                }
+            }
+            QrLoginOutcome.Failed { error: AuthError.Rpc { stage, error } }
+        }
+        .Ok(payload) => qr_classify(payload.view_of(), stage),
+    }
+}
+
+/// Export one QR login token (auth.exportLoginToken) and classify the result.
+///
+/// `Waiting` means render the token as a QR code and export again after the
+/// scan (`updateLoginToken`) or before `expires`; `Migrate` means reconnect
+/// to that DC and call `qr_login_import`.
+pub fn qr_login_once(
+    mut c: bloodmt.Client,
+    timestamp_ns: u64,
+    api_id: i32,
+    api_hash: str,
+    except_ids: [i64],
+    password: Option<str> = Option.None,
+    random_a: [u8] = [],
+) -> QrLoginOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    qr_rpc_outcome(mut c, timestamp_ns, export_login_token(api_id, api_hash, except_ids), AuthStage.ExportLoginToken, password, random_a)?
+}
+
+/// Import a migrated QR login token (auth.importLoginToken) on its DC.
+pub fn qr_login_import(
+    mut c: bloodmt.Client,
+    timestamp_ns: u64,
+    token: [u8],
+    password: Option<str> = Option.None,
+    random_a: [u8] = [],
+) -> QrLoginOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    qr_rpc_outcome(mut c, timestamp_ns, import_login_token(token), AuthStage.ImportLoginToken, password, random_a)?
+}
+
+/// Poll auth.exportLoginToken up to `max_polls` times until the token is
+/// scanned, migrates, needs a password, or fails. No sleeping: pacing
+/// between polls (or waiting for `updateLoginToken`) is the caller's job;
+/// the last `Waiting` outcome is returned when polls run out.
+pub fn qr_login_poll(
+    mut c: bloodmt.Client,
+    timestamp_ns: u64,
+    api_id: i32,
+    api_hash: str,
+    except_ids: [i64],
+    password: Option<str> = Option.None,
+    random_a: [u8] = [],
+    max_polls: u32 = 1u32,
+) -> QrLoginOutcome needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let polls = if max_polls == 0u32 { 1u32 } else { max_polls }
+    let attempt = 0u32
+    while attempt < polls {
+        let outcome = qr_login_once(mut c, timestamp_ns, api_id, api_hash, except_ids, password, random_a)?
+        match outcome {
+            .Waiting { token, expires } => {
+                if attempt + 1u32 >= polls {
+                    return QrLoginOutcome.Waiting { token, expires }
+                }
+            }
+            other => return other,
+        }
+        attempt += 1u32
+    }
+    QrLoginOutcome.Failed { error: AuthError.NoResponse { stage: AuthStage.ExportLoginToken } }
+}
