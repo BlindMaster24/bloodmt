@@ -41,6 +41,7 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 The package version is still `1.1.0`; the batches below are on `main` and will
 ship in the next minor release. Test counts and closure counts in this section
 are the current `main` totals (366 tests; 1,329 structs / 152 unions/enums; pinned TL layer 238).
+are the current `main` totals (360 tests; 1,329 structs / 152 unions/enums).
 
 - [x] SRP-6a (2FA) password flow: `account.getPassword`, SRP computations, `auth.checkPassword`, blocking login orchestration with typed outcomes and server-side SRP validation helpers.
 - [x] WSS transport: `WssTransport`/`WssClient` over pinned `pkg/http` `WsConn` (raw binary WebSocket MTProto packets, TLS 1.3 `wss://`, fail-closed defaults, loopback tests).
@@ -50,15 +51,15 @@ are the current `main` totals (366 tests; 1,329 structs / 152 unions/enums; pinn
 - [x] Auth extras: login-token QR builders/decoders and password-recovery request builders/decoders.
 - [x] Blocking reconnect policy, multi-DC `DcPool` runtime helpers and reconnect-aware RPC (`rpc_reconnecting`/`connect_with_policy`); unsafe response-loss reconciliation remains the caller's responsibility.
 - [x] Typed RPC result helpers with strict decoders, high-level pagination/action helpers and the offline `examples/demo_flow.blood` demo.
-- [x] TL API closure expansions #1-#6: messages history/dialogs/media/drafts/scheduled/search, contacts, channels (including full/admin/banned/admin-log/discussion), users, account profile/authorizations/notify settings, help.getAppConfig and upload file-hash roots, each with typed builders and typed RPC/decoders.
 - [x] Opt-in live test-DC probe and multi-DC live suite (`src/live_probe.blood`, `examples/live_test_dc.blood`, `examples/live_multi_dc.blood`), disabled by default, unauthenticated handshake + `help.getConfig` per DC with per-DC reporting; deterministic audit/fuzz suites for codecs, framing, orchestration and the expanded closure.
 - [x] TL API closure expansions #1-#7: messages history/dialogs/media/drafts/scheduled/search, contacts, channels (including full/admin/banned/admin-log/discussion), users, account profile/authorizations/notify settings, help.getAppConfig and upload file-hash roots, each with typed builders and typed RPC/decoders.
-- [x] Opt-in live test-DC probe/example (`src/live_probe.blood`, `examples/live_test_dc.blood`), disabled by default; deterministic audit/fuzz suites for codecs, framing, orchestration and the expanded closure.
 - [x] Toolchain upgrade to Blood 0.0.26 (workspace pin, `package.lock`, CI setup-blood pin).
 
 ### Pending
 
 - [ ] Full TL API closure beyond the current generated root subset.
-- [~] Non-blocking/async client runtime (blocking reconnect, `DcPool` and parallel upload are done; clients remain blocking and single-threaded).
+- [~] Non-blocking/async client runtime (blocking reconnect, `DcPool`, parallel upload/download and pooled invoke actor are done; ping/keepalive, actor updates delivery and typed RPC over the actor remain).
+- [ ] SQLite-backed `SessionStore`; MTProxy fake-TLS (`ee`) handshake.
+- [ ] MessageBox/event socket wiring, album grouping/conversation-wait, audit follow-ups and deep crypto audit (tracked in `docs/PLAN.md`).
 
 Items move into `docs/PLAN.md` when actively scheduled.

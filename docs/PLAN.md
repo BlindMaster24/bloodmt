@@ -17,6 +17,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 
 Batches are listed in commit order; test counts are the suite total after each
 batch. Current `main`: 366 tests, closure 1,329 structs / 152 unions/enums, pinned TL layer 238.
+batch. Current `main`: 360 tests, closure 1,329 structs / 152 unions/enums.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
@@ -77,6 +78,10 @@ batch. Current `main`: 366 tests, closure 1,329 structs / 152 unions/enums, pinn
 - [ ] MTProxy fake-TLS (`ee` secret) handshake; secrets parse/validate today but connecting fails closed.
 - [~] Multi-DC live test suite (opt-in unauthenticated probe done).
 - [~] Non-blocking client runtime (see In progress).
+- [ ] MessageBox/event socket wiring: surface raw updates from `IncomingEvent` and drive difference fetching/deadlines from the live socket path.
+- [ ] Album grouping and conversation-wait helpers for typed events; unify `EventPeer` with `PeerRef`.
+- [ ] Audit follow-ups: channel pts feeding account pts, interleaved updates handling, download redirect DC selection, difference non-progress guard, short-download gap detection, PoolTasks width-1 bound in parallel upload, session-pool endpoint validation.
+- [ ] Deep crypto audit (SRP-6a/AES-IGE/CTR/RSA/DH against vectors) before real-account use; see SECURITY.md.
 
 ## Gate for every batch
 
