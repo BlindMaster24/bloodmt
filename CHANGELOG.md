@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- Crypto audit: server-direction MTProto `msg_key` now uses `auth_key[96..128]` (was the client slice, breaking server-message authentication against real servers); `msg_key` takes a `client` direction parameter. DH handshake validation now requires a 2048-bit safe prime and a valid generator, and the derived auth_key is padded to exactly 256 bytes. Telegram RSA rejects blocks at/above the modulus and exponents <= 1; SRP server verification rejects client `A` outside `(1, p)`; `mod_pow` rejects negative exponents and non-positive moduli and normalizes negative bases; `CtrStream.new` rejects non-32-byte keys at construction. Six regression tests in `tests/crypto_audit_tests.blood`; handshake test vectors regenerated on a real safe prime.
+
 ### Added
 - Entity cache and peer addressing in `bloodmt.peer`: `PeerId` (Bot API dialog-id packing), `PeerRef` conversions to `InputPeer`/`InputUser`/`InputChannel`, `PeerInfo`, and a bounded LRU `EntityCache` (default limit 5000, `std.SecureMap` HashDoS-safe indexes, self/pinned eviction protection) filled via `extend`/`extend_from_updates`/`extend_from_resolved` with empty/`min` constructors skipped. Username lookup and cache-first/fresh `resolve_username_cached`/`resolve_username_fresh`, deterministic strict binary persistence plus a session bundle embedding the unchanged session-state format.
 - QR login flow in `bloodmt.auth`: pure `QrLoginState`/`QrLoginEvent`/`QrLoginAction` state machine (`qr_login_step`) covering export, waiting for scan, `updateLoginToken` re-export, DC migrate and `SESSION_PASSWORD_NEEDED` handoff; blocking drivers `qr_login_once`, `qr_login_poll` and `qr_login_import` over `Client` with SRP-6a completion via `check_password_login` when a password is supplied. New `AuthStage.ExportLoginToken`/`ImportLoginToken` stages.

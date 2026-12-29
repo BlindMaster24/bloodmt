@@ -32,7 +32,7 @@ let value = r.read_i64()?
 
 ### MTProto 2.0
 - `calc_key_iv(auth_key, msg_key, client)` derives `MessageKeyIv` (AES key and IV) from the 256-byte auth key.
-- `msg_key(auth_key, plaintext)` computes the 16-byte message key.
+- `msg_key(auth_key, plaintext, client)` computes the 16-byte message key (direction selects the auth_key slice: client `auth_key[88..120]`, server `auth_key[96..128]`).
 - `encrypt_payload(auth_key, plaintext, client)` returns `EncryptedPayload { msg_key, ciphertext }`.
 - `decrypt_payload(auth_key, msg_key, ciphertext, client)` reverses it.
 

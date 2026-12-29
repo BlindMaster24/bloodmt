@@ -1,0 +1,89 @@
+namespace bloodmt.tests
+
+priv fn ca_hex(bytes: [u8]) -> str {
+    let b = std.bytes.Bytes.new()
+    for i in 0..bytes.len() {
+        b.push_byte(std.enc.hex_digit_lower((bytes[i] >> 4).to_u64()))
+        b.push_byte(std.enc.hex_digit_lower((bytes[i] & 15u8).to_u64()))
+    }
+    b.to_str() ?? ""
+}
+
+priv fn ca_auth() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(i.to_u8()) }
+    out
+}
+
+priv fn ca_pt() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for r in 0..2u64 {
+        for i in 0..16u64 { out.push((i * 17u64).to_u8()) }
+    }
+    out
+}
+
+test "MTProto server-direction msg_key uses the x=8 auth_key slice" {
+    // Reference: grammers-crypto sha256(auth_key[88+x..120+x] || plaintext)[8..24], x=8 server.
+    let auth = ca_auth()
+    let pt = ca_pt()
+    let enc = bloodmt.crypto.encrypt_payload(auth.clone(), pt.clone(), false) ?? return
+    assert ca_hex(enc.msg_key) == "38bbfc9fbbf5009a96e52e75c3eabcd8"
+    assert ca_hex(enc.ciphertext) == "51b7f0ecd105b2012151df7e1786051fbf2b2741f0ab64e7443cabdbd8a26ce8"
+    let back = bloodmt.crypto.decrypt_payload(auth, enc.msg_key, enc.ciphertext, false) ?? []
+    assert ca_hex(back) == ca_hex(pt)
+}
+
+test "CTR stream rejects keys that are not 32 bytes at construction" {
+    let iv: [u8; 16] = [0u8; 16]
+    let short: Vec<u8> = Vec.new()
+    short.push(1u8)
+    assert bloodmt.crypto.CtrStream.new(short, iv) is .None
+    let empty: Vec<u8> = Vec.new()
+    assert bloodmt.crypto.CtrStream.new(empty, iv) is .None
+}
+
+test "mod_pow rejects negative exponent and non-positive modulus" {
+    let two = std.bigint.BigInt.from_u64(2u64)
+    let neg_one = std.bigint.BigInt.one().neg()
+    let thousand = std.bigint.BigInt.from_u64(1000u64)
+    assert bloodmt.crypto.mod_pow(two.clone(), neg_one, thousand.clone()) is .None
+    assert bloodmt.crypto.mod_pow(two.clone(), two.clone(), thousand.neg()) is .None
+    // Negative base is reduced into range: (-2)^3 mod 1000 = 992.
+    let r = bloodmt.crypto.mod_pow(two.neg(), std.bigint.BigInt.from_u64(3u64), thousand) ?? return
+    assert r.to_str() == "992"
+}
+
+test "Telegram RSA rejects a block that is not below the modulus" {
+    // Tiny modulus: the 255-byte SHA1 block is far above n, must not silently reduce.
+    let n: Vec<u8> = Vec.new()
+    n.push(0xC0u8)
+    n.push(0x01u8)
+    let e: Vec<u8> = Vec.new()
+    e.push(3u8)
+    let data = std.bytes.of_str("x")
+    let pad: Vec<u8> = Vec.new()
+    for i in 0..234u64 { pad.push(0x41u8) }
+    assert bloodmt.crypto.rsa_encrypt_telegram(n, e, data, pad) is .None
+}
+
+test "SRP server verify rejects client A at or above p" {
+    let p = srp_hex(SRP_P_HEX)
+    let s1 = srp_str_bytes("tel-salt-one-0123456789abcdef")
+    let s2 = srp_str_bytes("tel-salt-two-fedcba9876543210")
+    let verifier = srp_hex(SRP_V_HEX)
+    let random_b = srp_random_a()
+    let m1 = srp_hex(SRP_M1_HEX)
+    assert !bloodmt.crypto.srp_server_verify(s1.view_of(), s2.view_of(), 2i32, p.view_of(), random_b.view_of(), p.view_of(), m1.view_of(), verifier.view_of())
+    assert bloodmt.crypto.srp_server_expected_m1(s1.view_of(), s2.view_of(), 2i32, p.view_of(), random_b.view_of(), p.view_of(), verifier.view_of()) is .None
+}
+
+test "DH validation rejects a prime that is not a 2048-bit safe prime" {
+    // g/g_a/g_b inside the safety range of a composite 2048-bit dh_prime must still fail:
+    // dh_validate is the handshake gate, so it must check the prime itself.
+    let prime = std.bigint.BigInt.one().shl(2047u64).add(std.bigint.BigInt.one())
+    let g = std.bigint.BigInt.from_u64(2u64)
+    let safety = std.bigint.BigInt.one().shl(1984u64)
+    let ga = safety.clone().add(std.bigint.BigInt.from_u64(12345u64))
+    assert !bloodmt.mtproto.dh_validate(g, ga.clone(), ga, prime)
+}

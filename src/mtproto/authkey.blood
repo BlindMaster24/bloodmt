@@ -77,8 +77,16 @@ pub fn dh_validate_safe(g: std.bigint.BigInt, g_a: std.bigint.BigInt, g_b: std.b
     !big_lt(g_a.clone(), safety.clone()) && !big_lt(upper.clone(), g_a) && !big_lt(g_b.clone(), safety) && !big_lt(upper, g_b)
 }
 
-/// Validate DH values against the MTProto 2048-bit safety range 2^(2048-64).
+/// Validate DH values for the MTProto handshake: dh_prime must be a 2048-bit
+/// safe prime, g a valid generator for it (2..7 with the Telegram residue
+/// rules), and g_a/g_b inside the safety range 2^(2048-64).
 pub fn dh_validate(g: std.bigint.BigInt, g_a: std.bigint.BigInt, g_b: std.bigint.BigInt, dh_prime: std.bigint.BigInt) -> bool {
+    if dh_prime.bit_len() != 2048u64 { return false }
+    if g.is_neg() || g.bit_len() > 3u64 { return false }
+    let g_small = g.to_u64_wrapping()
+    if g_small < 2u64 || g_small > 7u64 { return false }
+    if !bloodmt.crypto.srp_generator_ok(dh_prime.clone(), g_small.to_i32()) { return false }
+    if !bloodmt.crypto.srp_is_safe_prime(dh_prime.clone(), 4u64) { return false }
     let safety = std.bigint.BigInt.one().shl(1984u64)
     dh_validate_safe(g, g_a, g_b, dh_prime, safety)
 }

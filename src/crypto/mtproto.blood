@@ -40,10 +40,12 @@ pub fn calc_key_iv(auth_key: [u8], msg_key: [u8], client: bool) -> Option<Messag
 }
 
 /// Compute the 16-byte MTProto 2.0 msg_key for auth_key and plaintext.
-pub fn msg_key(auth_key: [u8], plaintext: [u8]) -> Option<[u8; 16]> {
-    if auth_key.len < 120u64 { return Option<[u8; 16]>.None }
+/// client=true uses auth_key[88..120], client=false (server) auth_key[96..128].
+pub fn msg_key(auth_key: [u8], plaintext: [u8], client: bool) -> Option<[u8; 16]> {
+    if auth_key.len < 128u64 { return Option<[u8; 16]>.None }
+    let x: u64 = if client { 0u64 } else { 8u64 }
     let buf: Vec<u8> = Vec.new()
-    for i in 0..32u64 { buf.push(auth_key[88u64 + i]) }
+    for i in 0..32u64 { buf.push(auth_key[88u64 + x + i]) }
     for i in 0..plaintext.len() { buf.push(plaintext[i]) }
     let digest = std.crypto.sha256(buf)
     let out: [u8; 16] = [0u8; 16]
@@ -53,7 +55,7 @@ pub fn msg_key(auth_key: [u8], plaintext: [u8]) -> Option<[u8; 16]> {
 
 /// Encrypt an already-padded plaintext (length multiple of 16) for MTProto 2.0.
 pub fn encrypt_payload(auth_key: [u8], plaintext: [u8], client: bool) -> Option<EncryptedPayload> {
-    let mk = msg_key(auth_key, plaintext) ?? return Option<EncryptedPayload>.None
+    let mk = msg_key(auth_key, plaintext, client) ?? return Option<EncryptedPayload>.None
     let ki = calc_key_iv(auth_key, mk, client) ?? return Option<EncryptedPayload>.None
     let ct = ige_encrypt(ki.key, ki.iv, plaintext) ?? return Option<EncryptedPayload>.None
     .Some(EncryptedPayload { msg_key: mk, ciphertext: ct })
@@ -63,7 +65,7 @@ pub fn encrypt_payload(auth_key: [u8], plaintext: [u8], client: bool) -> Option<
 pub fn decrypt_payload(auth_key: [u8], msg_key_value: [u8; 16], ciphertext: [u8], client: bool) -> Option<Vec<u8>> {
     let ki = calc_key_iv(auth_key, msg_key_value, client) ?? return Option<Vec<u8>>.None
     let plaintext = ige_decrypt(ki.key, ki.iv, ciphertext) ?? return Option<Vec<u8>>.None
-    let expected = msg_key(auth_key, plaintext) ?? return Option<Vec<u8>>.None
+    let expected = msg_key(auth_key, plaintext, client) ?? return Option<Vec<u8>>.None
     let diff: u8 = 0u8
     for i in 0..16u64 { diff = diff | (expected[i] ^ msg_key_value[i]) }
     if diff != 0u8 { return Option<Vec<u8>>.None }

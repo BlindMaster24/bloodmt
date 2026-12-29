@@ -182,7 +182,8 @@ pub fn srp_server_expected_m1(salt1: [u8], salt2: [u8], g: i32, p_bytes: [u8], r
     let b_public = srp_rem(kv.add(gb), p.clone()) ?? return Option<[u8; 32]>.None
     let b_padded = bigint_to_be(b_public, 256u64) ?? return Option<[u8; 32]>.None
     let a_bi = bigint_from_be(client_A)
-    if a_bi.is_zero() || a_bi.is_neg() { return Option<[u8; 32]>.None }
+    if a_bi.is_zero() || a_bi.is_neg() || !a_bi.sub(p.clone()).is_neg() { return Option<[u8; 32]>.None }
+    if a_bi.sub(std.bigint.BigInt.one()).is_zero() { return Option<[u8; 32]>.None }
     let a_padded = bigint_to_be(a_bi.clone(), 256u64) ?? return Option<[u8; 32]>.None
     let u = bigint_from_be(std.crypto.sha256(srp_concat(a_padded.view_of(), b_padded.view_of()).view_of()))
     if u.is_zero() { return Option<[u8; 32]>.None }

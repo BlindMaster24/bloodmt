@@ -31,11 +31,14 @@ pub fn bigint_to_be(x: std.bigint.BigInt, width: u64) -> Option<Vec<u8>> {
     .Some(out)
 }
 
-/// Compute base^exp mod modulus by square-and-multiply; None when modulus is zero.
+/// Compute base^exp mod modulus by square-and-multiply.
+/// None for a negative exponent or a non-positive modulus; a negative base is
+/// reduced into [0, modulus) first.
 pub fn mod_pow(base: std.bigint.BigInt, exp: std.bigint.BigInt, modulus: std.bigint.BigInt) -> Option<std.bigint.BigInt> {
-    if modulus.is_zero() { return Option<std.bigint.BigInt>.None }
+    if modulus.is_zero() || modulus.is_neg() || exp.is_neg() { return Option<std.bigint.BigInt>.None }
     let result = std.bigint.BigInt.one()
-    let b: std.bigint.BigInt = try { base.rem(modulus)? } catch { std.DivByZero { .. } => return Option<std.bigint.BigInt>.None }
+    let b_raw: std.bigint.BigInt = try { base.rem(modulus.clone())? } catch { std.DivByZero { .. } => return Option<std.bigint.BigInt>.None }
+    let b: std.bigint.BigInt = if b_raw.is_neg() { b_raw.add(modulus.clone()) } else { b_raw }
     let e = exp.clone()
     let one = std.bigint.BigInt.one()
     while e.is_pos() {
@@ -116,6 +119,8 @@ pub fn rsa_encrypt_telegram(n_be: [u8], e_be: [u8], data: [u8], padding: [u8]) -
     let x = bigint_from_be(block)
     let n = bigint_from_be(n_be)
     let e = bigint_from_be(e_be)
+    if !x.sub(n.clone()).is_neg() { return Option<Vec<u8>>.None }
+    if e.sub(std.bigint.BigInt.one()).is_neg() || e.sub(std.bigint.BigInt.one()).is_zero() { return Option<Vec<u8>>.None }
     let c = mod_pow(x, e, n) ?? return Option<Vec<u8>>.None
     bigint_to_be(c, n_be.len)
 }

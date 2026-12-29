@@ -9,7 +9,7 @@ priv fn mt_auth_key() -> Vec<u8> {
 test "MTProto msg_key and key/iv derivation match the reference vector" {
     let auth = mt_auth_key()
     let pt = hb("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff")
-    let mk = bloodmt.crypto.msg_key(auth, pt) ?? [0u8; 16]
+    let mk = bloodmt.crypto.msg_key(auth, pt, true) ?? [0u8; 16]
     assert rsa_to_hex(mk) == "97691a2ff89b6a1e4ed4596dae57c562"
     let ki = bloodmt.crypto.calc_key_iv(auth, mk, true) ?? return
     assert rsa_to_hex(ki.key) == "93099289f2ff7b1109a4afdee4471f5b42aac88fda52027b97e85a73332f5539"

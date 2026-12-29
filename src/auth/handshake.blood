@@ -154,7 +154,7 @@ priv fn step_server_dh(mut client: HandshakeClient, response: [u8]) -> Handshake
 
 priv fn step_dh_gen(mut client: HandshakeClient, response: [u8]) -> HandshakeOutcome {
     let gen = decode_dh_gen(response) ?? return HandshakeOutcome.Failed
-    let auth_key = bloodmt.crypto.bigint_to_minimal_be(client.gab.clone()) ?? return HandshakeOutcome.Failed
+    let auth_key = bloodmt.crypto.bigint_to_be(client.gab.clone(), 256u64) ?? return HandshakeOutcome.Failed
     if !verify_dh_gen(gen, client.config.nonce, client.server_nonce, client.config.new_nonce, auth_key) { return HandshakeOutcome.Failed }
     // Only dh_gen_ok completes the exchange. dh_gen_retry/dh_gen_fail mean the
     // derived key was not accepted; fail closed so the caller restarts the
