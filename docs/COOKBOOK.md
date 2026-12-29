@@ -141,6 +141,24 @@ assert bloodmt.mtproto.flood_wait_seconds(err) is .Some(30i64)
 ```
 
 Sleep for the returned duration before retrying; do not retry immediately.
+
+For a complete decision (flood/slowmode waits, server-error backoff, DC
+migration, non-retryable errors) use the pure `RetryPolicy`; the caller
+owns the clock and the sleep, which keeps the policy deterministic in
+tests:
+
+```blood
+let policy = bloodmt.mtproto.RetryPolicy {}
+match policy.decide(err, attempt, elapsed_ms) {
+    .RetryAfter { delay_ms } => { /* sleep delay_ms, then resend */ },
+    .MigrateDc { dc_id } => { /* reconnect to dc_id, then resend */ },
+    .GiveUp { reason } => { /* surface err to the caller */ },
+}
+```
+
+Waits beyond `flood_sleep_threshold_s` (default 60s) or `max_delay_ms`
+are refused with `GiveUp { reason: .FloodWaitTooLong }` rather than
+shortened, so the client never retries into an active flood wait.
 ## Upload a file in chunks
 
 ```blood

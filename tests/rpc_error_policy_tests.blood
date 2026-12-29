@@ -1,0 +1,106 @@
+namespace bloodmt.tests
+
+priv fn rpc_err(code: i32, message: str) -> bloodmt.mtproto.RpcCallError {
+    bloodmt.mtproto.RpcCallError { code, message: message.clone() }
+}
+
+test "parse_rpc_error classifies flood and slowmode waits" {
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_42")) is .FloodWait { seconds: 42i64 }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_PREMIUM_WAIT_7")) is .FloodWait { seconds: 7i64 }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "SLOWMODE_WAIT_30")) is .SlowModeWait { seconds: 30i64 }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_0")) is .FloodWait { seconds: 0i64 }
+}
+
+test "parse_rpc_error rejects malformed wait values" {
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_abc")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_-5")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_+5")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_5x")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "FLOOD_WAIT_99999999999999999999")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(400i32, "FLOOD_WAIT_42")) is .BadRequest { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(420i32, "SLOWMODE_WAIT_")) is .Other { .. }
+}
+
+test "parse_rpc_error classifies DC migration" {
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(303i32, "PHONE_MIGRATE_2")) is .MigrateDc { dc_id: 2i32, .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(303i32, "NETWORK_MIGRATE_4")) is .MigrateDc { dc_id: 4i32, .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(303i32, "USER_MIGRATE_1")) is .MigrateDc { dc_id: 1i32, .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(303i32, "FILE_MIGRATE_5")) is .MigrateDc { dc_id: 5i32, .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(303i32, "STATS_MIGRATE_3")) is .MigrateDc { dc_id: 3i32, .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(303i32, "PHONE_MIGRATE_0")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(303i32, "PHONE_MIGRATE_x")) is .Other { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(400i32, "PHONE_MIGRATE_2")) is .BadRequest { .. }
+}
+
+test "parse_rpc_error classifies auth and code families" {
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(401i32, "AUTH_KEY_UNREGISTERED")) is .Auth { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(401i32, "SESSION_REVOKED")) is .Auth { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(401i32, "USER_DEACTIVATED_BAN")) is .Auth { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(401i32, "SOMETHING_ELSE")) is .Unauthorized { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(400i32, "PHONE_NUMBER_INVALID")) is .BadRequest { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(403i32, "CHAT_WRITE_FORBIDDEN")) is .Forbidden { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(404i32, "NOT_FOUND")) is .NotFound { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(500i32, "RPC_CALL_FAIL")) is .Server { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(503i32, "WORKER_BUSY")) is .Server { .. }
+    assert bloodmt.mtproto.parse_rpc_error(rpc_err(406i32, "UPDATE_APP_TO_LOGIN")) is .Other { .. }
+}
+
+test "rpc_error_matches supports exact and trailing wildcard" {
+    assert bloodmt.mtproto.rpc_error_matches(rpc_err(400i32, "PHONE_CODE_INVALID"), "PHONE_CODE_*")
+    assert bloodmt.mtproto.rpc_error_matches(rpc_err(400i32, "PHONE_CODE_INVALID"), "PHONE_CODE_INVALID")
+    assert !bloodmt.mtproto.rpc_error_matches(rpc_err(400i32, "PHONE_NUMBER_INVALID"), "PHONE_CODE_*")
+    assert !bloodmt.mtproto.rpc_error_matches(rpc_err(400i32, "PHONE_CODE_INVALID"), "PHONE_CODE")
+    assert bloodmt.mtproto.rpc_error_matches(rpc_err(400i32, "ANYTHING"), "*")
+    assert !bloodmt.mtproto.rpc_error_matches(rpc_err(400i32, "ANYTHING"), "")
+}
+
+test "retry policy honors server flood waits within threshold" {
+    let policy = bloodmt.mtproto.RetryPolicy {}
+    assert policy.decide(rpc_err(420i32, "FLOOD_WAIT_30"), 1u32, 0u64) is .RetryAfter { delay_ms: 30_000u64 }
+    assert policy.decide(rpc_err(420i32, "SLOWMODE_WAIT_5"), 1u32, 0u64) is .RetryAfter { delay_ms: 5_000u64 }
+    assert policy.decide(rpc_err(420i32, "FLOOD_WAIT_60"), 1u32, 0u64) is .RetryAfter { delay_ms: 60_000u64 }
+}
+
+test "retry policy refuses flood waits beyond threshold or caps" {
+    let policy = bloodmt.mtproto.RetryPolicy {}
+    assert policy.decide(rpc_err(420i32, "FLOOD_WAIT_61"), 1u32, 0u64) is .GiveUp { reason: .FloodWaitTooLong }
+    let capped = bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 10_000u64, 2u32, 60i64, 300_000u64) ?? return
+    assert capped.decide(rpc_err(420i32, "FLOOD_WAIT_30"), 1u32, 0u64) is .GiveUp { reason: .FloodWaitTooLong }
+    let budgeted = bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 120_000u64, 2u32, 60i64, 40_000u64) ?? return
+    assert budgeted.decide(rpc_err(420i32, "FLOOD_WAIT_30"), 1u32, 20_000u64) is .GiveUp { reason: .BudgetExhausted }
+}
+
+test "retry policy backs off exponentially for server errors" {
+    let policy = bloodmt.mtproto.RetryPolicy { max_attempts: 5u32 }
+    assert policy.decide(rpc_err(500i32, "RPC_CALL_FAIL"), 1u32, 0u64) is .RetryAfter { delay_ms: 250u64 }
+    assert policy.decide(rpc_err(500i32, "RPC_CALL_FAIL"), 2u32, 250u64) is .RetryAfter { delay_ms: 500u64 }
+    assert policy.decide(rpc_err(503i32, "TIMEOUT"), 3u32, 750u64) is .RetryAfter { delay_ms: 1_000u64 }
+    let capped = bloodmt.mtproto.RetryPolicy.new(9u32, 250u64, 1_000u64, 4u32, 60i64, 300_000u64) ?? return
+    assert capped.decide(rpc_err(500i32, "RPC_CALL_FAIL"), 4u32, 0u64) is .RetryAfter { delay_ms: 1_000u64 }
+}
+
+test "retry policy does not retry non-retryable errors" {
+    let policy = bloodmt.mtproto.RetryPolicy {}
+    assert policy.decide(rpc_err(400i32, "PHONE_NUMBER_INVALID"), 1u32, 0u64) is .GiveUp { reason: .NonRetryable }
+    assert policy.decide(rpc_err(401i32, "AUTH_KEY_UNREGISTERED"), 1u32, 0u64) is .GiveUp { reason: .NonRetryable }
+    assert policy.decide(rpc_err(403i32, "CHAT_WRITE_FORBIDDEN"), 1u32, 0u64) is .GiveUp { reason: .NonRetryable }
+    assert policy.decide(rpc_err(420i32, "FLOOD_WAIT_abc"), 1u32, 0u64) is .GiveUp { reason: .NonRetryable }
+}
+
+test "retry policy surfaces migration and attempt exhaustion" {
+    let policy = bloodmt.mtproto.RetryPolicy {}
+    assert policy.decide(rpc_err(303i32, "PHONE_MIGRATE_2"), 1u32, 0u64) is .MigrateDc { dc_id: 2i32 }
+    assert policy.decide(rpc_err(500i32, "RPC_CALL_FAIL"), 3u32, 0u64) is .GiveUp { reason: .AttemptsExhausted }
+    assert policy.decide(rpc_err(420i32, "FLOOD_WAIT_1"), 3u32, 0u64) is .GiveUp { reason: .AttemptsExhausted }
+    assert policy.decide(rpc_err(500i32, "RPC_CALL_FAIL"), 0u32, 0u64) is .GiveUp { reason: .AttemptsExhausted }
+}
+
+test "retry policy validation rejects invalid bounds" {
+    assert bloodmt.mtproto.RetryPolicy.new(0u32, 250u64, 8_000u64, 2u32, 60i64, 300_000u64) is .None
+    assert bloodmt.mtproto.RetryPolicy.new(3u32, 9_000u64, 8_000u64, 2u32, 60i64, 300_000u64) is .None
+    assert bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 8_000u64, 0u32, 60i64, 300_000u64) is .None
+    assert bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 8_000u64, 2u32, -1i64, 300_000u64) is .None
+    assert bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 86_400_001u64, 2u32, 60i64, 300_000u64) is .None
+    assert bloodmt.mtproto.RetryPolicy.new(3u32, 250u64, 8_000u64, 2u32, 60i64, 300_000u64) is .Some(_)
+}

@@ -1,12 +1,137 @@
-/// Helpers for RPC errors.
+/// Typed RPC error classification and deterministic retry/flood policy.
 namespace bloodmt.mtproto
+
+/// Which DC-migration error the server returned (code 303).
+@derive(std.Show, std.Eq, Copy)
+pub enum MigrateKind {
+    Phone
+    Network
+    User
+    File
+    Stats
+}
+
+/// An `RpcCallError` classified by code and message shape.
+///
+/// Wait and migration values are parsed strictly: the suffix after the
+/// known prefix must be decimal digits only and fit the target type,
+/// otherwise the error falls through to its code family (or `Other`).
+@derive(std.Show, std.Eq)
+pub enum ParsedRpcError {
+    /// Code 420 `FLOOD_WAIT_<seconds>` / `FLOOD_PREMIUM_WAIT_<seconds>`.
+    FloodWait { seconds: i64 }
+    /// Code 420 `SLOWMODE_WAIT_<seconds>`.
+    SlowModeWait { seconds: i64 }
+    /// Code 303 `<KIND>_MIGRATE_<dc_id>` with a positive dc id.
+    MigrateDc { dc_id: i32, kind: MigrateKind }
+    /// Code 401 with a known dead-session/auth-key message.
+    Auth { message: str }
+    /// Other code 401 errors.
+    Unauthorized { message: str }
+    /// Code 400 errors.
+    BadRequest { message: str }
+    /// Code 403 errors.
+    Forbidden { message: str }
+    /// Code 404 errors.
+    NotFound { message: str }
+    /// Code 500/502/503/504 errors; usually safe to retry with backoff.
+    Server { code: i32, message: str }
+    /// Anything else, including malformed wait/migration suffixes.
+    Other { code: i32, message: str }
+}
+
+/// Parse a strictly-decimal non-negative suffix; None on empty, sign,
+/// non-digit, trailing junk or overflow past `limit`.
+priv fn parse_decimal_suffix(message: str, prefix: str, limit: u64) -> Option<u64> {
+    if !message.starts_with(prefix) { return Option<u64>.None }
+    if message.len() <= prefix.len() { return Option<u64>.None }
+    let value = 0u64
+    let i = prefix.len()
+    while i < message.len() {
+        let b = message.byte(i)
+        if b < 48u8 || b > 57u8 { return Option<u64>.None }
+        let digit = (b - 48u8).to_u64()
+        if value > (limit - digit) / 10u64 { return Option<u64>.None }
+        value = value * 10u64 + digit
+        i += 1u64
+    }
+    Option.Some(value)
+}
+
+priv fn is_dead_auth_message(message: str) -> bool {
+    message == "AUTH_KEY_UNREGISTERED"
+        || message == "AUTH_KEY_DUPLICATED"
+        || message == "AUTH_KEY_INVALID"
+        || message == "SESSION_REVOKED"
+        || message == "SESSION_EXPIRED"
+        || message == "USER_DEACTIVATED"
+        || message == "USER_DEACTIVATED_BAN"
+        || message.starts_with("SESSION_PASSWORD_NEEDED")
+}
+
+/// Classify an RPC error into a typed `ParsedRpcError`.
+pub fn parse_rpc_error(err: RpcCallError) -> ParsedRpcError {
+    if err.code == 420i32 {
+        match parse_decimal_suffix(err.message, "FLOOD_WAIT_", 9_223_372_036_854_775_807u64) {
+            .Some(seconds) => return ParsedRpcError.FloodWait { seconds: seconds.to_i64() },
+            .None => {},
+        }
+        match parse_decimal_suffix(err.message, "FLOOD_PREMIUM_WAIT_", 9_223_372_036_854_775_807u64) {
+            .Some(seconds) => return ParsedRpcError.FloodWait { seconds: seconds.to_i64() },
+            .None => {},
+        }
+        match parse_decimal_suffix(err.message, "SLOWMODE_WAIT_", 9_223_372_036_854_775_807u64) {
+            .Some(seconds) => return ParsedRpcError.SlowModeWait { seconds: seconds.to_i64() },
+            .None => {},
+        }
+        return ParsedRpcError.Other { code: err.code, message: err.message.clone() }
+    }
+    if err.code == 303i32 {
+        let kinds: Vec<(str, MigrateKind)> = [
+            ("PHONE_MIGRATE_", MigrateKind.Phone),
+            ("NETWORK_MIGRATE_", MigrateKind.Network),
+            ("USER_MIGRATE_", MigrateKind.User),
+            ("FILE_MIGRATE_", MigrateKind.File),
+            ("STATS_MIGRATE_", MigrateKind.Stats),
+        ]
+        for pair in kinds {
+            match parse_decimal_suffix(err.message, pair.0, 2_147_483_647u64) {
+                .Some(dc) => if dc > 0u64 { return ParsedRpcError.MigrateDc { dc_id: dc.to_i32(), kind: pair.1 } },
+                .None => {},
+            }
+        }
+        return ParsedRpcError.Other { code: err.code, message: err.message.clone() }
+    }
+    if err.code == 401i32 {
+        if is_dead_auth_message(err.message) { return ParsedRpcError.Auth { message: err.message.clone() } }
+        return ParsedRpcError.Unauthorized { message: err.message.clone() }
+    }
+    if err.code == 400i32 { return ParsedRpcError.BadRequest { message: err.message.clone() } }
+    if err.code == 403i32 { return ParsedRpcError.Forbidden { message: err.message.clone() } }
+    if err.code == 404i32 { return ParsedRpcError.NotFound { message: err.message.clone() } }
+    if err.code == 500i32 || err.code == 502i32 || err.code == 503i32 || err.code == 504i32 {
+        return ParsedRpcError.Server { code: err.code, message: err.message.clone() }
+    }
+    ParsedRpcError.Other { code: err.code, message: err.message.clone() }
+}
+
+/// Match an error message exactly, or by prefix when `pattern` ends in `*`
+/// (for example `"PHONE_CODE_*"`; `"*"` matches everything).
+pub fn rpc_error_matches(err: RpcCallError, pattern: str) -> bool {
+    if pattern.is_empty() { return false }
+    if pattern.ends_with("*") {
+        let prefix = pattern[0u64..pattern.len() - 1u64].clone()
+        return err.message.starts_with(prefix)
+    }
+    err.message == pattern
+}
 
 /// Seconds to wait when the error is a FLOOD_WAIT, otherwise None.
 pub fn flood_wait_seconds(err: RpcCallError) -> Option<i64> {
-    if err.code != 420i32 { return Option<i64>.None }
-    if !err.message.starts_with("FLOOD_WAIT_") { return Option<i64>.None }
-    let tail = err.message[11u64..].clone()
-    try { Option.Some(tail.parse_i64()?) } catch { std.Malformed { .. } => Option<i64>.None, std.Overflow { .. } => Option<i64>.None }
+    match parse_rpc_error(err) {
+        .FloodWait { seconds } => Option.Some(seconds),
+        _ => Option<i64>.None,
+    }
 }
 
 /// True when the RPC error asks the client to wait.
@@ -18,4 +143,104 @@ pub fn is_flood_wait(err: RpcCallError) -> bool {
 /// message/document, replace file_reference and retry the download.
 pub fn is_file_reference_expired(err: RpcCallError) -> bool {
     err.message == "FILE_REFERENCE_EXPIRED"
+}
+
+/// Why a `RetryPolicy` refuses another attempt.
+@derive(std.Show, std.Eq, Copy)
+pub enum RetryGiveUp {
+    /// Error class is never retried automatically (auth, bad request, ...).
+    NonRetryable
+    /// Server wait exceeds the flood threshold or the per-delay cap;
+    /// sleeping less than the server asked would only re-flood.
+    FloodWaitTooLong
+    /// `max_attempts` already reached.
+    AttemptsExhausted
+    /// Waiting would exceed the total elapsed budget.
+    BudgetExhausted
+}
+
+/// What to do after a failed RPC attempt.
+@derive(std.Show, std.Eq, Copy)
+pub enum RetryDecision {
+    /// Sleep `delay_ms`, then resend the same request on the same DC.
+    RetryAfter { delay_ms: u64 }
+    /// Reconnect to `dc_id` instead of retrying on the current DC.
+    MigrateDc { dc_id: i32 }
+    /// Surface the error to the caller.
+    GiveUp { reason: RetryGiveUp }
+}
+
+/// Deterministic retry/flood policy for RPC calls.
+///
+/// Pure decisions only: callers own the clock and the sleep, so tests can
+/// drive the policy with a fixed elapsed time. Server waits are honored
+/// exactly, never shortened; a wait beyond `flood_sleep_threshold_s` or
+/// `max_delay_ms` is refused instead of capped down.
+@derive(std.Show, std.Eq, Copy)
+pub struct RetryPolicy {
+    /// Total attempts per call including the first (>= 1).
+    pub max_attempts: u32 = 3u32
+    /// Backoff before the second attempt in milliseconds (server errors).
+    pub base_delay_ms: u64 = 250u64
+    /// Upper bound for any single delay in milliseconds (<= 86_400_000).
+    pub max_delay_ms: u64 = 120_000u64
+    /// Backoff multiplication factor between retries (>= 1).
+    pub multiplier: u32 = 2u32
+    /// Longest server wait (seconds) slept through automatically.
+    pub flood_sleep_threshold_s: i64 = 60i64
+    /// Total elapsed budget in milliseconds, including the next delay.
+    pub max_elapsed_ms: u64 = 300_000u64
+}
+
+/// Validate and build a RetryPolicy.
+pub fn RetryPolicy.new(max_attempts: u32, base_delay_ms: u64, max_delay_ms: u64, multiplier: u32, flood_sleep_threshold_s: i64, max_elapsed_ms: u64) -> Option<RetryPolicy> {
+    if max_attempts == 0u32 || multiplier == 0u32 { return Option<RetryPolicy>.None }
+    if base_delay_ms > max_delay_ms || max_delay_ms > 86_400_000u64 { return Option<RetryPolicy>.None }
+    if flood_sleep_threshold_s < 0i64 { return Option<RetryPolicy>.None }
+    Option.Some(RetryPolicy { max_attempts, base_delay_ms, max_delay_ms, multiplier, flood_sleep_threshold_s, max_elapsed_ms })
+}
+
+priv fn RetryPolicy.within_budget(policy: RetryPolicy, delay_ms: u64, elapsed_ms: u64) -> RetryDecision {
+    if elapsed_ms > policy.max_elapsed_ms || delay_ms > policy.max_elapsed_ms - elapsed_ms {
+        return RetryDecision.GiveUp { reason: RetryGiveUp.BudgetExhausted }
+    }
+    RetryDecision.RetryAfter { delay_ms }
+}
+
+priv fn RetryPolicy.server_wait(policy: RetryPolicy, seconds: i64, elapsed_ms: u64) -> RetryDecision {
+    if seconds > policy.flood_sleep_threshold_s {
+        return RetryDecision.GiveUp { reason: RetryGiveUp.FloodWaitTooLong }
+    }
+    let delay_ms = std.u64.saturating_mul(seconds.to_u64(), 1_000u64)
+    if delay_ms > policy.max_delay_ms {
+        return RetryDecision.GiveUp { reason: RetryGiveUp.FloodWaitTooLong }
+    }
+    policy.within_budget(delay_ms, elapsed_ms)
+}
+
+priv fn RetryPolicy.backoff(policy: RetryPolicy, attempt: u32, elapsed_ms: u64) -> RetryDecision {
+    let delay = policy.base_delay_ms
+    let i = 1u32
+    while i < attempt {
+        if delay >= policy.max_delay_ms { delay = policy.max_delay_ms; break }
+        let next = std.u64.saturating_mul(delay, policy.multiplier.to_u64())
+        delay = if next > policy.max_delay_ms { policy.max_delay_ms } else { next }
+        i += 1u32
+    }
+    policy.within_budget(delay, elapsed_ms)
+}
+
+/// Decide what to do after attempt `attempt` (1-based) failed with `err`,
+/// `elapsed_ms` after the first attempt started.
+pub fn RetryPolicy.decide(policy: RetryPolicy, err: RpcCallError, attempt: u32, elapsed_ms: u64) -> RetryDecision {
+    if attempt == 0u32 || attempt >= policy.max_attempts {
+        return RetryDecision.GiveUp { reason: RetryGiveUp.AttemptsExhausted }
+    }
+    match parse_rpc_error(err) {
+        .FloodWait { seconds } => policy.server_wait(seconds, elapsed_ms),
+        .SlowModeWait { seconds } => policy.server_wait(seconds, elapsed_ms),
+        .MigrateDc { dc_id, .. } => RetryDecision.MigrateDc { dc_id },
+        .Server { .. } => policy.backoff(attempt, elapsed_ms),
+        _ => RetryDecision.GiveUp { reason: RetryGiveUp.NonRetryable },
+    }
 }
