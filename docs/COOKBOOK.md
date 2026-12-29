@@ -22,7 +22,7 @@ let sign_in = bloodmt.auth.sign_in("+15551234567", code_hash, Option.Some("12345
 
 ```blood
 let session = bloodmt.mtproto.Session.new(auth_key, session_id, salt, 0i64)
-let sent = bloodmt.mtproto.next_request(session, timestamp_ns, body) ?? return
+let sent = bloodmt.mtproto.next_request(mut session, timestamp_ns, body) ?? return
 let events = client.receive_events()?
 ```
 
@@ -159,6 +159,7 @@ match policy.decide(err, attempt, elapsed_ms) {
 Waits beyond `flood_sleep_threshold_s` (default 60s) or `max_delay_ms`
 are refused with `GiveUp { reason: .FloodWaitTooLong }` rather than
 shortened, so the client never retries into an active flood wait.
+
 ## Upload a file in chunks
 
 ```blood
@@ -295,7 +296,7 @@ provide {
     let auth: Vec<u8> = /* 256-byte auth key */
     let cfg = bloodmt.transport.WssConfig {} // wss:// only, public IPs only, 16 MiB frame cap
     let client = bloodmt.WssClient.connect("wss://api.telegram.org/apiws", auth, session_id, salt, 0i64, [], Option.None, cfg)?
-    let rpc = client.rpc(timestamp_ns, bloodmt.updates.get_difference(pts, date, qts))? ?? return
+    let rpc = client.rpc(timestamp_ns, bloodmt.updates.get_difference(pts, date, qts).view_of())? ?? return
     client.close()
 }
 ```
@@ -489,18 +490,18 @@ let affected = client.delete_messages_by_id(timestamp_ns, [42i32], true)?
 
 let history = bloodmt.HistoryPaginator.new(peer, 20i32) ?? return
 while !history.done {
-    let page = history.next_page(mut client, timestamp_ns)? ?? return
+    let page = history.next_page(mut client, timestamp_ns)?
     // page.messages / page.chats / page.users / page.done
 }
 let dialogs = bloodmt.DialogPaginator.new(20i32) ?? return
-let first_page = dialogs.next_page(mut client, timestamp_ns)? ?? return
+let first_page = dialogs.next_page(mut client, timestamp_ns)?
 
 // Friendly item iterators buffer one page at a time; limit caps the total.
 let messages = client.get_messages(peer, 20i32, Option.Some(50u64)) ?? return
-let total = messages.collect(mut client, timestamp_ns)? ?? return
+let total = messages.collect(mut client, timestamp_ns)?
 // total.messages / total.total / total.chats / total.users
 let dialog_iter = client.iter_dialogs(20i32) ?? return
-let next_dialog = dialog_iter.next(mut client, timestamp_ns)? ?? return
+let next_dialog = dialog_iter.next(mut client, timestamp_ns)? // Option<DialogUnion>: None when exhausted
 let sent_friendly = client.send_message(timestamp_ns, peer, "hello", random_id)?
 ```
 
