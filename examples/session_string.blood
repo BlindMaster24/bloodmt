@@ -1,0 +1,46 @@
+/// Offline session persistence demo: string export/import (bloodmt and
+/// Telethon formats) plus the in-memory store. No network, fake key only.
+/// Never print a real exported session string: it contains the auth key.
+namespace bloodmt.examples.session_string
+
+priv fn demo_data() -> bloodmt.session.SessionData {
+    let pool = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+    pool.set_key(2i32, bloodmt.test.test_auth_key(1u8))
+    bloodmt.session.SessionData {
+        pool,
+        home: bloodmt.mtproto.DcEndpoint.v4(2i32, 0x5BB6016Eu32, 443u16),
+        session: Option.None,
+        updates: Option.Some(bloodmt.updates.UpdatesState { pts: 11i32, qts: 2i32, seq: 3i32, date: 999i32 }),
+    }
+}
+
+pub fn summary() -> str {
+    let data = demo_data()
+    let text = bloodmt.session.export_string(data)
+    let back = match bloodmt.session.import_string(text) {
+        .Some(v) => v,
+        .None => return "session demo failed: bloodmt string import",
+    }
+    let telethon = match bloodmt.session.export_telethon_string(back) {
+        .Some(v) => v,
+        .None => return "session demo failed: telethon export",
+    }
+    let imported = match bloodmt.session.import_telethon_string(telethon) {
+        .Some(v) => v,
+        .None => return "session demo failed: telethon import",
+    }
+    "session ok main_dc=${imported.pool.main_dc} keys=${imported.pool.keys.len()}"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { std.sys.MemFs } {
+        let store = bloodmt.session.SessionStore.memory()
+        store.save(demo_data())?
+        let loaded = store.load()?
+        std.sys.Stdio.write_out("${summary()} stored=${loaded.is_some()}\n")?
+    }
+}
+
+test "session string example roundtrips both formats" {
+    assert summary() == "session ok main_dc=2 keys=1"
+}

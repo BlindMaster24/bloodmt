@@ -1,0 +1,47 @@
+/// Offline entity-cache demo: remember peers, look them up by username,
+/// and build the InputPeer needed to address them. No network.
+namespace bloodmt.examples.peer_cache
+
+priv fn info(id: bloodmt.peer.PeerId, access_hash: i64, username: str) -> bloodmt.peer.PeerInfo {
+    bloodmt.peer.PeerInfo {
+        id: id.clone(),
+        access_hash,
+        username: Option.Some(username.clone()),
+        usernames: Vec.new(),
+        title: Option.None,
+        bot: false,
+        is_self: false,
+        broadcast: false,
+        megagroup: false,
+        min: false,
+    }
+}
+
+pub fn summary() -> str {
+    let key = std.crypto.SipKey.from_bytes([1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8])
+    let cache = bloodmt.peer.EntityCache.with_key(key, 100u64)
+    cache.remember(info(bloodmt.peer.PeerId.user(42i64), 5i64, "durov"))
+    cache.remember(info(bloodmt.peer.PeerId.channel(7i64), 9i64, "telegram"))
+    let peer = match cache.input_peer_by_username("durov") {
+        .Some(v) => v,
+        .None => return "peer cache demo failed: username lookup",
+    }
+    let user_id = match peer {
+        .InputPeerUser(u) => u.user_id,
+        _ => return "peer cache demo failed: wrong peer kind",
+    }
+    let packed = bloodmt.peer.PeerId.channel(7i64).packed()
+    let roundtrip = match bloodmt.peer.PeerId.from_packed(packed) {
+        .Some(v) => v.id,
+        .None => return "peer cache demo failed: packed id",
+    }
+    "peer cache ok user=${user_id} channel=${roundtrip} cached=${cache.len()}"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${summary()}\n")?
+}
+
+test "peer cache example resolves username and packed id" {
+    assert summary() == "peer cache ok user=42 channel=7 cached=2"
+}
