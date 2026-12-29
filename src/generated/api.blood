@@ -1752,6 +1752,138 @@ pub fn decode_InputMediaWidgetId(mut r: Reader) -> InputMediaWidgetId fails { Tl
     decode_InputMediaWidgetId_after_id(mut r)?
 }
 
+/// TL constructor `inputChatPhotoEmpty` (id 0x1ca48f57).
+@derive(std.Show)
+pub struct InputChatPhotoEmpty {
+}
+
+/// Serialize InputChatPhotoEmpty.
+pub fn encode_InputChatPhotoEmpty(x: InputChatPhotoEmpty, mut w: Writer) {
+    w.write_u32(0x1ca48f57u32)
+}
+
+/// Deserialize InputChatPhotoEmpty fields after the constructor id.
+pub fn decode_InputChatPhotoEmpty_after_id(mut r: Reader) -> InputChatPhotoEmpty fails { TlError } {
+    InputChatPhotoEmpty {
+    }
+}
+
+/// Deserialize InputChatPhotoEmpty including the constructor id.
+pub fn decode_InputChatPhotoEmpty(mut r: Reader) -> InputChatPhotoEmpty fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x1ca48f57u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputChatPhotoEmpty_after_id(mut r)?
+}
+
+/// TL constructor `inputChatUploadedPhoto` (id 0xbdcdaec0).
+@derive(std.Show)
+pub struct InputChatUploadedPhoto {
+    pub file: Option<InputFileUnion>,
+    pub video: Option<InputFileUnion>,
+    pub video_start_ts: Option<f64>,
+    pub video_emoji_markup: Option<VideoSizeUnion>,
+}
+
+/// Serialize InputChatUploadedPhoto.
+pub fn encode_InputChatUploadedPhoto(x: InputChatUploadedPhoto, mut w: Writer) {
+    w.write_u32(0xbdcdaec0u32)
+    let flags: u32 = 0u32
+    if x.file is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.video is .Some(_) { flags = flags | (1u32 << 1u32) }
+    if x.video_start_ts is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.video_emoji_markup is .Some(_) { flags = flags | (1u32 << 3u32) }
+    w.write_u32(flags)
+    match x.file {
+        .Some(v) => {
+            encode_InputFileUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.video {
+        .Some(v) => {
+            encode_InputFileUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.video_start_ts {
+        .Some(v) => {
+            w.write_f64(v)
+        }
+        .None => {}
+    }
+    match x.video_emoji_markup {
+        .Some(v) => {
+            encode_VideoSizeUnion(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize InputChatUploadedPhoto fields after the constructor id.
+pub fn decode_InputChatUploadedPhoto_after_id(mut r: Reader) -> InputChatUploadedPhoto fails { TlError } {
+    let flags = r.read_u32()?
+    let file: Option<InputFileUnion> = Option<InputFileUnion>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = decode_InputFileUnion(mut r)?
+        file = .Some(fv)
+    }
+    let video: Option<InputFileUnion> = Option<InputFileUnion>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = decode_InputFileUnion(mut r)?
+        video = .Some(fv)
+    }
+    let video_start_ts: Option<f64> = Option<f64>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = r.read_f64()?
+        video_start_ts = .Some(fv)
+    }
+    let video_emoji_markup: Option<VideoSizeUnion> = Option<VideoSizeUnion>.None
+    if (flags & (1u32 << 3u32)) != 0u32 {
+        let fv = decode_VideoSizeUnion(mut r)?
+        video_emoji_markup = .Some(fv)
+    }
+    InputChatUploadedPhoto {
+        file,
+        video,
+        video_start_ts,
+        video_emoji_markup,
+    }
+}
+
+/// Deserialize InputChatUploadedPhoto including the constructor id.
+pub fn decode_InputChatUploadedPhoto(mut r: Reader) -> InputChatUploadedPhoto fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xbdcdaec0u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputChatUploadedPhoto_after_id(mut r)?
+}
+
+/// TL constructor `inputChatPhoto` (id 0x8953ad37).
+@derive(std.Show)
+pub struct InputChatPhoto {
+    pub id: InputPhotoUnion,
+}
+
+/// Serialize InputChatPhoto.
+pub fn encode_InputChatPhoto(x: InputChatPhoto, mut w: Writer) {
+    w.write_u32(0x8953ad37u32)
+    encode_InputPhotoUnion(x.id, mut w)
+}
+
+/// Deserialize InputChatPhoto fields after the constructor id.
+pub fn decode_InputChatPhoto_after_id(mut r: Reader) -> InputChatPhoto fails { TlError } {
+    let id = decode_InputPhotoUnion(mut r)?
+    InputChatPhoto {
+        id,
+    }
+}
+
+/// Deserialize InputChatPhoto including the constructor id.
+pub fn decode_InputChatPhoto(mut r: Reader) -> InputChatPhoto fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x8953ad37u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputChatPhoto_after_id(mut r)?
+}
+
 /// TL constructor `inputGeoPointEmpty` (id 0xe4c123d6).
 @derive(std.Show)
 pub struct InputGeoPointEmpty {
@@ -12012,6 +12144,284 @@ pub fn decode_AuthExportedAuthorization(mut r: Reader) -> AuthExportedAuthorizat
     decode_AuthExportedAuthorization_after_id(mut r)?
 }
 
+/// TL constructor `inputNotifyPeer` (id 0xb8bc5b0c).
+@derive(std.Show)
+pub struct InputNotifyPeer {
+    pub peer: InputPeerUnion,
+}
+
+/// Serialize InputNotifyPeer.
+pub fn encode_InputNotifyPeer(x: InputNotifyPeer, mut w: Writer) {
+    w.write_u32(0xb8bc5b0cu32)
+    encode_InputPeerUnion(x.peer, mut w)
+}
+
+/// Deserialize InputNotifyPeer fields after the constructor id.
+pub fn decode_InputNotifyPeer_after_id(mut r: Reader) -> InputNotifyPeer fails { TlError } {
+    let peer = decode_InputPeerUnion(mut r)?
+    InputNotifyPeer {
+        peer,
+    }
+}
+
+/// Deserialize InputNotifyPeer including the constructor id.
+pub fn decode_InputNotifyPeer(mut r: Reader) -> InputNotifyPeer fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb8bc5b0cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputNotifyPeer_after_id(mut r)?
+}
+
+/// TL constructor `inputNotifyUsers` (id 0x193b4417).
+@derive(std.Show)
+pub struct InputNotifyUsers {
+}
+
+/// Serialize InputNotifyUsers.
+pub fn encode_InputNotifyUsers(x: InputNotifyUsers, mut w: Writer) {
+    w.write_u32(0x193b4417u32)
+}
+
+/// Deserialize InputNotifyUsers fields after the constructor id.
+pub fn decode_InputNotifyUsers_after_id(mut r: Reader) -> InputNotifyUsers fails { TlError } {
+    InputNotifyUsers {
+    }
+}
+
+/// Deserialize InputNotifyUsers including the constructor id.
+pub fn decode_InputNotifyUsers(mut r: Reader) -> InputNotifyUsers fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x193b4417u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputNotifyUsers_after_id(mut r)?
+}
+
+/// TL constructor `inputNotifyChats` (id 0x4a95e84e).
+@derive(std.Show)
+pub struct InputNotifyChats {
+}
+
+/// Serialize InputNotifyChats.
+pub fn encode_InputNotifyChats(x: InputNotifyChats, mut w: Writer) {
+    w.write_u32(0x4a95e84eu32)
+}
+
+/// Deserialize InputNotifyChats fields after the constructor id.
+pub fn decode_InputNotifyChats_after_id(mut r: Reader) -> InputNotifyChats fails { TlError } {
+    InputNotifyChats {
+    }
+}
+
+/// Deserialize InputNotifyChats including the constructor id.
+pub fn decode_InputNotifyChats(mut r: Reader) -> InputNotifyChats fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x4a95e84eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputNotifyChats_after_id(mut r)?
+}
+
+/// TL constructor `inputNotifyBroadcasts` (id 0xb1db7c7e).
+@derive(std.Show)
+pub struct InputNotifyBroadcasts {
+}
+
+/// Serialize InputNotifyBroadcasts.
+pub fn encode_InputNotifyBroadcasts(x: InputNotifyBroadcasts, mut w: Writer) {
+    w.write_u32(0xb1db7c7eu32)
+}
+
+/// Deserialize InputNotifyBroadcasts fields after the constructor id.
+pub fn decode_InputNotifyBroadcasts_after_id(mut r: Reader) -> InputNotifyBroadcasts fails { TlError } {
+    InputNotifyBroadcasts {
+    }
+}
+
+/// Deserialize InputNotifyBroadcasts including the constructor id.
+pub fn decode_InputNotifyBroadcasts(mut r: Reader) -> InputNotifyBroadcasts fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb1db7c7eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputNotifyBroadcasts_after_id(mut r)?
+}
+
+/// TL constructor `inputNotifyForumTopic` (id 0x5c467992).
+@derive(std.Show)
+pub struct InputNotifyForumTopic {
+    pub peer: InputPeerUnion,
+    pub top_msg_id: i32,
+}
+
+/// Serialize InputNotifyForumTopic.
+pub fn encode_InputNotifyForumTopic(x: InputNotifyForumTopic, mut w: Writer) {
+    w.write_u32(0x5c467992u32)
+    encode_InputPeerUnion(x.peer, mut w)
+    w.write_i32(x.top_msg_id)
+}
+
+/// Deserialize InputNotifyForumTopic fields after the constructor id.
+pub fn decode_InputNotifyForumTopic_after_id(mut r: Reader) -> InputNotifyForumTopic fails { TlError } {
+    let peer = decode_InputPeerUnion(mut r)?
+    let top_msg_id = r.read_i32()?
+    InputNotifyForumTopic {
+        peer,
+        top_msg_id,
+    }
+}
+
+/// Deserialize InputNotifyForumTopic including the constructor id.
+pub fn decode_InputNotifyForumTopic(mut r: Reader) -> InputNotifyForumTopic fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5c467992u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputNotifyForumTopic_after_id(mut r)?
+}
+
+/// TL constructor `inputNotifyCommunity` (id 0x27bb1adc).
+@derive(std.Show)
+pub struct InputNotifyCommunity {
+    pub community: InputChannelUnion,
+}
+
+/// Serialize InputNotifyCommunity.
+pub fn encode_InputNotifyCommunity(x: InputNotifyCommunity, mut w: Writer) {
+    w.write_u32(0x27bb1adcu32)
+    encode_InputChannelUnion(x.community, mut w)
+}
+
+/// Deserialize InputNotifyCommunity fields after the constructor id.
+pub fn decode_InputNotifyCommunity_after_id(mut r: Reader) -> InputNotifyCommunity fails { TlError } {
+    let community = decode_InputChannelUnion(mut r)?
+    InputNotifyCommunity {
+        community,
+    }
+}
+
+/// Deserialize InputNotifyCommunity including the constructor id.
+pub fn decode_InputNotifyCommunity(mut r: Reader) -> InputNotifyCommunity fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x27bb1adcu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputNotifyCommunity_after_id(mut r)?
+}
+
+/// TL constructor `inputPeerNotifySettings` (id 0xcacb6ae2).
+@derive(std.Show)
+pub struct InputPeerNotifySettings {
+    pub show_previews: Option<bool>,
+    pub silent: Option<bool>,
+    pub mute_until: Option<i32>,
+    pub sound: Option<NotificationSoundUnion>,
+    pub stories_muted: Option<bool>,
+    pub stories_hide_sender: Option<bool>,
+    pub stories_sound: Option<NotificationSoundUnion>,
+}
+
+/// Serialize InputPeerNotifySettings.
+pub fn encode_InputPeerNotifySettings(x: InputPeerNotifySettings, mut w: Writer) {
+    w.write_u32(0xcacb6ae2u32)
+    let flags: u32 = 0u32
+    if x.show_previews is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.silent is .Some(_) { flags = flags | (1u32 << 1u32) }
+    if x.mute_until is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.sound is .Some(_) { flags = flags | (1u32 << 3u32) }
+    if x.stories_muted is .Some(_) { flags = flags | (1u32 << 6u32) }
+    if x.stories_hide_sender is .Some(_) { flags = flags | (1u32 << 7u32) }
+    if x.stories_sound is .Some(_) { flags = flags | (1u32 << 8u32) }
+    w.write_u32(flags)
+    match x.show_previews {
+        .Some(v) => {
+            w.write_u32(if v { 0x997275b5u32 } else { 0xbc799737u32 })
+        }
+        .None => {}
+    }
+    match x.silent {
+        .Some(v) => {
+            w.write_u32(if v { 0x997275b5u32 } else { 0xbc799737u32 })
+        }
+        .None => {}
+    }
+    match x.mute_until {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.sound {
+        .Some(v) => {
+            encode_NotificationSoundUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.stories_muted {
+        .Some(v) => {
+            w.write_u32(if v { 0x997275b5u32 } else { 0xbc799737u32 })
+        }
+        .None => {}
+    }
+    match x.stories_hide_sender {
+        .Some(v) => {
+            w.write_u32(if v { 0x997275b5u32 } else { 0xbc799737u32 })
+        }
+        .None => {}
+    }
+    match x.stories_sound {
+        .Some(v) => {
+            encode_NotificationSoundUnion(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize InputPeerNotifySettings fields after the constructor id.
+pub fn decode_InputPeerNotifySettings_after_id(mut r: Reader) -> InputPeerNotifySettings fails { TlError } {
+    let flags = r.read_u32()?
+    let show_previews: Option<bool> = Option<bool>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+        show_previews = .Some(fv)
+    }
+    let silent: Option<bool> = Option<bool>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+        silent = .Some(fv)
+    }
+    let mute_until: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = r.read_i32()?
+        mute_until = .Some(fv)
+    }
+    let sound: Option<NotificationSoundUnion> = Option<NotificationSoundUnion>.None
+    if (flags & (1u32 << 3u32)) != 0u32 {
+        let fv = decode_NotificationSoundUnion(mut r)?
+        sound = .Some(fv)
+    }
+    let stories_muted: Option<bool> = Option<bool>.None
+    if (flags & (1u32 << 6u32)) != 0u32 {
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+        stories_muted = .Some(fv)
+    }
+    let stories_hide_sender: Option<bool> = Option<bool>.None
+    if (flags & (1u32 << 7u32)) != 0u32 {
+        let fv = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+        stories_hide_sender = .Some(fv)
+    }
+    let stories_sound: Option<NotificationSoundUnion> = Option<NotificationSoundUnion>.None
+    if (flags & (1u32 << 8u32)) != 0u32 {
+        let fv = decode_NotificationSoundUnion(mut r)?
+        stories_sound = .Some(fv)
+    }
+    InputPeerNotifySettings {
+        show_previews,
+        silent,
+        mute_until,
+        sound,
+        stories_muted,
+        stories_hide_sender,
+        stories_sound,
+    }
+}
+
+/// Deserialize InputPeerNotifySettings including the constructor id.
+pub fn decode_InputPeerNotifySettings(mut r: Reader) -> InputPeerNotifySettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xcacb6ae2u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_InputPeerNotifySettings_after_id(mut r)?
+}
+
 /// TL constructor `peerNotifySettings` (id 0x99622c0c).
 @derive(std.Show)
 pub struct PeerNotifySettings {
@@ -13230,6 +13640,37 @@ pub fn decode_Contact(mut r: Reader) -> Contact fails { TlError } {
     let id = r.read_u32()?
     if id != 0x145ade0bu32 { fail TlError { at: r.pos - 4u64 } }
     decode_Contact_after_id(mut r)?
+}
+
+/// TL constructor `contactStatus` (id 0x16d9703b).
+@derive(std.Show)
+pub struct ContactStatus {
+    pub user_id: i64,
+    pub status: UserStatusUnion,
+}
+
+/// Serialize ContactStatus.
+pub fn encode_ContactStatus(x: ContactStatus, mut w: Writer) {
+    w.write_u32(0x16d9703bu32)
+    w.write_i64(x.user_id)
+    encode_UserStatusUnion(x.status, mut w)
+}
+
+/// Deserialize ContactStatus fields after the constructor id.
+pub fn decode_ContactStatus_after_id(mut r: Reader) -> ContactStatus fails { TlError } {
+    let user_id = r.read_i64()?
+    let status = decode_UserStatusUnion(mut r)?
+    ContactStatus {
+        user_id,
+        status,
+    }
+}
+
+/// Deserialize ContactStatus including the constructor id.
+pub fn decode_ContactStatus(mut r: Reader) -> ContactStatus fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x16d9703bu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactStatus_after_id(mut r)?
 }
 
 /// TL constructor `contacts.contactsNotModified` (id 0xb74ba9d2).
@@ -27079,6 +27520,51 @@ pub fn decode_Authorization(mut r: Reader) -> Authorization fails { TlError } {
     decode_Authorization_after_id(mut r)?
 }
 
+/// TL constructor `account.authorizations` (id 0x4bff8ea0).
+@derive(std.Show)
+pub struct AccountAuthorizations {
+    pub authorization_ttl_days: i32,
+    pub authorizations: Vec<Authorization>,
+}
+
+/// Serialize AccountAuthorizations.
+pub fn encode_AccountAuthorizations(x: AccountAuthorizations, mut w: Writer) {
+    w.write_u32(0x4bff8ea0u32)
+    w.write_i32(x.authorization_ttl_days)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.authorizations.len().to_u32())
+    for i0 in 0..x.authorizations.len() {
+        encode_Authorization(x.authorizations[i0], mut w)
+    }
+}
+
+/// Deserialize AccountAuthorizations fields after the constructor id.
+pub fn decode_AccountAuthorizations_after_id(mut r: Reader) -> AccountAuthorizations fails { TlError } {
+    let authorization_ttl_days = r.read_i32()?
+    let authorizations = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<Authorization>()
+        for i0 in 0..n0 {
+            list0.push(decode_Authorization(mut r)?)
+        }
+        list0
+    }
+    AccountAuthorizations {
+        authorization_ttl_days,
+        authorizations,
+    }
+}
+
+/// Deserialize AccountAuthorizations including the constructor id.
+pub fn decode_AccountAuthorizations(mut r: Reader) -> AccountAuthorizations fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x4bff8ea0u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountAuthorizations_after_id(mut r)?
+}
+
 /// TL constructor `account.password` (id 0x957b50fb).
 @derive(std.Show)
 pub struct AccountPassword {
@@ -36212,6 +36698,1908 @@ pub fn decode_LangPackDifference(mut r: Reader) -> LangPackDifference fails { Tl
     decode_LangPackDifference_after_id(mut r)?
 }
 
+/// TL constructor `channelAdminLogEventActionChangeTitle` (id 0xe6dfb825).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeTitle {
+    pub prev_value: Vec<u8>,
+    pub new_value: Vec<u8>,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeTitle.
+pub fn encode_ChannelAdminLogEventActionChangeTitle(x: ChannelAdminLogEventActionChangeTitle, mut w: Writer) {
+    w.write_u32(0xe6dfb825u32)
+    w.write_tl_bytes(x.prev_value)
+    w.write_tl_bytes(x.new_value)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeTitle fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeTitle_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeTitle fails { TlError } {
+    let prev_value = r.read_tl_bytes()?
+    let new_value = r.read_tl_bytes()?
+    ChannelAdminLogEventActionChangeTitle {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeTitle including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeTitle(mut r: Reader) -> ChannelAdminLogEventActionChangeTitle fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe6dfb825u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeTitle_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeAbout` (id 0x55188a2e).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeAbout {
+    pub prev_value: Vec<u8>,
+    pub new_value: Vec<u8>,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeAbout.
+pub fn encode_ChannelAdminLogEventActionChangeAbout(x: ChannelAdminLogEventActionChangeAbout, mut w: Writer) {
+    w.write_u32(0x55188a2eu32)
+    w.write_tl_bytes(x.prev_value)
+    w.write_tl_bytes(x.new_value)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeAbout fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeAbout_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeAbout fails { TlError } {
+    let prev_value = r.read_tl_bytes()?
+    let new_value = r.read_tl_bytes()?
+    ChannelAdminLogEventActionChangeAbout {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeAbout including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeAbout(mut r: Reader) -> ChannelAdminLogEventActionChangeAbout fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x55188a2eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeAbout_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeUsername` (id 0x6a4afc38).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeUsername {
+    pub prev_value: Vec<u8>,
+    pub new_value: Vec<u8>,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeUsername.
+pub fn encode_ChannelAdminLogEventActionChangeUsername(x: ChannelAdminLogEventActionChangeUsername, mut w: Writer) {
+    w.write_u32(0x6a4afc38u32)
+    w.write_tl_bytes(x.prev_value)
+    w.write_tl_bytes(x.new_value)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeUsername fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeUsername_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeUsername fails { TlError } {
+    let prev_value = r.read_tl_bytes()?
+    let new_value = r.read_tl_bytes()?
+    ChannelAdminLogEventActionChangeUsername {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeUsername including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeUsername(mut r: Reader) -> ChannelAdminLogEventActionChangeUsername fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x6a4afc38u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeUsername_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangePhoto` (id 0x434bd2af).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangePhoto {
+    pub prev_photo: PhotoUnion,
+    pub new_photo: PhotoUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangePhoto.
+pub fn encode_ChannelAdminLogEventActionChangePhoto(x: ChannelAdminLogEventActionChangePhoto, mut w: Writer) {
+    w.write_u32(0x434bd2afu32)
+    encode_PhotoUnion(x.prev_photo, mut w)
+    encode_PhotoUnion(x.new_photo, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangePhoto fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangePhoto_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangePhoto fails { TlError } {
+    let prev_photo = decode_PhotoUnion(mut r)?
+    let new_photo = decode_PhotoUnion(mut r)?
+    ChannelAdminLogEventActionChangePhoto {
+        prev_photo,
+        new_photo,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangePhoto including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangePhoto(mut r: Reader) -> ChannelAdminLogEventActionChangePhoto fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x434bd2afu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangePhoto_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleInvites` (id 0x1b7907ae).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleInvites {
+    pub new_value: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleInvites.
+pub fn encode_ChannelAdminLogEventActionToggleInvites(x: ChannelAdminLogEventActionToggleInvites, mut w: Writer) {
+    w.write_u32(0x1b7907aeu32)
+    w.write_u32(if x.new_value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleInvites fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleInvites_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleInvites fails { TlError } {
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionToggleInvites {
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleInvites including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleInvites(mut r: Reader) -> ChannelAdminLogEventActionToggleInvites fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x1b7907aeu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleInvites_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleSignatures` (id 0x26ae0971).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleSignatures {
+    pub new_value: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleSignatures.
+pub fn encode_ChannelAdminLogEventActionToggleSignatures(x: ChannelAdminLogEventActionToggleSignatures, mut w: Writer) {
+    w.write_u32(0x26ae0971u32)
+    w.write_u32(if x.new_value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleSignatures fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleSignatures_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleSignatures fails { TlError } {
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionToggleSignatures {
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleSignatures including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleSignatures(mut r: Reader) -> ChannelAdminLogEventActionToggleSignatures fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x26ae0971u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleSignatures_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionUpdatePinned` (id 0xe9e82c18).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionUpdatePinned {
+    pub message: MessageUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionUpdatePinned.
+pub fn encode_ChannelAdminLogEventActionUpdatePinned(x: ChannelAdminLogEventActionUpdatePinned, mut w: Writer) {
+    w.write_u32(0xe9e82c18u32)
+    encode_MessageUnion(x.message, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionUpdatePinned fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionUpdatePinned_after_id(mut r: Reader) -> ChannelAdminLogEventActionUpdatePinned fails { TlError } {
+    let message = decode_MessageUnion(mut r)?
+    ChannelAdminLogEventActionUpdatePinned {
+        message,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionUpdatePinned including the constructor id.
+pub fn decode_ChannelAdminLogEventActionUpdatePinned(mut r: Reader) -> ChannelAdminLogEventActionUpdatePinned fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe9e82c18u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionUpdatePinned_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionEditMessage` (id 0x709b2405).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionEditMessage {
+    pub prev_message: MessageUnion,
+    pub new_message: MessageUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionEditMessage.
+pub fn encode_ChannelAdminLogEventActionEditMessage(x: ChannelAdminLogEventActionEditMessage, mut w: Writer) {
+    w.write_u32(0x709b2405u32)
+    encode_MessageUnion(x.prev_message, mut w)
+    encode_MessageUnion(x.new_message, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionEditMessage fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionEditMessage_after_id(mut r: Reader) -> ChannelAdminLogEventActionEditMessage fails { TlError } {
+    let prev_message = decode_MessageUnion(mut r)?
+    let new_message = decode_MessageUnion(mut r)?
+    ChannelAdminLogEventActionEditMessage {
+        prev_message,
+        new_message,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionEditMessage including the constructor id.
+pub fn decode_ChannelAdminLogEventActionEditMessage(mut r: Reader) -> ChannelAdminLogEventActionEditMessage fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x709b2405u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionEditMessage_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionDeleteMessage` (id 0x42e047bb).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionDeleteMessage {
+    pub message: MessageUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionDeleteMessage.
+pub fn encode_ChannelAdminLogEventActionDeleteMessage(x: ChannelAdminLogEventActionDeleteMessage, mut w: Writer) {
+    w.write_u32(0x42e047bbu32)
+    encode_MessageUnion(x.message, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionDeleteMessage fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionDeleteMessage_after_id(mut r: Reader) -> ChannelAdminLogEventActionDeleteMessage fails { TlError } {
+    let message = decode_MessageUnion(mut r)?
+    ChannelAdminLogEventActionDeleteMessage {
+        message,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionDeleteMessage including the constructor id.
+pub fn decode_ChannelAdminLogEventActionDeleteMessage(mut r: Reader) -> ChannelAdminLogEventActionDeleteMessage fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x42e047bbu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionDeleteMessage_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantJoin` (id 0x183040d3).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantJoin {
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantJoin.
+pub fn encode_ChannelAdminLogEventActionParticipantJoin(x: ChannelAdminLogEventActionParticipantJoin, mut w: Writer) {
+    w.write_u32(0x183040d3u32)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantJoin fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantJoin_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantJoin fails { TlError } {
+    ChannelAdminLogEventActionParticipantJoin {
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantJoin including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantJoin(mut r: Reader) -> ChannelAdminLogEventActionParticipantJoin fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x183040d3u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantJoin_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantLeave` (id 0xf89777f2).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantLeave {
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantLeave.
+pub fn encode_ChannelAdminLogEventActionParticipantLeave(x: ChannelAdminLogEventActionParticipantLeave, mut w: Writer) {
+    w.write_u32(0xf89777f2u32)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantLeave fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantLeave_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantLeave fails { TlError } {
+    ChannelAdminLogEventActionParticipantLeave {
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantLeave including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantLeave(mut r: Reader) -> ChannelAdminLogEventActionParticipantLeave fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf89777f2u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantLeave_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantInvite` (id 0xe31c34d8).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantInvite {
+    pub participant: ChannelParticipantUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantInvite.
+pub fn encode_ChannelAdminLogEventActionParticipantInvite(x: ChannelAdminLogEventActionParticipantInvite, mut w: Writer) {
+    w.write_u32(0xe31c34d8u32)
+    encode_ChannelParticipantUnion(x.participant, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantInvite fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantInvite_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantInvite fails { TlError } {
+    let participant = decode_ChannelParticipantUnion(mut r)?
+    ChannelAdminLogEventActionParticipantInvite {
+        participant,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantInvite including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantInvite(mut r: Reader) -> ChannelAdminLogEventActionParticipantInvite fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe31c34d8u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantInvite_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantToggleBan` (id 0xe6d83d7e).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantToggleBan {
+    pub prev_participant: ChannelParticipantUnion,
+    pub new_participant: ChannelParticipantUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantToggleBan.
+pub fn encode_ChannelAdminLogEventActionParticipantToggleBan(x: ChannelAdminLogEventActionParticipantToggleBan, mut w: Writer) {
+    w.write_u32(0xe6d83d7eu32)
+    encode_ChannelParticipantUnion(x.prev_participant, mut w)
+    encode_ChannelParticipantUnion(x.new_participant, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantToggleBan fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantToggleBan_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantToggleBan fails { TlError } {
+    let prev_participant = decode_ChannelParticipantUnion(mut r)?
+    let new_participant = decode_ChannelParticipantUnion(mut r)?
+    ChannelAdminLogEventActionParticipantToggleBan {
+        prev_participant,
+        new_participant,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantToggleBan including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantToggleBan(mut r: Reader) -> ChannelAdminLogEventActionParticipantToggleBan fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe6d83d7eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantToggleBan_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantToggleAdmin` (id 0xd5676710).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantToggleAdmin {
+    pub prev_participant: ChannelParticipantUnion,
+    pub new_participant: ChannelParticipantUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantToggleAdmin.
+pub fn encode_ChannelAdminLogEventActionParticipantToggleAdmin(x: ChannelAdminLogEventActionParticipantToggleAdmin, mut w: Writer) {
+    w.write_u32(0xd5676710u32)
+    encode_ChannelParticipantUnion(x.prev_participant, mut w)
+    encode_ChannelParticipantUnion(x.new_participant, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantToggleAdmin fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantToggleAdmin_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantToggleAdmin fails { TlError } {
+    let prev_participant = decode_ChannelParticipantUnion(mut r)?
+    let new_participant = decode_ChannelParticipantUnion(mut r)?
+    ChannelAdminLogEventActionParticipantToggleAdmin {
+        prev_participant,
+        new_participant,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantToggleAdmin including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantToggleAdmin(mut r: Reader) -> ChannelAdminLogEventActionParticipantToggleAdmin fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xd5676710u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantToggleAdmin_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeStickerSet` (id 0xb1c3caa7).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeStickerSet {
+    pub prev_stickerset: InputStickerSetUnion,
+    pub new_stickerset: InputStickerSetUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeStickerSet.
+pub fn encode_ChannelAdminLogEventActionChangeStickerSet(x: ChannelAdminLogEventActionChangeStickerSet, mut w: Writer) {
+    w.write_u32(0xb1c3caa7u32)
+    encode_InputStickerSetUnion(x.prev_stickerset, mut w)
+    encode_InputStickerSetUnion(x.new_stickerset, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeStickerSet fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeStickerSet_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeStickerSet fails { TlError } {
+    let prev_stickerset = decode_InputStickerSetUnion(mut r)?
+    let new_stickerset = decode_InputStickerSetUnion(mut r)?
+    ChannelAdminLogEventActionChangeStickerSet {
+        prev_stickerset,
+        new_stickerset,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeStickerSet including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeStickerSet(mut r: Reader) -> ChannelAdminLogEventActionChangeStickerSet fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb1c3caa7u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeStickerSet_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionTogglePreHistoryHidden` (id 0x5f5c95f1).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionTogglePreHistoryHidden {
+    pub new_value: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionTogglePreHistoryHidden.
+pub fn encode_ChannelAdminLogEventActionTogglePreHistoryHidden(x: ChannelAdminLogEventActionTogglePreHistoryHidden, mut w: Writer) {
+    w.write_u32(0x5f5c95f1u32)
+    w.write_u32(if x.new_value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionTogglePreHistoryHidden fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionTogglePreHistoryHidden_after_id(mut r: Reader) -> ChannelAdminLogEventActionTogglePreHistoryHidden fails { TlError } {
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionTogglePreHistoryHidden {
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionTogglePreHistoryHidden including the constructor id.
+pub fn decode_ChannelAdminLogEventActionTogglePreHistoryHidden(mut r: Reader) -> ChannelAdminLogEventActionTogglePreHistoryHidden fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5f5c95f1u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionTogglePreHistoryHidden_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionDefaultBannedRights` (id 0x2df5fc0a).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionDefaultBannedRights {
+    pub prev_banned_rights: ChatBannedRights,
+    pub new_banned_rights: ChatBannedRights,
+}
+
+/// Serialize ChannelAdminLogEventActionDefaultBannedRights.
+pub fn encode_ChannelAdminLogEventActionDefaultBannedRights(x: ChannelAdminLogEventActionDefaultBannedRights, mut w: Writer) {
+    w.write_u32(0x2df5fc0au32)
+    encode_ChatBannedRights(x.prev_banned_rights, mut w)
+    encode_ChatBannedRights(x.new_banned_rights, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionDefaultBannedRights fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionDefaultBannedRights_after_id(mut r: Reader) -> ChannelAdminLogEventActionDefaultBannedRights fails { TlError } {
+    let prev_banned_rights = decode_ChatBannedRights(mut r)?
+    let new_banned_rights = decode_ChatBannedRights(mut r)?
+    ChannelAdminLogEventActionDefaultBannedRights {
+        prev_banned_rights,
+        new_banned_rights,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionDefaultBannedRights including the constructor id.
+pub fn decode_ChannelAdminLogEventActionDefaultBannedRights(mut r: Reader) -> ChannelAdminLogEventActionDefaultBannedRights fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x2df5fc0au32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionDefaultBannedRights_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionStopPoll` (id 0x8f079643).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionStopPoll {
+    pub message: MessageUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionStopPoll.
+pub fn encode_ChannelAdminLogEventActionStopPoll(x: ChannelAdminLogEventActionStopPoll, mut w: Writer) {
+    w.write_u32(0x8f079643u32)
+    encode_MessageUnion(x.message, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionStopPoll fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionStopPoll_after_id(mut r: Reader) -> ChannelAdminLogEventActionStopPoll fails { TlError } {
+    let message = decode_MessageUnion(mut r)?
+    ChannelAdminLogEventActionStopPoll {
+        message,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionStopPoll including the constructor id.
+pub fn decode_ChannelAdminLogEventActionStopPoll(mut r: Reader) -> ChannelAdminLogEventActionStopPoll fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x8f079643u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionStopPoll_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeLinkedChat` (id 0x050c7ac8).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeLinkedChat {
+    pub prev_value: i64,
+    pub new_value: i64,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeLinkedChat.
+pub fn encode_ChannelAdminLogEventActionChangeLinkedChat(x: ChannelAdminLogEventActionChangeLinkedChat, mut w: Writer) {
+    w.write_u32(0x050c7ac8u32)
+    w.write_i64(x.prev_value)
+    w.write_i64(x.new_value)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeLinkedChat fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeLinkedChat_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeLinkedChat fails { TlError } {
+    let prev_value = r.read_i64()?
+    let new_value = r.read_i64()?
+    ChannelAdminLogEventActionChangeLinkedChat {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeLinkedChat including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeLinkedChat(mut r: Reader) -> ChannelAdminLogEventActionChangeLinkedChat fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x050c7ac8u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeLinkedChat_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeLocation` (id 0x0e6b76ae).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeLocation {
+    pub prev_value: ChannelLocationUnion,
+    pub new_value: ChannelLocationUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeLocation.
+pub fn encode_ChannelAdminLogEventActionChangeLocation(x: ChannelAdminLogEventActionChangeLocation, mut w: Writer) {
+    w.write_u32(0x0e6b76aeu32)
+    encode_ChannelLocationUnion(x.prev_value, mut w)
+    encode_ChannelLocationUnion(x.new_value, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeLocation fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeLocation_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeLocation fails { TlError } {
+    let prev_value = decode_ChannelLocationUnion(mut r)?
+    let new_value = decode_ChannelLocationUnion(mut r)?
+    ChannelAdminLogEventActionChangeLocation {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeLocation including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeLocation(mut r: Reader) -> ChannelAdminLogEventActionChangeLocation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x0e6b76aeu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeLocation_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleSlowMode` (id 0x53909779).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleSlowMode {
+    pub prev_value: i32,
+    pub new_value: i32,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleSlowMode.
+pub fn encode_ChannelAdminLogEventActionToggleSlowMode(x: ChannelAdminLogEventActionToggleSlowMode, mut w: Writer) {
+    w.write_u32(0x53909779u32)
+    w.write_i32(x.prev_value)
+    w.write_i32(x.new_value)
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleSlowMode fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleSlowMode_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleSlowMode fails { TlError } {
+    let prev_value = r.read_i32()?
+    let new_value = r.read_i32()?
+    ChannelAdminLogEventActionToggleSlowMode {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleSlowMode including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleSlowMode(mut r: Reader) -> ChannelAdminLogEventActionToggleSlowMode fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x53909779u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleSlowMode_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionStartGroupCall` (id 0x23209745).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionStartGroupCall {
+    pub call: InputGroupCallUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionStartGroupCall.
+pub fn encode_ChannelAdminLogEventActionStartGroupCall(x: ChannelAdminLogEventActionStartGroupCall, mut w: Writer) {
+    w.write_u32(0x23209745u32)
+    encode_InputGroupCallUnion(x.call, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionStartGroupCall fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionStartGroupCall_after_id(mut r: Reader) -> ChannelAdminLogEventActionStartGroupCall fails { TlError } {
+    let call = decode_InputGroupCallUnion(mut r)?
+    ChannelAdminLogEventActionStartGroupCall {
+        call,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionStartGroupCall including the constructor id.
+pub fn decode_ChannelAdminLogEventActionStartGroupCall(mut r: Reader) -> ChannelAdminLogEventActionStartGroupCall fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x23209745u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionStartGroupCall_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionDiscardGroupCall` (id 0xdb9f9140).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionDiscardGroupCall {
+    pub call: InputGroupCallUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionDiscardGroupCall.
+pub fn encode_ChannelAdminLogEventActionDiscardGroupCall(x: ChannelAdminLogEventActionDiscardGroupCall, mut w: Writer) {
+    w.write_u32(0xdb9f9140u32)
+    encode_InputGroupCallUnion(x.call, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionDiscardGroupCall fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionDiscardGroupCall_after_id(mut r: Reader) -> ChannelAdminLogEventActionDiscardGroupCall fails { TlError } {
+    let call = decode_InputGroupCallUnion(mut r)?
+    ChannelAdminLogEventActionDiscardGroupCall {
+        call,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionDiscardGroupCall including the constructor id.
+pub fn decode_ChannelAdminLogEventActionDiscardGroupCall(mut r: Reader) -> ChannelAdminLogEventActionDiscardGroupCall fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xdb9f9140u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionDiscardGroupCall_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantMute` (id 0xf92424d2).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantMute {
+    pub participant: GroupCallParticipant,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantMute.
+pub fn encode_ChannelAdminLogEventActionParticipantMute(x: ChannelAdminLogEventActionParticipantMute, mut w: Writer) {
+    w.write_u32(0xf92424d2u32)
+    encode_GroupCallParticipant(x.participant, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantMute fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantMute_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantMute fails { TlError } {
+    let participant = decode_GroupCallParticipant(mut r)?
+    ChannelAdminLogEventActionParticipantMute {
+        participant,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantMute including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantMute(mut r: Reader) -> ChannelAdminLogEventActionParticipantMute fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf92424d2u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantMute_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantUnmute` (id 0xe64429c0).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantUnmute {
+    pub participant: GroupCallParticipant,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantUnmute.
+pub fn encode_ChannelAdminLogEventActionParticipantUnmute(x: ChannelAdminLogEventActionParticipantUnmute, mut w: Writer) {
+    w.write_u32(0xe64429c0u32)
+    encode_GroupCallParticipant(x.participant, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantUnmute fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantUnmute_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantUnmute fails { TlError } {
+    let participant = decode_GroupCallParticipant(mut r)?
+    ChannelAdminLogEventActionParticipantUnmute {
+        participant,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantUnmute including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantUnmute(mut r: Reader) -> ChannelAdminLogEventActionParticipantUnmute fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe64429c0u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantUnmute_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleGroupCallSetting` (id 0x56d6a247).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleGroupCallSetting {
+    pub join_muted: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleGroupCallSetting.
+pub fn encode_ChannelAdminLogEventActionToggleGroupCallSetting(x: ChannelAdminLogEventActionToggleGroupCallSetting, mut w: Writer) {
+    w.write_u32(0x56d6a247u32)
+    w.write_u32(if x.join_muted { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleGroupCallSetting fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleGroupCallSetting_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleGroupCallSetting fails { TlError } {
+    let join_muted = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionToggleGroupCallSetting {
+        join_muted,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleGroupCallSetting including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleGroupCallSetting(mut r: Reader) -> ChannelAdminLogEventActionToggleGroupCallSetting fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x56d6a247u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleGroupCallSetting_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantJoinByInvite` (id 0xfe9fc158).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantJoinByInvite {
+    pub via_chatlist: bool,
+    pub invite: ExportedChatInviteUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantJoinByInvite.
+pub fn encode_ChannelAdminLogEventActionParticipantJoinByInvite(x: ChannelAdminLogEventActionParticipantJoinByInvite, mut w: Writer) {
+    w.write_u32(0xfe9fc158u32)
+    let flags: u32 = 0u32
+    if x.via_chatlist { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_ExportedChatInviteUnion(x.invite, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantJoinByInvite fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantJoinByInvite_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantJoinByInvite fails { TlError } {
+    let flags = r.read_u32()?
+    let via_chatlist = (flags & (1u32 << 0u32)) != 0u32
+    let invite = decode_ExportedChatInviteUnion(mut r)?
+    ChannelAdminLogEventActionParticipantJoinByInvite {
+        via_chatlist,
+        invite,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantJoinByInvite including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantJoinByInvite(mut r: Reader) -> ChannelAdminLogEventActionParticipantJoinByInvite fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xfe9fc158u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantJoinByInvite_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionExportedInviteDelete` (id 0x5a50fca4).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionExportedInviteDelete {
+    pub invite: ExportedChatInviteUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionExportedInviteDelete.
+pub fn encode_ChannelAdminLogEventActionExportedInviteDelete(x: ChannelAdminLogEventActionExportedInviteDelete, mut w: Writer) {
+    w.write_u32(0x5a50fca4u32)
+    encode_ExportedChatInviteUnion(x.invite, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionExportedInviteDelete fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionExportedInviteDelete_after_id(mut r: Reader) -> ChannelAdminLogEventActionExportedInviteDelete fails { TlError } {
+    let invite = decode_ExportedChatInviteUnion(mut r)?
+    ChannelAdminLogEventActionExportedInviteDelete {
+        invite,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionExportedInviteDelete including the constructor id.
+pub fn decode_ChannelAdminLogEventActionExportedInviteDelete(mut r: Reader) -> ChannelAdminLogEventActionExportedInviteDelete fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5a50fca4u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionExportedInviteDelete_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionExportedInviteRevoke` (id 0x410a134e).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionExportedInviteRevoke {
+    pub invite: ExportedChatInviteUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionExportedInviteRevoke.
+pub fn encode_ChannelAdminLogEventActionExportedInviteRevoke(x: ChannelAdminLogEventActionExportedInviteRevoke, mut w: Writer) {
+    w.write_u32(0x410a134eu32)
+    encode_ExportedChatInviteUnion(x.invite, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionExportedInviteRevoke fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionExportedInviteRevoke_after_id(mut r: Reader) -> ChannelAdminLogEventActionExportedInviteRevoke fails { TlError } {
+    let invite = decode_ExportedChatInviteUnion(mut r)?
+    ChannelAdminLogEventActionExportedInviteRevoke {
+        invite,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionExportedInviteRevoke including the constructor id.
+pub fn decode_ChannelAdminLogEventActionExportedInviteRevoke(mut r: Reader) -> ChannelAdminLogEventActionExportedInviteRevoke fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x410a134eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionExportedInviteRevoke_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionExportedInviteEdit` (id 0xe90ebb59).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionExportedInviteEdit {
+    pub prev_invite: ExportedChatInviteUnion,
+    pub new_invite: ExportedChatInviteUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionExportedInviteEdit.
+pub fn encode_ChannelAdminLogEventActionExportedInviteEdit(x: ChannelAdminLogEventActionExportedInviteEdit, mut w: Writer) {
+    w.write_u32(0xe90ebb59u32)
+    encode_ExportedChatInviteUnion(x.prev_invite, mut w)
+    encode_ExportedChatInviteUnion(x.new_invite, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionExportedInviteEdit fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionExportedInviteEdit_after_id(mut r: Reader) -> ChannelAdminLogEventActionExportedInviteEdit fails { TlError } {
+    let prev_invite = decode_ExportedChatInviteUnion(mut r)?
+    let new_invite = decode_ExportedChatInviteUnion(mut r)?
+    ChannelAdminLogEventActionExportedInviteEdit {
+        prev_invite,
+        new_invite,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionExportedInviteEdit including the constructor id.
+pub fn decode_ChannelAdminLogEventActionExportedInviteEdit(mut r: Reader) -> ChannelAdminLogEventActionExportedInviteEdit fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe90ebb59u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionExportedInviteEdit_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantVolume` (id 0x3e7f6847).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantVolume {
+    pub participant: GroupCallParticipant,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantVolume.
+pub fn encode_ChannelAdminLogEventActionParticipantVolume(x: ChannelAdminLogEventActionParticipantVolume, mut w: Writer) {
+    w.write_u32(0x3e7f6847u32)
+    encode_GroupCallParticipant(x.participant, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantVolume fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantVolume_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantVolume fails { TlError } {
+    let participant = decode_GroupCallParticipant(mut r)?
+    ChannelAdminLogEventActionParticipantVolume {
+        participant,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantVolume including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantVolume(mut r: Reader) -> ChannelAdminLogEventActionParticipantVolume fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x3e7f6847u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantVolume_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeHistoryTTL` (id 0x6e941a38).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeHistoryTTL {
+    pub prev_value: i32,
+    pub new_value: i32,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeHistoryTTL.
+pub fn encode_ChannelAdminLogEventActionChangeHistoryTTL(x: ChannelAdminLogEventActionChangeHistoryTTL, mut w: Writer) {
+    w.write_u32(0x6e941a38u32)
+    w.write_i32(x.prev_value)
+    w.write_i32(x.new_value)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeHistoryTTL fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeHistoryTTL_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeHistoryTTL fails { TlError } {
+    let prev_value = r.read_i32()?
+    let new_value = r.read_i32()?
+    ChannelAdminLogEventActionChangeHistoryTTL {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeHistoryTTL including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeHistoryTTL(mut r: Reader) -> ChannelAdminLogEventActionChangeHistoryTTL fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x6e941a38u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeHistoryTTL_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantJoinByRequest` (id 0xafb6144a).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantJoinByRequest {
+    pub invite: ExportedChatInviteUnion,
+    pub approved_by: i64,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantJoinByRequest.
+pub fn encode_ChannelAdminLogEventActionParticipantJoinByRequest(x: ChannelAdminLogEventActionParticipantJoinByRequest, mut w: Writer) {
+    w.write_u32(0xafb6144au32)
+    encode_ExportedChatInviteUnion(x.invite, mut w)
+    w.write_i64(x.approved_by)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantJoinByRequest fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantJoinByRequest_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantJoinByRequest fails { TlError } {
+    let invite = decode_ExportedChatInviteUnion(mut r)?
+    let approved_by = r.read_i64()?
+    ChannelAdminLogEventActionParticipantJoinByRequest {
+        invite,
+        approved_by,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantJoinByRequest including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantJoinByRequest(mut r: Reader) -> ChannelAdminLogEventActionParticipantJoinByRequest fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xafb6144au32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantJoinByRequest_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleNoForwards` (id 0xcb2ac766).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleNoForwards {
+    pub new_value: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleNoForwards.
+pub fn encode_ChannelAdminLogEventActionToggleNoForwards(x: ChannelAdminLogEventActionToggleNoForwards, mut w: Writer) {
+    w.write_u32(0xcb2ac766u32)
+    w.write_u32(if x.new_value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleNoForwards fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleNoForwards_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleNoForwards fails { TlError } {
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionToggleNoForwards {
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleNoForwards including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleNoForwards(mut r: Reader) -> ChannelAdminLogEventActionToggleNoForwards fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xcb2ac766u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleNoForwards_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionSendMessage` (id 0x278f2868).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionSendMessage {
+    pub message: MessageUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionSendMessage.
+pub fn encode_ChannelAdminLogEventActionSendMessage(x: ChannelAdminLogEventActionSendMessage, mut w: Writer) {
+    w.write_u32(0x278f2868u32)
+    encode_MessageUnion(x.message, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionSendMessage fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionSendMessage_after_id(mut r: Reader) -> ChannelAdminLogEventActionSendMessage fails { TlError } {
+    let message = decode_MessageUnion(mut r)?
+    ChannelAdminLogEventActionSendMessage {
+        message,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionSendMessage including the constructor id.
+pub fn decode_ChannelAdminLogEventActionSendMessage(mut r: Reader) -> ChannelAdminLogEventActionSendMessage fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x278f2868u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionSendMessage_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeAvailableReactions` (id 0xbe4e0ef8).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeAvailableReactions {
+    pub prev_value: ChatReactionsUnion,
+    pub new_value: ChatReactionsUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeAvailableReactions.
+pub fn encode_ChannelAdminLogEventActionChangeAvailableReactions(x: ChannelAdminLogEventActionChangeAvailableReactions, mut w: Writer) {
+    w.write_u32(0xbe4e0ef8u32)
+    encode_ChatReactionsUnion(x.prev_value, mut w)
+    encode_ChatReactionsUnion(x.new_value, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeAvailableReactions fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeAvailableReactions_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeAvailableReactions fails { TlError } {
+    let prev_value = decode_ChatReactionsUnion(mut r)?
+    let new_value = decode_ChatReactionsUnion(mut r)?
+    ChannelAdminLogEventActionChangeAvailableReactions {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeAvailableReactions including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeAvailableReactions(mut r: Reader) -> ChannelAdminLogEventActionChangeAvailableReactions fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xbe4e0ef8u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeAvailableReactions_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeUsernames` (id 0xf04fb3a9).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeUsernames {
+    pub prev_value: Vec<Vec<u8>>,
+    pub new_value: Vec<Vec<u8>>,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeUsernames.
+pub fn encode_ChannelAdminLogEventActionChangeUsernames(x: ChannelAdminLogEventActionChangeUsernames, mut w: Writer) {
+    w.write_u32(0xf04fb3a9u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.prev_value.len().to_u32())
+    for i0 in 0..x.prev_value.len() {
+        w.write_tl_bytes(x.prev_value[i0])
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.new_value.len().to_u32())
+    for i0 in 0..x.new_value.len() {
+        w.write_tl_bytes(x.new_value[i0])
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeUsernames fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeUsernames_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeUsernames fails { TlError } {
+    let prev_value = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<Vec<u8>>()
+        for i0 in 0..n0 {
+            list0.push(r.read_tl_bytes()?)
+        }
+        list0
+    }
+    let new_value = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<Vec<u8>>()
+        for i0 in 0..n0 {
+            list0.push(r.read_tl_bytes()?)
+        }
+        list0
+    }
+    ChannelAdminLogEventActionChangeUsernames {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeUsernames including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeUsernames(mut r: Reader) -> ChannelAdminLogEventActionChangeUsernames fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf04fb3a9u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeUsernames_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleForum` (id 0x02cc6383).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleForum {
+    pub new_value: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleForum.
+pub fn encode_ChannelAdminLogEventActionToggleForum(x: ChannelAdminLogEventActionToggleForum, mut w: Writer) {
+    w.write_u32(0x02cc6383u32)
+    w.write_u32(if x.new_value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleForum fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleForum_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleForum fails { TlError } {
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionToggleForum {
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleForum including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleForum(mut r: Reader) -> ChannelAdminLogEventActionToggleForum fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x02cc6383u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleForum_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionCreateTopic` (id 0x58707d28).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionCreateTopic {
+    pub topic: ForumTopicUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionCreateTopic.
+pub fn encode_ChannelAdminLogEventActionCreateTopic(x: ChannelAdminLogEventActionCreateTopic, mut w: Writer) {
+    w.write_u32(0x58707d28u32)
+    encode_ForumTopicUnion(x.topic, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionCreateTopic fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionCreateTopic_after_id(mut r: Reader) -> ChannelAdminLogEventActionCreateTopic fails { TlError } {
+    let topic = decode_ForumTopicUnion(mut r)?
+    ChannelAdminLogEventActionCreateTopic {
+        topic,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionCreateTopic including the constructor id.
+pub fn decode_ChannelAdminLogEventActionCreateTopic(mut r: Reader) -> ChannelAdminLogEventActionCreateTopic fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x58707d28u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionCreateTopic_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionEditTopic` (id 0xf06fe208).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionEditTopic {
+    pub prev_topic: ForumTopicUnion,
+    pub new_topic: ForumTopicUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionEditTopic.
+pub fn encode_ChannelAdminLogEventActionEditTopic(x: ChannelAdminLogEventActionEditTopic, mut w: Writer) {
+    w.write_u32(0xf06fe208u32)
+    encode_ForumTopicUnion(x.prev_topic, mut w)
+    encode_ForumTopicUnion(x.new_topic, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionEditTopic fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionEditTopic_after_id(mut r: Reader) -> ChannelAdminLogEventActionEditTopic fails { TlError } {
+    let prev_topic = decode_ForumTopicUnion(mut r)?
+    let new_topic = decode_ForumTopicUnion(mut r)?
+    ChannelAdminLogEventActionEditTopic {
+        prev_topic,
+        new_topic,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionEditTopic including the constructor id.
+pub fn decode_ChannelAdminLogEventActionEditTopic(mut r: Reader) -> ChannelAdminLogEventActionEditTopic fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf06fe208u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionEditTopic_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionDeleteTopic` (id 0xae168909).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionDeleteTopic {
+    pub topic: ForumTopicUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionDeleteTopic.
+pub fn encode_ChannelAdminLogEventActionDeleteTopic(x: ChannelAdminLogEventActionDeleteTopic, mut w: Writer) {
+    w.write_u32(0xae168909u32)
+    encode_ForumTopicUnion(x.topic, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionDeleteTopic fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionDeleteTopic_after_id(mut r: Reader) -> ChannelAdminLogEventActionDeleteTopic fails { TlError } {
+    let topic = decode_ForumTopicUnion(mut r)?
+    ChannelAdminLogEventActionDeleteTopic {
+        topic,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionDeleteTopic including the constructor id.
+pub fn decode_ChannelAdminLogEventActionDeleteTopic(mut r: Reader) -> ChannelAdminLogEventActionDeleteTopic fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xae168909u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionDeleteTopic_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionPinTopic` (id 0x5d8d353b).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionPinTopic {
+    pub prev_topic: Option<ForumTopicUnion>,
+    pub new_topic: Option<ForumTopicUnion>,
+}
+
+/// Serialize ChannelAdminLogEventActionPinTopic.
+pub fn encode_ChannelAdminLogEventActionPinTopic(x: ChannelAdminLogEventActionPinTopic, mut w: Writer) {
+    w.write_u32(0x5d8d353bu32)
+    let flags: u32 = 0u32
+    if x.prev_topic is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.new_topic is .Some(_) { flags = flags | (1u32 << 1u32) }
+    w.write_u32(flags)
+    match x.prev_topic {
+        .Some(v) => {
+            encode_ForumTopicUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.new_topic {
+        .Some(v) => {
+            encode_ForumTopicUnion(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionPinTopic fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionPinTopic_after_id(mut r: Reader) -> ChannelAdminLogEventActionPinTopic fails { TlError } {
+    let flags = r.read_u32()?
+    let prev_topic: Option<ForumTopicUnion> = Option<ForumTopicUnion>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = decode_ForumTopicUnion(mut r)?
+        prev_topic = .Some(fv)
+    }
+    let new_topic: Option<ForumTopicUnion> = Option<ForumTopicUnion>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = decode_ForumTopicUnion(mut r)?
+        new_topic = .Some(fv)
+    }
+    ChannelAdminLogEventActionPinTopic {
+        prev_topic,
+        new_topic,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionPinTopic including the constructor id.
+pub fn decode_ChannelAdminLogEventActionPinTopic(mut r: Reader) -> ChannelAdminLogEventActionPinTopic fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5d8d353bu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionPinTopic_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleAntiSpam` (id 0x64f36dfc).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleAntiSpam {
+    pub new_value: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleAntiSpam.
+pub fn encode_ChannelAdminLogEventActionToggleAntiSpam(x: ChannelAdminLogEventActionToggleAntiSpam, mut w: Writer) {
+    w.write_u32(0x64f36dfcu32)
+    w.write_u32(if x.new_value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleAntiSpam fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleAntiSpam_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleAntiSpam fails { TlError } {
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionToggleAntiSpam {
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleAntiSpam including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleAntiSpam(mut r: Reader) -> ChannelAdminLogEventActionToggleAntiSpam fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x64f36dfcu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleAntiSpam_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangePeerColor` (id 0x5796e780).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangePeerColor {
+    pub prev_value: PeerColorUnion,
+    pub new_value: PeerColorUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangePeerColor.
+pub fn encode_ChannelAdminLogEventActionChangePeerColor(x: ChannelAdminLogEventActionChangePeerColor, mut w: Writer) {
+    w.write_u32(0x5796e780u32)
+    encode_PeerColorUnion(x.prev_value, mut w)
+    encode_PeerColorUnion(x.new_value, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangePeerColor fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangePeerColor_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangePeerColor fails { TlError } {
+    let prev_value = decode_PeerColorUnion(mut r)?
+    let new_value = decode_PeerColorUnion(mut r)?
+    ChannelAdminLogEventActionChangePeerColor {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangePeerColor including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangePeerColor(mut r: Reader) -> ChannelAdminLogEventActionChangePeerColor fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5796e780u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangePeerColor_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeProfilePeerColor` (id 0x5e477b25).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeProfilePeerColor {
+    pub prev_value: PeerColorUnion,
+    pub new_value: PeerColorUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeProfilePeerColor.
+pub fn encode_ChannelAdminLogEventActionChangeProfilePeerColor(x: ChannelAdminLogEventActionChangeProfilePeerColor, mut w: Writer) {
+    w.write_u32(0x5e477b25u32)
+    encode_PeerColorUnion(x.prev_value, mut w)
+    encode_PeerColorUnion(x.new_value, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeProfilePeerColor fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeProfilePeerColor_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeProfilePeerColor fails { TlError } {
+    let prev_value = decode_PeerColorUnion(mut r)?
+    let new_value = decode_PeerColorUnion(mut r)?
+    ChannelAdminLogEventActionChangeProfilePeerColor {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeProfilePeerColor including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeProfilePeerColor(mut r: Reader) -> ChannelAdminLogEventActionChangeProfilePeerColor fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5e477b25u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeProfilePeerColor_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeWallpaper` (id 0x31bb5d52).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeWallpaper {
+    pub prev_value: WallPaperUnion,
+    pub new_value: WallPaperUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeWallpaper.
+pub fn encode_ChannelAdminLogEventActionChangeWallpaper(x: ChannelAdminLogEventActionChangeWallpaper, mut w: Writer) {
+    w.write_u32(0x31bb5d52u32)
+    encode_WallPaperUnion(x.prev_value, mut w)
+    encode_WallPaperUnion(x.new_value, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeWallpaper fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeWallpaper_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeWallpaper fails { TlError } {
+    let prev_value = decode_WallPaperUnion(mut r)?
+    let new_value = decode_WallPaperUnion(mut r)?
+    ChannelAdminLogEventActionChangeWallpaper {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeWallpaper including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeWallpaper(mut r: Reader) -> ChannelAdminLogEventActionChangeWallpaper fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x31bb5d52u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeWallpaper_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeEmojiStatus` (id 0x3ea9feb1).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeEmojiStatus {
+    pub prev_value: EmojiStatusUnion,
+    pub new_value: EmojiStatusUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeEmojiStatus.
+pub fn encode_ChannelAdminLogEventActionChangeEmojiStatus(x: ChannelAdminLogEventActionChangeEmojiStatus, mut w: Writer) {
+    w.write_u32(0x3ea9feb1u32)
+    encode_EmojiStatusUnion(x.prev_value, mut w)
+    encode_EmojiStatusUnion(x.new_value, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeEmojiStatus fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeEmojiStatus_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeEmojiStatus fails { TlError } {
+    let prev_value = decode_EmojiStatusUnion(mut r)?
+    let new_value = decode_EmojiStatusUnion(mut r)?
+    ChannelAdminLogEventActionChangeEmojiStatus {
+        prev_value,
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeEmojiStatus including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeEmojiStatus(mut r: Reader) -> ChannelAdminLogEventActionChangeEmojiStatus fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x3ea9feb1u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeEmojiStatus_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionChangeEmojiStickerSet` (id 0x46d840ab).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionChangeEmojiStickerSet {
+    pub prev_stickerset: InputStickerSetUnion,
+    pub new_stickerset: InputStickerSetUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionChangeEmojiStickerSet.
+pub fn encode_ChannelAdminLogEventActionChangeEmojiStickerSet(x: ChannelAdminLogEventActionChangeEmojiStickerSet, mut w: Writer) {
+    w.write_u32(0x46d840abu32)
+    encode_InputStickerSetUnion(x.prev_stickerset, mut w)
+    encode_InputStickerSetUnion(x.new_stickerset, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeEmojiStickerSet fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeEmojiStickerSet_after_id(mut r: Reader) -> ChannelAdminLogEventActionChangeEmojiStickerSet fails { TlError } {
+    let prev_stickerset = decode_InputStickerSetUnion(mut r)?
+    let new_stickerset = decode_InputStickerSetUnion(mut r)?
+    ChannelAdminLogEventActionChangeEmojiStickerSet {
+        prev_stickerset,
+        new_stickerset,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionChangeEmojiStickerSet including the constructor id.
+pub fn decode_ChannelAdminLogEventActionChangeEmojiStickerSet(mut r: Reader) -> ChannelAdminLogEventActionChangeEmojiStickerSet fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x46d840abu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionChangeEmojiStickerSet_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleSignatureProfiles` (id 0x60a79c79).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleSignatureProfiles {
+    pub new_value: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleSignatureProfiles.
+pub fn encode_ChannelAdminLogEventActionToggleSignatureProfiles(x: ChannelAdminLogEventActionToggleSignatureProfiles, mut w: Writer) {
+    w.write_u32(0x60a79c79u32)
+    w.write_u32(if x.new_value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleSignatureProfiles fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleSignatureProfiles_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleSignatureProfiles fails { TlError } {
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionToggleSignatureProfiles {
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleSignatureProfiles including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleSignatureProfiles(mut r: Reader) -> ChannelAdminLogEventActionToggleSignatureProfiles fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x60a79c79u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleSignatureProfiles_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantSubExtend` (id 0x64642db3).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantSubExtend {
+    pub prev_participant: ChannelParticipantUnion,
+    pub new_participant: ChannelParticipantUnion,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantSubExtend.
+pub fn encode_ChannelAdminLogEventActionParticipantSubExtend(x: ChannelAdminLogEventActionParticipantSubExtend, mut w: Writer) {
+    w.write_u32(0x64642db3u32)
+    encode_ChannelParticipantUnion(x.prev_participant, mut w)
+    encode_ChannelParticipantUnion(x.new_participant, mut w)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantSubExtend fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantSubExtend_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantSubExtend fails { TlError } {
+    let prev_participant = decode_ChannelParticipantUnion(mut r)?
+    let new_participant = decode_ChannelParticipantUnion(mut r)?
+    ChannelAdminLogEventActionParticipantSubExtend {
+        prev_participant,
+        new_participant,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantSubExtend including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantSubExtend(mut r: Reader) -> ChannelAdminLogEventActionParticipantSubExtend fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x64642db3u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantSubExtend_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionToggleAutotranslation` (id 0xc517f77e).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionToggleAutotranslation {
+    pub new_value: bool,
+}
+
+/// Serialize ChannelAdminLogEventActionToggleAutotranslation.
+pub fn encode_ChannelAdminLogEventActionToggleAutotranslation(x: ChannelAdminLogEventActionToggleAutotranslation, mut w: Writer) {
+    w.write_u32(0xc517f77eu32)
+    w.write_u32(if x.new_value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleAutotranslation fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleAutotranslation_after_id(mut r: Reader) -> ChannelAdminLogEventActionToggleAutotranslation fails { TlError } {
+    let new_value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    ChannelAdminLogEventActionToggleAutotranslation {
+        new_value,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionToggleAutotranslation including the constructor id.
+pub fn decode_ChannelAdminLogEventActionToggleAutotranslation(mut r: Reader) -> ChannelAdminLogEventActionToggleAutotranslation fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xc517f77eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionToggleAutotranslation_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventActionParticipantEditRank` (id 0x5806b4ec).
+@derive(std.Show)
+pub struct ChannelAdminLogEventActionParticipantEditRank {
+    pub user_id: i64,
+    pub prev_rank: Vec<u8>,
+    pub new_rank: Vec<u8>,
+}
+
+/// Serialize ChannelAdminLogEventActionParticipantEditRank.
+pub fn encode_ChannelAdminLogEventActionParticipantEditRank(x: ChannelAdminLogEventActionParticipantEditRank, mut w: Writer) {
+    w.write_u32(0x5806b4ecu32)
+    w.write_i64(x.user_id)
+    w.write_tl_bytes(x.prev_rank)
+    w.write_tl_bytes(x.new_rank)
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantEditRank fields after the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantEditRank_after_id(mut r: Reader) -> ChannelAdminLogEventActionParticipantEditRank fails { TlError } {
+    let user_id = r.read_i64()?
+    let prev_rank = r.read_tl_bytes()?
+    let new_rank = r.read_tl_bytes()?
+    ChannelAdminLogEventActionParticipantEditRank {
+        user_id,
+        prev_rank,
+        new_rank,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventActionParticipantEditRank including the constructor id.
+pub fn decode_ChannelAdminLogEventActionParticipantEditRank(mut r: Reader) -> ChannelAdminLogEventActionParticipantEditRank fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x5806b4ecu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventActionParticipantEditRank_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEvent` (id 0x1fad68cd).
+@derive(std.Show)
+pub struct ChannelAdminLogEvent {
+    pub id: i64,
+    pub date: i32,
+    pub user_id: i64,
+    pub action: ChannelAdminLogEventActionUnion,
+}
+
+/// Serialize ChannelAdminLogEvent.
+pub fn encode_ChannelAdminLogEvent(x: ChannelAdminLogEvent, mut w: Writer) {
+    w.write_u32(0x1fad68cdu32)
+    w.write_i64(x.id)
+    w.write_i32(x.date)
+    w.write_i64(x.user_id)
+    encode_ChannelAdminLogEventActionUnion(x.action, mut w)
+}
+
+/// Deserialize ChannelAdminLogEvent fields after the constructor id.
+pub fn decode_ChannelAdminLogEvent_after_id(mut r: Reader) -> ChannelAdminLogEvent fails { TlError } {
+    let id = r.read_i64()?
+    let date = r.read_i32()?
+    let user_id = r.read_i64()?
+    let action = decode_ChannelAdminLogEventActionUnion(mut r)?
+    ChannelAdminLogEvent {
+        id,
+        date,
+        user_id,
+        action,
+    }
+}
+
+/// Deserialize ChannelAdminLogEvent including the constructor id.
+pub fn decode_ChannelAdminLogEvent(mut r: Reader) -> ChannelAdminLogEvent fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x1fad68cdu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEvent_after_id(mut r)?
+}
+
+/// TL constructor `channels.adminLogResults` (id 0xed8af74d).
+@derive(std.Show)
+pub struct ChannelsAdminLogResults {
+    pub events: Vec<ChannelAdminLogEvent>,
+    pub chats: Vec<ChatUnion>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize ChannelsAdminLogResults.
+pub fn encode_ChannelsAdminLogResults(x: ChannelsAdminLogResults, mut w: Writer) {
+    w.write_u32(0xed8af74du32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.events.len().to_u32())
+    for i0 in 0..x.events.len() {
+        encode_ChannelAdminLogEvent(x.events[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.chats.len().to_u32())
+    for i0 in 0..x.chats.len() {
+        encode_ChatUnion(x.chats[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize ChannelsAdminLogResults fields after the constructor id.
+pub fn decode_ChannelsAdminLogResults_after_id(mut r: Reader) -> ChannelsAdminLogResults fails { TlError } {
+    let events = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChannelAdminLogEvent>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChannelAdminLogEvent(mut r)?)
+        }
+        list0
+    }
+    let chats = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<ChatUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_ChatUnion(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    ChannelsAdminLogResults {
+        events,
+        chats,
+        users,
+    }
+}
+
+/// Deserialize ChannelsAdminLogResults including the constructor id.
+pub fn decode_ChannelsAdminLogResults(mut r: Reader) -> ChannelsAdminLogResults fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xed8af74du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsAdminLogResults_after_id(mut r)?
+}
+
+/// TL constructor `channelAdminLogEventsFilter` (id 0xea107ae4).
+@derive(std.Show)
+pub struct ChannelAdminLogEventsFilter {
+    pub join: bool,
+    pub leave: bool,
+    pub invite: bool,
+    pub ban: bool,
+    pub unban: bool,
+    pub kick: bool,
+    pub unkick: bool,
+    pub promote: bool,
+    pub demote: bool,
+    pub info: bool,
+    pub settings: bool,
+    pub pinned: bool,
+    pub edit: bool,
+    pub delete: bool,
+    pub group_call: bool,
+    pub invites: bool,
+    pub send: bool,
+    pub forums: bool,
+    pub sub_extend: bool,
+    pub edit_rank: bool,
+}
+
+/// Serialize ChannelAdminLogEventsFilter.
+pub fn encode_ChannelAdminLogEventsFilter(x: ChannelAdminLogEventsFilter, mut w: Writer) {
+    w.write_u32(0xea107ae4u32)
+    let flags: u32 = 0u32
+    if x.join { flags = flags | (1u32 << 0u32) }
+    if x.leave { flags = flags | (1u32 << 1u32) }
+    if x.invite { flags = flags | (1u32 << 2u32) }
+    if x.ban { flags = flags | (1u32 << 3u32) }
+    if x.unban { flags = flags | (1u32 << 4u32) }
+    if x.kick { flags = flags | (1u32 << 5u32) }
+    if x.unkick { flags = flags | (1u32 << 6u32) }
+    if x.promote { flags = flags | (1u32 << 7u32) }
+    if x.demote { flags = flags | (1u32 << 8u32) }
+    if x.info { flags = flags | (1u32 << 9u32) }
+    if x.settings { flags = flags | (1u32 << 10u32) }
+    if x.pinned { flags = flags | (1u32 << 11u32) }
+    if x.edit { flags = flags | (1u32 << 12u32) }
+    if x.delete { flags = flags | (1u32 << 13u32) }
+    if x.group_call { flags = flags | (1u32 << 14u32) }
+    if x.invites { flags = flags | (1u32 << 15u32) }
+    if x.send { flags = flags | (1u32 << 16u32) }
+    if x.forums { flags = flags | (1u32 << 17u32) }
+    if x.sub_extend { flags = flags | (1u32 << 18u32) }
+    if x.edit_rank { flags = flags | (1u32 << 19u32) }
+    w.write_u32(flags)
+}
+
+/// Deserialize ChannelAdminLogEventsFilter fields after the constructor id.
+pub fn decode_ChannelAdminLogEventsFilter_after_id(mut r: Reader) -> ChannelAdminLogEventsFilter fails { TlError } {
+    let flags = r.read_u32()?
+    let join = (flags & (1u32 << 0u32)) != 0u32
+    let leave = (flags & (1u32 << 1u32)) != 0u32
+    let invite = (flags & (1u32 << 2u32)) != 0u32
+    let ban = (flags & (1u32 << 3u32)) != 0u32
+    let unban = (flags & (1u32 << 4u32)) != 0u32
+    let kick = (flags & (1u32 << 5u32)) != 0u32
+    let unkick = (flags & (1u32 << 6u32)) != 0u32
+    let promote = (flags & (1u32 << 7u32)) != 0u32
+    let demote = (flags & (1u32 << 8u32)) != 0u32
+    let info = (flags & (1u32 << 9u32)) != 0u32
+    let settings = (flags & (1u32 << 10u32)) != 0u32
+    let pinned = (flags & (1u32 << 11u32)) != 0u32
+    let edit = (flags & (1u32 << 12u32)) != 0u32
+    let delete = (flags & (1u32 << 13u32)) != 0u32
+    let group_call = (flags & (1u32 << 14u32)) != 0u32
+    let invites = (flags & (1u32 << 15u32)) != 0u32
+    let send = (flags & (1u32 << 16u32)) != 0u32
+    let forums = (flags & (1u32 << 17u32)) != 0u32
+    let sub_extend = (flags & (1u32 << 18u32)) != 0u32
+    let edit_rank = (flags & (1u32 << 19u32)) != 0u32
+    ChannelAdminLogEventsFilter {
+        join,
+        leave,
+        invite,
+        ban,
+        unban,
+        kick,
+        unkick,
+        promote,
+        demote,
+        info,
+        settings,
+        pinned,
+        edit,
+        delete,
+        group_call,
+        invites,
+        send,
+        forums,
+        sub_extend,
+        edit_rank,
+    }
+}
+
+/// Deserialize ChannelAdminLogEventsFilter including the constructor id.
+pub fn decode_ChannelAdminLogEventsFilter(mut r: Reader) -> ChannelAdminLogEventsFilter fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xea107ae4u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelAdminLogEventsFilter_after_id(mut r)?
+}
+
+/// TL constructor `webAuthorization` (id 0xa6f8f452).
+@derive(std.Show)
+pub struct WebAuthorization {
+    pub hash: i64,
+    pub bot_id: i64,
+    pub domain: Vec<u8>,
+    pub browser: Vec<u8>,
+    pub platform: Vec<u8>,
+    pub date_created: i32,
+    pub date_active: i32,
+    pub ip: Vec<u8>,
+    pub region_: Vec<u8>,
+}
+
+/// Serialize WebAuthorization.
+pub fn encode_WebAuthorization(x: WebAuthorization, mut w: Writer) {
+    w.write_u32(0xa6f8f452u32)
+    w.write_i64(x.hash)
+    w.write_i64(x.bot_id)
+    w.write_tl_bytes(x.domain)
+    w.write_tl_bytes(x.browser)
+    w.write_tl_bytes(x.platform)
+    w.write_i32(x.date_created)
+    w.write_i32(x.date_active)
+    w.write_tl_bytes(x.ip)
+    w.write_tl_bytes(x.region_)
+}
+
+/// Deserialize WebAuthorization fields after the constructor id.
+pub fn decode_WebAuthorization_after_id(mut r: Reader) -> WebAuthorization fails { TlError } {
+    let hash = r.read_i64()?
+    let bot_id = r.read_i64()?
+    let domain = r.read_tl_bytes()?
+    let browser = r.read_tl_bytes()?
+    let platform = r.read_tl_bytes()?
+    let date_created = r.read_i32()?
+    let date_active = r.read_i32()?
+    let ip = r.read_tl_bytes()?
+    let region_ = r.read_tl_bytes()?
+    WebAuthorization {
+        hash,
+        bot_id,
+        domain,
+        browser,
+        platform,
+        date_created,
+        date_active,
+        ip,
+        region_,
+    }
+}
+
+/// Deserialize WebAuthorization including the constructor id.
+pub fn decode_WebAuthorization(mut r: Reader) -> WebAuthorization fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xa6f8f452u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_WebAuthorization_after_id(mut r)?
+}
+
+/// TL constructor `account.webAuthorizations` (id 0xed56c9fc).
+@derive(std.Show)
+pub struct AccountWebAuthorizations {
+    pub authorizations: Vec<WebAuthorization>,
+    pub users: Vec<UserUnion>,
+}
+
+/// Serialize AccountWebAuthorizations.
+pub fn encode_AccountWebAuthorizations(x: AccountWebAuthorizations, mut w: Writer) {
+    w.write_u32(0xed56c9fcu32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.authorizations.len().to_u32())
+    for i0 in 0..x.authorizations.len() {
+        encode_WebAuthorization(x.authorizations[i0], mut w)
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.users.len().to_u32())
+    for i0 in 0..x.users.len() {
+        encode_UserUnion(x.users[i0], mut w)
+    }
+}
+
+/// Deserialize AccountWebAuthorizations fields after the constructor id.
+pub fn decode_AccountWebAuthorizations_after_id(mut r: Reader) -> AccountWebAuthorizations fails { TlError } {
+    let authorizations = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<WebAuthorization>()
+        for i0 in 0..n0 {
+            list0.push(decode_WebAuthorization(mut r)?)
+        }
+        list0
+    }
+    let users = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<UserUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_UserUnion(mut r)?)
+        }
+        list0
+    }
+    AccountWebAuthorizations {
+        authorizations,
+        users,
+    }
+}
+
+/// Deserialize AccountWebAuthorizations including the constructor id.
+pub fn decode_AccountWebAuthorizations(mut r: Reader) -> AccountWebAuthorizations fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xed56c9fcu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountWebAuthorizations_after_id(mut r)?
+}
+
 /// TL constructor `inputMessageID` (id 0xa676a322).
 @derive(std.Show)
 pub struct InputMessageID {
@@ -37404,6 +39792,223 @@ pub fn decode_InputCheckPasswordSRP(mut r: Reader) -> InputCheckPasswordSRP fail
     let id = r.read_u32()?
     if id != 0xd27ff082u32 { fail TlError { at: r.pos - 4u64 } }
     decode_InputCheckPasswordSRP_after_id(mut r)?
+}
+
+/// TL constructor `jsonObjectValue` (id 0xc0de1bd9).
+@derive(std.Show)
+pub struct JsonObjectValue {
+    pub key: Vec<u8>,
+    pub value: JSONValueUnion,
+}
+
+/// Serialize JsonObjectValue.
+pub fn encode_JsonObjectValue(x: JsonObjectValue, mut w: Writer) {
+    w.write_u32(0xc0de1bd9u32)
+    w.write_tl_bytes(x.key)
+    encode_JSONValueUnion(x.value, mut w)
+}
+
+/// Deserialize JsonObjectValue fields after the constructor id.
+pub fn decode_JsonObjectValue_after_id(mut r: Reader) -> JsonObjectValue fails { TlError } {
+    let key = r.read_tl_bytes()?
+    let value = decode_JSONValueUnion(mut r)?
+    JsonObjectValue {
+        key,
+        value,
+    }
+}
+
+/// Deserialize JsonObjectValue including the constructor id.
+pub fn decode_JsonObjectValue(mut r: Reader) -> JsonObjectValue fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xc0de1bd9u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_JsonObjectValue_after_id(mut r)?
+}
+
+/// TL constructor `jsonNull` (id 0x3f6d7b68).
+@derive(std.Show)
+pub struct JsonNull {
+}
+
+/// Serialize JsonNull.
+pub fn encode_JsonNull(x: JsonNull, mut w: Writer) {
+    w.write_u32(0x3f6d7b68u32)
+}
+
+/// Deserialize JsonNull fields after the constructor id.
+pub fn decode_JsonNull_after_id(mut r: Reader) -> JsonNull fails { TlError } {
+    JsonNull {
+    }
+}
+
+/// Deserialize JsonNull including the constructor id.
+pub fn decode_JsonNull(mut r: Reader) -> JsonNull fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x3f6d7b68u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_JsonNull_after_id(mut r)?
+}
+
+/// TL constructor `jsonBool` (id 0xc7345e6a).
+@derive(std.Show)
+pub struct JsonBool {
+    pub value: bool,
+}
+
+/// Serialize JsonBool.
+pub fn encode_JsonBool(x: JsonBool, mut w: Writer) {
+    w.write_u32(0xc7345e6au32)
+    w.write_u32(if x.value { 0x997275b5u32 } else { 0xbc799737u32 })
+}
+
+/// Deserialize JsonBool fields after the constructor id.
+pub fn decode_JsonBool_after_id(mut r: Reader) -> JsonBool fails { TlError } {
+    let value = (match r.read_u32()? { 0x997275b5u32 => true, 0xbc799737u32 => false, _ => fail TlError { at: r.pos - 4u64 } })
+    JsonBool {
+        value,
+    }
+}
+
+/// Deserialize JsonBool including the constructor id.
+pub fn decode_JsonBool(mut r: Reader) -> JsonBool fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xc7345e6au32 { fail TlError { at: r.pos - 4u64 } }
+    decode_JsonBool_after_id(mut r)?
+}
+
+/// TL constructor `jsonNumber` (id 0x2be0dfa4).
+@derive(std.Show)
+pub struct JsonNumber {
+    pub value: f64,
+}
+
+/// Serialize JsonNumber.
+pub fn encode_JsonNumber(x: JsonNumber, mut w: Writer) {
+    w.write_u32(0x2be0dfa4u32)
+    w.write_f64(x.value)
+}
+
+/// Deserialize JsonNumber fields after the constructor id.
+pub fn decode_JsonNumber_after_id(mut r: Reader) -> JsonNumber fails { TlError } {
+    let value = r.read_f64()?
+    JsonNumber {
+        value,
+    }
+}
+
+/// Deserialize JsonNumber including the constructor id.
+pub fn decode_JsonNumber(mut r: Reader) -> JsonNumber fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x2be0dfa4u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_JsonNumber_after_id(mut r)?
+}
+
+/// TL constructor `jsonString` (id 0xb71e767a).
+@derive(std.Show)
+pub struct JsonString {
+    pub value: Vec<u8>,
+}
+
+/// Serialize JsonString.
+pub fn encode_JsonString(x: JsonString, mut w: Writer) {
+    w.write_u32(0xb71e767au32)
+    w.write_tl_bytes(x.value)
+}
+
+/// Deserialize JsonString fields after the constructor id.
+pub fn decode_JsonString_after_id(mut r: Reader) -> JsonString fails { TlError } {
+    let value = r.read_tl_bytes()?
+    JsonString {
+        value,
+    }
+}
+
+/// Deserialize JsonString including the constructor id.
+pub fn decode_JsonString(mut r: Reader) -> JsonString fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb71e767au32 { fail TlError { at: r.pos - 4u64 } }
+    decode_JsonString_after_id(mut r)?
+}
+
+/// TL constructor `jsonArray` (id 0xf7444763).
+@derive(std.Show)
+pub struct JsonArray {
+    pub value: Vec<JSONValueUnion>,
+}
+
+/// Serialize JsonArray.
+pub fn encode_JsonArray(x: JsonArray, mut w: Writer) {
+    w.write_u32(0xf7444763u32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.value.len().to_u32())
+    for i0 in 0..x.value.len() {
+        encode_JSONValueUnion(x.value[i0], mut w)
+    }
+}
+
+/// Deserialize JsonArray fields after the constructor id.
+pub fn decode_JsonArray_after_id(mut r: Reader) -> JsonArray fails { TlError } {
+    let value = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<JSONValueUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_JSONValueUnion(mut r)?)
+        }
+        list0
+    }
+    JsonArray {
+        value,
+    }
+}
+
+/// Deserialize JsonArray including the constructor id.
+pub fn decode_JsonArray(mut r: Reader) -> JsonArray fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf7444763u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_JsonArray_after_id(mut r)?
+}
+
+/// TL constructor `jsonObject` (id 0x99c1d49d).
+@derive(std.Show)
+pub struct JsonObject {
+    pub value: Vec<JsonObjectValue>,
+}
+
+/// Serialize JsonObject.
+pub fn encode_JsonObject(x: JsonObject, mut w: Writer) {
+    w.write_u32(0x99c1d49du32)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.value.len().to_u32())
+    for i0 in 0..x.value.len() {
+        encode_JsonObjectValue(x.value[i0], mut w)
+    }
+}
+
+/// Deserialize JsonObject fields after the constructor id.
+pub fn decode_JsonObject_after_id(mut r: Reader) -> JsonObject fails { TlError } {
+    let value = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<JsonObjectValue>()
+        for i0 in 0..n0 {
+            list0.push(decode_JsonObjectValue(mut r)?)
+        }
+        list0
+    }
+    JsonObject {
+        value,
+    }
+}
+
+/// Deserialize JsonObject including the constructor id.
+pub fn decode_JsonObject(mut r: Reader) -> JsonObject fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x99c1d49du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_JsonObject_after_id(mut r)?
 }
 
 /// TL constructor `pageTableCell` (id 0x34566b6a).
@@ -43367,6 +45972,60 @@ pub fn decode_TextWithEntities(mut r: Reader) -> TextWithEntities fails { TlErro
     let id = r.read_u32()?
     if id != 0x751f3146u32 { fail TlError { at: r.pos - 4u64 } }
     decode_TextWithEntities_after_id(mut r)?
+}
+
+/// TL constructor `help.appConfigNotModified` (id 0x7cde641d).
+@derive(std.Show)
+pub struct HelpAppConfigNotModified {
+}
+
+/// Serialize HelpAppConfigNotModified.
+pub fn encode_HelpAppConfigNotModified(x: HelpAppConfigNotModified, mut w: Writer) {
+    w.write_u32(0x7cde641du32)
+}
+
+/// Deserialize HelpAppConfigNotModified fields after the constructor id.
+pub fn decode_HelpAppConfigNotModified_after_id(mut r: Reader) -> HelpAppConfigNotModified fails { TlError } {
+    HelpAppConfigNotModified {
+    }
+}
+
+/// Deserialize HelpAppConfigNotModified including the constructor id.
+pub fn decode_HelpAppConfigNotModified(mut r: Reader) -> HelpAppConfigNotModified fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x7cde641du32 { fail TlError { at: r.pos - 4u64 } }
+    decode_HelpAppConfigNotModified_after_id(mut r)?
+}
+
+/// TL constructor `help.appConfig` (id 0xdd18782e).
+@derive(std.Show)
+pub struct HelpAppConfig {
+    pub hash: i32,
+    pub config: JSONValueUnion,
+}
+
+/// Serialize HelpAppConfig.
+pub fn encode_HelpAppConfig(x: HelpAppConfig, mut w: Writer) {
+    w.write_u32(0xdd18782eu32)
+    w.write_i32(x.hash)
+    encode_JSONValueUnion(x.config, mut w)
+}
+
+/// Deserialize HelpAppConfig fields after the constructor id.
+pub fn decode_HelpAppConfig_after_id(mut r: Reader) -> HelpAppConfig fails { TlError } {
+    let hash = r.read_i32()?
+    let config = decode_JSONValueUnion(mut r)?
+    HelpAppConfig {
+        hash,
+        config,
+    }
+}
+
+/// Deserialize HelpAppConfig including the constructor id.
+pub fn decode_HelpAppConfig(mut r: Reader) -> HelpAppConfig fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xdd18782eu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_HelpAppConfig_after_id(mut r)?
 }
 
 /// TL constructor `botAppNotModified` (id 0x5da674b7).
@@ -53376,6 +56035,64 @@ pub fn decode_AuthCheckRecoveryPassword(mut r: Reader) -> AuthCheckRecoveryPassw
     decode_AuthCheckRecoveryPassword_after_id(mut r)?
 }
 
+/// TL constructor `account.updateNotifySettings` (id 0x84be5b93).
+@derive(std.Show)
+pub struct AccountUpdateNotifySettings {
+    pub peer: InputNotifyPeerUnion,
+    pub settings: InputPeerNotifySettings,
+}
+
+/// Serialize AccountUpdateNotifySettings.
+pub fn encode_AccountUpdateNotifySettings(x: AccountUpdateNotifySettings, mut w: Writer) {
+    w.write_u32(0x84be5b93u32)
+    encode_InputNotifyPeerUnion(x.peer, mut w)
+    encode_InputPeerNotifySettings(x.settings, mut w)
+}
+
+/// Deserialize AccountUpdateNotifySettings fields after the constructor id.
+pub fn decode_AccountUpdateNotifySettings_after_id(mut r: Reader) -> AccountUpdateNotifySettings fails { TlError } {
+    let peer = decode_InputNotifyPeerUnion(mut r)?
+    let settings = decode_InputPeerNotifySettings(mut r)?
+    AccountUpdateNotifySettings {
+        peer,
+        settings,
+    }
+}
+
+/// Deserialize AccountUpdateNotifySettings including the constructor id.
+pub fn decode_AccountUpdateNotifySettings(mut r: Reader) -> AccountUpdateNotifySettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x84be5b93u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountUpdateNotifySettings_after_id(mut r)?
+}
+
+/// TL constructor `account.getNotifySettings` (id 0x12b3ad31).
+@derive(std.Show)
+pub struct AccountGetNotifySettings {
+    pub peer: InputNotifyPeerUnion,
+}
+
+/// Serialize AccountGetNotifySettings.
+pub fn encode_AccountGetNotifySettings(x: AccountGetNotifySettings, mut w: Writer) {
+    w.write_u32(0x12b3ad31u32)
+    encode_InputNotifyPeerUnion(x.peer, mut w)
+}
+
+/// Deserialize AccountGetNotifySettings fields after the constructor id.
+pub fn decode_AccountGetNotifySettings_after_id(mut r: Reader) -> AccountGetNotifySettings fails { TlError } {
+    let peer = decode_InputNotifyPeerUnion(mut r)?
+    AccountGetNotifySettings {
+        peer,
+    }
+}
+
+/// Deserialize AccountGetNotifySettings including the constructor id.
+pub fn decode_AccountGetNotifySettings(mut r: Reader) -> AccountGetNotifySettings fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x12b3ad31u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountGetNotifySettings_after_id(mut r)?
+}
+
 /// TL constructor `account.updateProfile` (id 0x78515775).
 @derive(std.Show)
 pub struct AccountUpdateProfile {
@@ -53498,6 +56215,56 @@ pub fn decode_AccountUpdateUsername(mut r: Reader) -> AccountUpdateUsername fail
     decode_AccountUpdateUsername_after_id(mut r)?
 }
 
+/// TL constructor `account.getAuthorizations` (id 0xe320c158).
+@derive(std.Show)
+pub struct AccountGetAuthorizations {
+}
+
+/// Serialize AccountGetAuthorizations.
+pub fn encode_AccountGetAuthorizations(x: AccountGetAuthorizations, mut w: Writer) {
+    w.write_u32(0xe320c158u32)
+}
+
+/// Deserialize AccountGetAuthorizations fields after the constructor id.
+pub fn decode_AccountGetAuthorizations_after_id(mut r: Reader) -> AccountGetAuthorizations fails { TlError } {
+    AccountGetAuthorizations {
+    }
+}
+
+/// Deserialize AccountGetAuthorizations including the constructor id.
+pub fn decode_AccountGetAuthorizations(mut r: Reader) -> AccountGetAuthorizations fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe320c158u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountGetAuthorizations_after_id(mut r)?
+}
+
+/// TL constructor `account.resetAuthorization` (id 0xdf77f3bc).
+@derive(std.Show)
+pub struct AccountResetAuthorization {
+    pub hash: i64,
+}
+
+/// Serialize AccountResetAuthorization.
+pub fn encode_AccountResetAuthorization(x: AccountResetAuthorization, mut w: Writer) {
+    w.write_u32(0xdf77f3bcu32)
+    w.write_i64(x.hash)
+}
+
+/// Deserialize AccountResetAuthorization fields after the constructor id.
+pub fn decode_AccountResetAuthorization_after_id(mut r: Reader) -> AccountResetAuthorization fails { TlError } {
+    let hash = r.read_i64()?
+    AccountResetAuthorization {
+        hash,
+    }
+}
+
+/// Deserialize AccountResetAuthorization including the constructor id.
+pub fn decode_AccountResetAuthorization(mut r: Reader) -> AccountResetAuthorization fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xdf77f3bcu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountResetAuthorization_after_id(mut r)?
+}
+
 /// TL constructor `account.getPassword` (id 0x548a30f5).
 @derive(std.Show)
 pub struct AccountGetPassword {
@@ -53546,6 +56313,56 @@ pub fn decode_AccountGetPasswordSettings(mut r: Reader) -> AccountGetPasswordSet
     let id = r.read_u32()?
     if id != 0x9cd4eaf9u32 { fail TlError { at: r.pos - 4u64 } }
     decode_AccountGetPasswordSettings_after_id(mut r)?
+}
+
+/// TL constructor `account.getWebAuthorizations` (id 0x182e6d6f).
+@derive(std.Show)
+pub struct AccountGetWebAuthorizations {
+}
+
+/// Serialize AccountGetWebAuthorizations.
+pub fn encode_AccountGetWebAuthorizations(x: AccountGetWebAuthorizations, mut w: Writer) {
+    w.write_u32(0x182e6d6fu32)
+}
+
+/// Deserialize AccountGetWebAuthorizations fields after the constructor id.
+pub fn decode_AccountGetWebAuthorizations_after_id(mut r: Reader) -> AccountGetWebAuthorizations fails { TlError } {
+    AccountGetWebAuthorizations {
+    }
+}
+
+/// Deserialize AccountGetWebAuthorizations including the constructor id.
+pub fn decode_AccountGetWebAuthorizations(mut r: Reader) -> AccountGetWebAuthorizations fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x182e6d6fu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountGetWebAuthorizations_after_id(mut r)?
+}
+
+/// TL constructor `account.resetWebAuthorization` (id 0x2d01b9ef).
+@derive(std.Show)
+pub struct AccountResetWebAuthorization {
+    pub hash: i64,
+}
+
+/// Serialize AccountResetWebAuthorization.
+pub fn encode_AccountResetWebAuthorization(x: AccountResetWebAuthorization, mut w: Writer) {
+    w.write_u32(0x2d01b9efu32)
+    w.write_i64(x.hash)
+}
+
+/// Deserialize AccountResetWebAuthorization fields after the constructor id.
+pub fn decode_AccountResetWebAuthorization_after_id(mut r: Reader) -> AccountResetWebAuthorization fails { TlError } {
+    let hash = r.read_i64()?
+    AccountResetWebAuthorization {
+        hash,
+    }
+}
+
+/// Deserialize AccountResetWebAuthorization including the constructor id.
+pub fn decode_AccountResetWebAuthorization(mut r: Reader) -> AccountResetWebAuthorization fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x2d01b9efu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_AccountResetWebAuthorization_after_id(mut r)?
 }
 
 /// TL constructor `users.getUsers` (id 0x0d91a548).
@@ -53616,6 +56433,29 @@ pub fn decode_UsersGetFullUser(mut r: Reader) -> UsersGetFullUser fails { TlErro
     decode_UsersGetFullUser_after_id(mut r)?
 }
 
+/// TL constructor `contacts.getStatuses` (id 0xc4a353ee).
+@derive(std.Show)
+pub struct ContactsGetStatuses {
+}
+
+/// Serialize ContactsGetStatuses.
+pub fn encode_ContactsGetStatuses(x: ContactsGetStatuses, mut w: Writer) {
+    w.write_u32(0xc4a353eeu32)
+}
+
+/// Deserialize ContactsGetStatuses fields after the constructor id.
+pub fn decode_ContactsGetStatuses_after_id(mut r: Reader) -> ContactsGetStatuses fails { TlError } {
+    ContactsGetStatuses {
+    }
+}
+
+/// Deserialize ContactsGetStatuses including the constructor id.
+pub fn decode_ContactsGetStatuses(mut r: Reader) -> ContactsGetStatuses fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xc4a353eeu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsGetStatuses_after_id(mut r)?
+}
+
 /// TL constructor `contacts.getContacts` (id 0x5dd69e12).
 @derive(std.Show)
 pub struct ContactsGetContacts {
@@ -53682,6 +56522,74 @@ pub fn decode_ContactsDeleteContacts(mut r: Reader) -> ContactsDeleteContacts fa
     let id = r.read_u32()?
     if id != 0x096a0e00u32 { fail TlError { at: r.pos - 4u64 } }
     decode_ContactsDeleteContacts_after_id(mut r)?
+}
+
+/// TL constructor `contacts.block` (id 0x2e2e8734).
+@derive(std.Show)
+pub struct ContactsBlock {
+    pub my_stories_from: bool,
+    pub id: InputPeerUnion,
+}
+
+/// Serialize ContactsBlock.
+pub fn encode_ContactsBlock(x: ContactsBlock, mut w: Writer) {
+    w.write_u32(0x2e2e8734u32)
+    let flags: u32 = 0u32
+    if x.my_stories_from { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_InputPeerUnion(x.id, mut w)
+}
+
+/// Deserialize ContactsBlock fields after the constructor id.
+pub fn decode_ContactsBlock_after_id(mut r: Reader) -> ContactsBlock fails { TlError } {
+    let flags = r.read_u32()?
+    let my_stories_from = (flags & (1u32 << 0u32)) != 0u32
+    let id = decode_InputPeerUnion(mut r)?
+    ContactsBlock {
+        my_stories_from,
+        id,
+    }
+}
+
+/// Deserialize ContactsBlock including the constructor id.
+pub fn decode_ContactsBlock(mut r: Reader) -> ContactsBlock fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x2e2e8734u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsBlock_after_id(mut r)?
+}
+
+/// TL constructor `contacts.unblock` (id 0xb550d328).
+@derive(std.Show)
+pub struct ContactsUnblock {
+    pub my_stories_from: bool,
+    pub id: InputPeerUnion,
+}
+
+/// Serialize ContactsUnblock.
+pub fn encode_ContactsUnblock(x: ContactsUnblock, mut w: Writer) {
+    w.write_u32(0xb550d328u32)
+    let flags: u32 = 0u32
+    if x.my_stories_from { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_InputPeerUnion(x.id, mut w)
+}
+
+/// Deserialize ContactsUnblock fields after the constructor id.
+pub fn decode_ContactsUnblock_after_id(mut r: Reader) -> ContactsUnblock fails { TlError } {
+    let flags = r.read_u32()?
+    let my_stories_from = (flags & (1u32 << 0u32)) != 0u32
+    let id = decode_InputPeerUnion(mut r)?
+    ContactsUnblock {
+        my_stories_from,
+        id,
+    }
+}
+
+/// Deserialize ContactsUnblock including the constructor id.
+pub fn decode_ContactsUnblock(mut r: Reader) -> ContactsUnblock fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb550d328u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ContactsUnblock_after_id(mut r)?
 }
 
 /// TL constructor `contacts.getBlocked` (id 0x9a868f80).
@@ -56452,6 +59360,33 @@ pub fn decode_HelpGetNearestDc(mut r: Reader) -> HelpGetNearestDc fails { TlErro
     decode_HelpGetNearestDc_after_id(mut r)?
 }
 
+/// TL constructor `help.getAppConfig` (id 0x61e3f854).
+@derive(std.Show)
+pub struct HelpGetAppConfig {
+    pub hash: i32,
+}
+
+/// Serialize HelpGetAppConfig.
+pub fn encode_HelpGetAppConfig(x: HelpGetAppConfig, mut w: Writer) {
+    w.write_u32(0x61e3f854u32)
+    w.write_i32(x.hash)
+}
+
+/// Deserialize HelpGetAppConfig fields after the constructor id.
+pub fn decode_HelpGetAppConfig_after_id(mut r: Reader) -> HelpGetAppConfig fails { TlError } {
+    let hash = r.read_i32()?
+    HelpGetAppConfig {
+        hash,
+    }
+}
+
+/// Deserialize HelpGetAppConfig including the constructor id.
+pub fn decode_HelpGetAppConfig(mut r: Reader) -> HelpGetAppConfig fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x61e3f854u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_HelpGetAppConfig_after_id(mut r)?
+}
+
 /// TL constructor `channels.getParticipants` (id 0x77ced9d0).
 @derive(std.Show)
 pub struct ChannelsGetParticipants {
@@ -56534,6 +59469,33 @@ pub fn decode_ChannelsGetChannels(mut r: Reader) -> ChannelsGetChannels fails { 
     let id = r.read_u32()?
     if id != 0x0a7f6bbbu32 { fail TlError { at: r.pos - 4u64 } }
     decode_ChannelsGetChannels_after_id(mut r)?
+}
+
+/// TL constructor `channels.getFullChannel` (id 0x08736a09).
+@derive(std.Show)
+pub struct ChannelsGetFullChannel {
+    pub channel: InputChannelUnion,
+}
+
+/// Serialize ChannelsGetFullChannel.
+pub fn encode_ChannelsGetFullChannel(x: ChannelsGetFullChannel, mut w: Writer) {
+    w.write_u32(0x08736a09u32)
+    encode_InputChannelUnion(x.channel, mut w)
+}
+
+/// Deserialize ChannelsGetFullChannel fields after the constructor id.
+pub fn decode_ChannelsGetFullChannel_after_id(mut r: Reader) -> ChannelsGetFullChannel fails { TlError } {
+    let channel = decode_InputChannelUnion(mut r)?
+    ChannelsGetFullChannel {
+        channel,
+    }
+}
+
+/// Deserialize ChannelsGetFullChannel including the constructor id.
+pub fn decode_ChannelsGetFullChannel(mut r: Reader) -> ChannelsGetFullChannel fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x08736a09u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsGetFullChannel_after_id(mut r)?
 }
 
 /// TL constructor `channels.createChannel` (id 0x91006707).
@@ -56628,6 +59590,58 @@ pub fn decode_ChannelsCreateChannel(mut r: Reader) -> ChannelsCreateChannel fail
     decode_ChannelsCreateChannel_after_id(mut r)?
 }
 
+/// TL constructor `channels.editAdmin` (id 0x9a98ad68).
+@derive(std.Show)
+pub struct ChannelsEditAdmin {
+    pub channel: InputChannelUnion,
+    pub user_id: InputUserUnion,
+    pub admin_rights: ChatAdminRights,
+    pub rank: Option<Vec<u8>>,
+}
+
+/// Serialize ChannelsEditAdmin.
+pub fn encode_ChannelsEditAdmin(x: ChannelsEditAdmin, mut w: Writer) {
+    w.write_u32(0x9a98ad68u32)
+    let flags: u32 = 0u32
+    if x.rank is .Some(_) { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_InputChannelUnion(x.channel, mut w)
+    encode_InputUserUnion(x.user_id, mut w)
+    encode_ChatAdminRights(x.admin_rights, mut w)
+    match x.rank {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize ChannelsEditAdmin fields after the constructor id.
+pub fn decode_ChannelsEditAdmin_after_id(mut r: Reader) -> ChannelsEditAdmin fails { TlError } {
+    let flags = r.read_u32()?
+    let channel = decode_InputChannelUnion(mut r)?
+    let user_id = decode_InputUserUnion(mut r)?
+    let admin_rights = decode_ChatAdminRights(mut r)?
+    let rank: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        rank = .Some(fv)
+    }
+    ChannelsEditAdmin {
+        channel,
+        user_id,
+        admin_rights,
+        rank,
+    }
+}
+
+/// Deserialize ChannelsEditAdmin including the constructor id.
+pub fn decode_ChannelsEditAdmin(mut r: Reader) -> ChannelsEditAdmin fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9a98ad68u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsEditAdmin_after_id(mut r)?
+}
+
 /// TL constructor `channels.editTitle` (id 0x566decd0).
 @derive(std.Show)
 pub struct ChannelsEditTitle {
@@ -56657,6 +59671,37 @@ pub fn decode_ChannelsEditTitle(mut r: Reader) -> ChannelsEditTitle fails { TlEr
     let id = r.read_u32()?
     if id != 0x566decd0u32 { fail TlError { at: r.pos - 4u64 } }
     decode_ChannelsEditTitle_after_id(mut r)?
+}
+
+/// TL constructor `channels.editPhoto` (id 0xf12e57c9).
+@derive(std.Show)
+pub struct ChannelsEditPhoto {
+    pub channel: InputChannelUnion,
+    pub photo: InputChatPhotoUnion,
+}
+
+/// Serialize ChannelsEditPhoto.
+pub fn encode_ChannelsEditPhoto(x: ChannelsEditPhoto, mut w: Writer) {
+    w.write_u32(0xf12e57c9u32)
+    encode_InputChannelUnion(x.channel, mut w)
+    encode_InputChatPhotoUnion(x.photo, mut w)
+}
+
+/// Deserialize ChannelsEditPhoto fields after the constructor id.
+pub fn decode_ChannelsEditPhoto_after_id(mut r: Reader) -> ChannelsEditPhoto fails { TlError } {
+    let channel = decode_InputChannelUnion(mut r)?
+    let photo = decode_InputChatPhotoUnion(mut r)?
+    ChannelsEditPhoto {
+        channel,
+        photo,
+    }
+}
+
+/// Deserialize ChannelsEditPhoto including the constructor id.
+pub fn decode_ChannelsEditPhoto(mut r: Reader) -> ChannelsEditPhoto fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf12e57c9u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsEditPhoto_after_id(mut r)?
 }
 
 /// TL constructor `channels.joinChannel` (id 0x416cb50c).
@@ -56763,6 +59808,229 @@ pub fn decode_ChannelsInviteToChannel(mut r: Reader) -> ChannelsInviteToChannel 
     let id = r.read_u32()?
     if id != 0xc9e33d54u32 { fail TlError { at: r.pos - 4u64 } }
     decode_ChannelsInviteToChannel_after_id(mut r)?
+}
+
+/// TL constructor `channels.deleteChannel` (id 0xc0111fe3).
+@derive(std.Show)
+pub struct ChannelsDeleteChannel {
+    pub channel: InputChannelUnion,
+}
+
+/// Serialize ChannelsDeleteChannel.
+pub fn encode_ChannelsDeleteChannel(x: ChannelsDeleteChannel, mut w: Writer) {
+    w.write_u32(0xc0111fe3u32)
+    encode_InputChannelUnion(x.channel, mut w)
+}
+
+/// Deserialize ChannelsDeleteChannel fields after the constructor id.
+pub fn decode_ChannelsDeleteChannel_after_id(mut r: Reader) -> ChannelsDeleteChannel fails { TlError } {
+    let channel = decode_InputChannelUnion(mut r)?
+    ChannelsDeleteChannel {
+        channel,
+    }
+}
+
+/// Deserialize ChannelsDeleteChannel including the constructor id.
+pub fn decode_ChannelsDeleteChannel(mut r: Reader) -> ChannelsDeleteChannel fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xc0111fe3u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsDeleteChannel_after_id(mut r)?
+}
+
+/// TL constructor `channels.getAdminedPublicChannels` (id 0xf8b036af).
+@derive(std.Show)
+pub struct ChannelsGetAdminedPublicChannels {
+    pub by_location: bool,
+    pub check_limit: bool,
+    pub for_personal: bool,
+    pub for_community_peer: bool,
+}
+
+/// Serialize ChannelsGetAdminedPublicChannels.
+pub fn encode_ChannelsGetAdminedPublicChannels(x: ChannelsGetAdminedPublicChannels, mut w: Writer) {
+    w.write_u32(0xf8b036afu32)
+    let flags: u32 = 0u32
+    if x.by_location { flags = flags | (1u32 << 0u32) }
+    if x.check_limit { flags = flags | (1u32 << 1u32) }
+    if x.for_personal { flags = flags | (1u32 << 2u32) }
+    if x.for_community_peer { flags = flags | (1u32 << 3u32) }
+    w.write_u32(flags)
+}
+
+/// Deserialize ChannelsGetAdminedPublicChannels fields after the constructor id.
+pub fn decode_ChannelsGetAdminedPublicChannels_after_id(mut r: Reader) -> ChannelsGetAdminedPublicChannels fails { TlError } {
+    let flags = r.read_u32()?
+    let by_location = (flags & (1u32 << 0u32)) != 0u32
+    let check_limit = (flags & (1u32 << 1u32)) != 0u32
+    let for_personal = (flags & (1u32 << 2u32)) != 0u32
+    let for_community_peer = (flags & (1u32 << 3u32)) != 0u32
+    ChannelsGetAdminedPublicChannels {
+        by_location,
+        check_limit,
+        for_personal,
+        for_community_peer,
+    }
+}
+
+/// Deserialize ChannelsGetAdminedPublicChannels including the constructor id.
+pub fn decode_ChannelsGetAdminedPublicChannels(mut r: Reader) -> ChannelsGetAdminedPublicChannels fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf8b036afu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsGetAdminedPublicChannels_after_id(mut r)?
+}
+
+/// TL constructor `channels.editBanned` (id 0x96e6cd81).
+@derive(std.Show)
+pub struct ChannelsEditBanned {
+    pub channel: InputChannelUnion,
+    pub participant: InputPeerUnion,
+    pub banned_rights: ChatBannedRights,
+}
+
+/// Serialize ChannelsEditBanned.
+pub fn encode_ChannelsEditBanned(x: ChannelsEditBanned, mut w: Writer) {
+    w.write_u32(0x96e6cd81u32)
+    encode_InputChannelUnion(x.channel, mut w)
+    encode_InputPeerUnion(x.participant, mut w)
+    encode_ChatBannedRights(x.banned_rights, mut w)
+}
+
+/// Deserialize ChannelsEditBanned fields after the constructor id.
+pub fn decode_ChannelsEditBanned_after_id(mut r: Reader) -> ChannelsEditBanned fails { TlError } {
+    let channel = decode_InputChannelUnion(mut r)?
+    let participant = decode_InputPeerUnion(mut r)?
+    let banned_rights = decode_ChatBannedRights(mut r)?
+    ChannelsEditBanned {
+        channel,
+        participant,
+        banned_rights,
+    }
+}
+
+/// Deserialize ChannelsEditBanned including the constructor id.
+pub fn decode_ChannelsEditBanned(mut r: Reader) -> ChannelsEditBanned fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x96e6cd81u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsEditBanned_after_id(mut r)?
+}
+
+/// TL constructor `channels.getAdminLog` (id 0x33ddf480).
+@derive(std.Show)
+pub struct ChannelsGetAdminLog {
+    pub channel: InputChannelUnion,
+    pub q: Vec<u8>,
+    pub events_filter: Option<ChannelAdminLogEventsFilter>,
+    pub admins: Option<Vec<InputUserUnion>>,
+    pub max_id: i64,
+    pub min_id: i64,
+    pub limit: i32,
+}
+
+/// Serialize ChannelsGetAdminLog.
+pub fn encode_ChannelsGetAdminLog(x: ChannelsGetAdminLog, mut w: Writer) {
+    w.write_u32(0x33ddf480u32)
+    let flags: u32 = 0u32
+    if x.events_filter is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.admins is .Some(_) { flags = flags | (1u32 << 1u32) }
+    w.write_u32(flags)
+    encode_InputChannelUnion(x.channel, mut w)
+    w.write_tl_bytes(x.q)
+    match x.events_filter {
+        .Some(v) => {
+            encode_ChannelAdminLogEventsFilter(v, mut w)
+        }
+        .None => {}
+    }
+    match x.admins {
+        .Some(v) => {
+            w.write_u32(0x1cb5c415u32)
+            w.write_u32(v.len().to_u32())
+            for i0 in 0..v.len() {
+                encode_InputUserUnion(v[i0], mut w)
+            }
+        }
+        .None => {}
+    }
+    w.write_i64(x.max_id)
+    w.write_i64(x.min_id)
+    w.write_i32(x.limit)
+}
+
+/// Deserialize ChannelsGetAdminLog fields after the constructor id.
+pub fn decode_ChannelsGetAdminLog_after_id(mut r: Reader) -> ChannelsGetAdminLog fails { TlError } {
+    let flags = r.read_u32()?
+    let channel = decode_InputChannelUnion(mut r)?
+    let q = r.read_tl_bytes()?
+    let events_filter: Option<ChannelAdminLogEventsFilter> = Option<ChannelAdminLogEventsFilter>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = decode_ChannelAdminLogEventsFilter(mut r)?
+        events_filter = .Some(fv)
+    }
+    let admins: Option<Vec<InputUserUnion>> = Option<Vec<InputUserUnion>>.None
+    if (flags & (1u32 << 1u32)) != 0u32 {
+        let fv = {
+            let vid0 = r.read_u32()?
+            if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+            let n0 = r.read_u32()?.to_u64()
+            if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+            let list0 = Vec.new<InputUserUnion>()
+            for i0 in 0..n0 {
+                list0.push(decode_InputUserUnion(mut r)?)
+            }
+            list0
+        }
+        admins = .Some(fv)
+    }
+    let max_id = r.read_i64()?
+    let min_id = r.read_i64()?
+    let limit = r.read_i32()?
+    ChannelsGetAdminLog {
+        channel,
+        q,
+        events_filter,
+        admins,
+        max_id,
+        min_id,
+        limit,
+    }
+}
+
+/// Deserialize ChannelsGetAdminLog including the constructor id.
+pub fn decode_ChannelsGetAdminLog(mut r: Reader) -> ChannelsGetAdminLog fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x33ddf480u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsGetAdminLog_after_id(mut r)?
+}
+
+/// TL constructor `channels.setDiscussionGroup` (id 0x40582bb2).
+@derive(std.Show)
+pub struct ChannelsSetDiscussionGroup {
+    pub broadcast: InputChannelUnion,
+    pub group: InputChannelUnion,
+}
+
+/// Serialize ChannelsSetDiscussionGroup.
+pub fn encode_ChannelsSetDiscussionGroup(x: ChannelsSetDiscussionGroup, mut w: Writer) {
+    w.write_u32(0x40582bb2u32)
+    encode_InputChannelUnion(x.broadcast, mut w)
+    encode_InputChannelUnion(x.group, mut w)
+}
+
+/// Deserialize ChannelsSetDiscussionGroup fields after the constructor id.
+pub fn decode_ChannelsSetDiscussionGroup_after_id(mut r: Reader) -> ChannelsSetDiscussionGroup fails { TlError } {
+    let broadcast = decode_InputChannelUnion(mut r)?
+    let group = decode_InputChannelUnion(mut r)?
+    ChannelsSetDiscussionGroup {
+        broadcast,
+        group,
+    }
+}
+
+/// Deserialize ChannelsSetDiscussionGroup including the constructor id.
+pub fn decode_ChannelsSetDiscussionGroup(mut r: Reader) -> ChannelsSetDiscussionGroup fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x40582bb2u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_ChannelsSetDiscussionGroup_after_id(mut r)?
 }
 
 /// TL union for result type InputPeer.
@@ -56930,6 +60198,30 @@ pub fn decode_InputMediaUnion(mut r: Reader) -> InputMediaUnion fails { TlError 
     if id == 0xf3a9244au32 { return .InputMediaStakeDice(decode_InputMediaStakeDice_after_id(mut r)?) }
     if id == 0x44f6c04eu32 { return .InputMediaWidget(decode_InputMediaWidget_after_id(mut r)?) }
     if id == 0x7c855cb5u32 { return .InputMediaWidgetId(decode_InputMediaWidgetId_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type InputChatPhoto.
+@derive(std.Show)
+pub enum InputChatPhotoUnion {
+    InputChatPhotoEmpty(InputChatPhotoEmpty),
+    InputChatUploadedPhoto(InputChatUploadedPhoto),
+    InputChatPhoto(InputChatPhoto),
+}
+
+pub fn encode_InputChatPhotoUnion(x: InputChatPhotoUnion, mut w: Writer) {
+    match x {
+        .InputChatPhotoEmpty(v) => encode_InputChatPhotoEmpty(v, mut w),
+        .InputChatUploadedPhoto(v) => encode_InputChatUploadedPhoto(v, mut w),
+        .InputChatPhoto(v) => encode_InputChatPhoto(v, mut w),
+    }
+}
+
+pub fn decode_InputChatPhotoUnion(mut r: Reader) -> InputChatPhotoUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x1ca48f57u32 { return .InputChatPhotoEmpty(decode_InputChatPhotoEmpty_after_id(mut r)?) }
+    if id == 0xbdcdaec0u32 { return .InputChatUploadedPhoto(decode_InputChatUploadedPhoto_after_id(mut r)?) }
+    if id == 0x8953ad37u32 { return .InputChatPhoto(decode_InputChatPhoto_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 
@@ -57767,6 +61059,39 @@ pub fn decode_AuthAuthorizationUnion(mut r: Reader) -> AuthAuthorizationUnion fa
     let id = r.read_u32()?
     if id == 0x2ea2c0d4u32 { return .AuthAuthorization(decode_AuthAuthorization_after_id(mut r)?) }
     if id == 0x44747e9au32 { return .AuthAuthorizationSignUpRequired(decode_AuthAuthorizationSignUpRequired_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type InputNotifyPeer.
+@derive(std.Show)
+pub enum InputNotifyPeerUnion {
+    InputNotifyPeer(InputNotifyPeer),
+    InputNotifyUsers(InputNotifyUsers),
+    InputNotifyChats(InputNotifyChats),
+    InputNotifyBroadcasts(InputNotifyBroadcasts),
+    InputNotifyForumTopic(InputNotifyForumTopic),
+    InputNotifyCommunity(InputNotifyCommunity),
+}
+
+pub fn encode_InputNotifyPeerUnion(x: InputNotifyPeerUnion, mut w: Writer) {
+    match x {
+        .InputNotifyPeer(v) => encode_InputNotifyPeer(v, mut w),
+        .InputNotifyUsers(v) => encode_InputNotifyUsers(v, mut w),
+        .InputNotifyChats(v) => encode_InputNotifyChats(v, mut w),
+        .InputNotifyBroadcasts(v) => encode_InputNotifyBroadcasts(v, mut w),
+        .InputNotifyForumTopic(v) => encode_InputNotifyForumTopic(v, mut w),
+        .InputNotifyCommunity(v) => encode_InputNotifyCommunity(v, mut w),
+    }
+}
+
+pub fn decode_InputNotifyPeerUnion(mut r: Reader) -> InputNotifyPeerUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xb8bc5b0cu32 { return .InputNotifyPeer(decode_InputNotifyPeer_after_id(mut r)?) }
+    if id == 0x193b4417u32 { return .InputNotifyUsers(decode_InputNotifyUsers_after_id(mut r)?) }
+    if id == 0x4a95e84eu32 { return .InputNotifyChats(decode_InputNotifyChats_after_id(mut r)?) }
+    if id == 0xb1db7c7eu32 { return .InputNotifyBroadcasts(decode_InputNotifyBroadcasts_after_id(mut r)?) }
+    if id == 0x5c467992u32 { return .InputNotifyForumTopic(decode_InputNotifyForumTopic_after_id(mut r)?) }
+    if id == 0x27bb1adcu32 { return .InputNotifyCommunity(decode_InputNotifyCommunity_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 
@@ -59936,6 +63261,177 @@ pub fn decode_LangPackStringUnion(mut r: Reader) -> LangPackStringUnion fails { 
     fail TlError { at: r.pos - 4u64 }
 }
 
+/// TL union for result type ChannelAdminLogEventAction.
+@derive(std.Show)
+pub enum ChannelAdminLogEventActionUnion {
+    ChannelAdminLogEventActionChangeTitle(ChannelAdminLogEventActionChangeTitle),
+    ChannelAdminLogEventActionChangeAbout(ChannelAdminLogEventActionChangeAbout),
+    ChannelAdminLogEventActionChangeUsername(ChannelAdminLogEventActionChangeUsername),
+    ChannelAdminLogEventActionChangePhoto(ChannelAdminLogEventActionChangePhoto),
+    ChannelAdminLogEventActionToggleInvites(ChannelAdminLogEventActionToggleInvites),
+    ChannelAdminLogEventActionToggleSignatures(ChannelAdminLogEventActionToggleSignatures),
+    ChannelAdminLogEventActionUpdatePinned(ChannelAdminLogEventActionUpdatePinned),
+    ChannelAdminLogEventActionEditMessage(ChannelAdminLogEventActionEditMessage),
+    ChannelAdminLogEventActionDeleteMessage(ChannelAdminLogEventActionDeleteMessage),
+    ChannelAdminLogEventActionParticipantJoin(ChannelAdminLogEventActionParticipantJoin),
+    ChannelAdminLogEventActionParticipantLeave(ChannelAdminLogEventActionParticipantLeave),
+    ChannelAdminLogEventActionParticipantInvite(ChannelAdminLogEventActionParticipantInvite),
+    ChannelAdminLogEventActionParticipantToggleBan(ChannelAdminLogEventActionParticipantToggleBan),
+    ChannelAdminLogEventActionParticipantToggleAdmin(ChannelAdminLogEventActionParticipantToggleAdmin),
+    ChannelAdminLogEventActionChangeStickerSet(ChannelAdminLogEventActionChangeStickerSet),
+    ChannelAdminLogEventActionTogglePreHistoryHidden(ChannelAdminLogEventActionTogglePreHistoryHidden),
+    ChannelAdminLogEventActionDefaultBannedRights(ChannelAdminLogEventActionDefaultBannedRights),
+    ChannelAdminLogEventActionStopPoll(ChannelAdminLogEventActionStopPoll),
+    ChannelAdminLogEventActionChangeLinkedChat(ChannelAdminLogEventActionChangeLinkedChat),
+    ChannelAdminLogEventActionChangeLocation(ChannelAdminLogEventActionChangeLocation),
+    ChannelAdminLogEventActionToggleSlowMode(ChannelAdminLogEventActionToggleSlowMode),
+    ChannelAdminLogEventActionStartGroupCall(ChannelAdminLogEventActionStartGroupCall),
+    ChannelAdminLogEventActionDiscardGroupCall(ChannelAdminLogEventActionDiscardGroupCall),
+    ChannelAdminLogEventActionParticipantMute(ChannelAdminLogEventActionParticipantMute),
+    ChannelAdminLogEventActionParticipantUnmute(ChannelAdminLogEventActionParticipantUnmute),
+    ChannelAdminLogEventActionToggleGroupCallSetting(ChannelAdminLogEventActionToggleGroupCallSetting),
+    ChannelAdminLogEventActionParticipantJoinByInvite(ChannelAdminLogEventActionParticipantJoinByInvite),
+    ChannelAdminLogEventActionExportedInviteDelete(ChannelAdminLogEventActionExportedInviteDelete),
+    ChannelAdminLogEventActionExportedInviteRevoke(ChannelAdminLogEventActionExportedInviteRevoke),
+    ChannelAdminLogEventActionExportedInviteEdit(ChannelAdminLogEventActionExportedInviteEdit),
+    ChannelAdminLogEventActionParticipantVolume(ChannelAdminLogEventActionParticipantVolume),
+    ChannelAdminLogEventActionChangeHistoryTTL(ChannelAdminLogEventActionChangeHistoryTTL),
+    ChannelAdminLogEventActionParticipantJoinByRequest(ChannelAdminLogEventActionParticipantJoinByRequest),
+    ChannelAdminLogEventActionToggleNoForwards(ChannelAdminLogEventActionToggleNoForwards),
+    ChannelAdminLogEventActionSendMessage(ChannelAdminLogEventActionSendMessage),
+    ChannelAdminLogEventActionChangeAvailableReactions(ChannelAdminLogEventActionChangeAvailableReactions),
+    ChannelAdminLogEventActionChangeUsernames(ChannelAdminLogEventActionChangeUsernames),
+    ChannelAdminLogEventActionToggleForum(ChannelAdminLogEventActionToggleForum),
+    ChannelAdminLogEventActionCreateTopic(ChannelAdminLogEventActionCreateTopic),
+    ChannelAdminLogEventActionEditTopic(ChannelAdminLogEventActionEditTopic),
+    ChannelAdminLogEventActionDeleteTopic(ChannelAdminLogEventActionDeleteTopic),
+    ChannelAdminLogEventActionPinTopic(ChannelAdminLogEventActionPinTopic),
+    ChannelAdminLogEventActionToggleAntiSpam(ChannelAdminLogEventActionToggleAntiSpam),
+    ChannelAdminLogEventActionChangePeerColor(ChannelAdminLogEventActionChangePeerColor),
+    ChannelAdminLogEventActionChangeProfilePeerColor(ChannelAdminLogEventActionChangeProfilePeerColor),
+    ChannelAdminLogEventActionChangeWallpaper(ChannelAdminLogEventActionChangeWallpaper),
+    ChannelAdminLogEventActionChangeEmojiStatus(ChannelAdminLogEventActionChangeEmojiStatus),
+    ChannelAdminLogEventActionChangeEmojiStickerSet(ChannelAdminLogEventActionChangeEmojiStickerSet),
+    ChannelAdminLogEventActionToggleSignatureProfiles(ChannelAdminLogEventActionToggleSignatureProfiles),
+    ChannelAdminLogEventActionParticipantSubExtend(ChannelAdminLogEventActionParticipantSubExtend),
+    ChannelAdminLogEventActionToggleAutotranslation(ChannelAdminLogEventActionToggleAutotranslation),
+    ChannelAdminLogEventActionParticipantEditRank(ChannelAdminLogEventActionParticipantEditRank),
+}
+
+pub fn encode_ChannelAdminLogEventActionUnion(x: ChannelAdminLogEventActionUnion, mut w: Writer) {
+    match x {
+        .ChannelAdminLogEventActionChangeTitle(v) => encode_ChannelAdminLogEventActionChangeTitle(v, mut w),
+        .ChannelAdminLogEventActionChangeAbout(v) => encode_ChannelAdminLogEventActionChangeAbout(v, mut w),
+        .ChannelAdminLogEventActionChangeUsername(v) => encode_ChannelAdminLogEventActionChangeUsername(v, mut w),
+        .ChannelAdminLogEventActionChangePhoto(v) => encode_ChannelAdminLogEventActionChangePhoto(v, mut w),
+        .ChannelAdminLogEventActionToggleInvites(v) => encode_ChannelAdminLogEventActionToggleInvites(v, mut w),
+        .ChannelAdminLogEventActionToggleSignatures(v) => encode_ChannelAdminLogEventActionToggleSignatures(v, mut w),
+        .ChannelAdminLogEventActionUpdatePinned(v) => encode_ChannelAdminLogEventActionUpdatePinned(v, mut w),
+        .ChannelAdminLogEventActionEditMessage(v) => encode_ChannelAdminLogEventActionEditMessage(v, mut w),
+        .ChannelAdminLogEventActionDeleteMessage(v) => encode_ChannelAdminLogEventActionDeleteMessage(v, mut w),
+        .ChannelAdminLogEventActionParticipantJoin(v) => encode_ChannelAdminLogEventActionParticipantJoin(v, mut w),
+        .ChannelAdminLogEventActionParticipantLeave(v) => encode_ChannelAdminLogEventActionParticipantLeave(v, mut w),
+        .ChannelAdminLogEventActionParticipantInvite(v) => encode_ChannelAdminLogEventActionParticipantInvite(v, mut w),
+        .ChannelAdminLogEventActionParticipantToggleBan(v) => encode_ChannelAdminLogEventActionParticipantToggleBan(v, mut w),
+        .ChannelAdminLogEventActionParticipantToggleAdmin(v) => encode_ChannelAdminLogEventActionParticipantToggleAdmin(v, mut w),
+        .ChannelAdminLogEventActionChangeStickerSet(v) => encode_ChannelAdminLogEventActionChangeStickerSet(v, mut w),
+        .ChannelAdminLogEventActionTogglePreHistoryHidden(v) => encode_ChannelAdminLogEventActionTogglePreHistoryHidden(v, mut w),
+        .ChannelAdminLogEventActionDefaultBannedRights(v) => encode_ChannelAdminLogEventActionDefaultBannedRights(v, mut w),
+        .ChannelAdminLogEventActionStopPoll(v) => encode_ChannelAdminLogEventActionStopPoll(v, mut w),
+        .ChannelAdminLogEventActionChangeLinkedChat(v) => encode_ChannelAdminLogEventActionChangeLinkedChat(v, mut w),
+        .ChannelAdminLogEventActionChangeLocation(v) => encode_ChannelAdminLogEventActionChangeLocation(v, mut w),
+        .ChannelAdminLogEventActionToggleSlowMode(v) => encode_ChannelAdminLogEventActionToggleSlowMode(v, mut w),
+        .ChannelAdminLogEventActionStartGroupCall(v) => encode_ChannelAdminLogEventActionStartGroupCall(v, mut w),
+        .ChannelAdminLogEventActionDiscardGroupCall(v) => encode_ChannelAdminLogEventActionDiscardGroupCall(v, mut w),
+        .ChannelAdminLogEventActionParticipantMute(v) => encode_ChannelAdminLogEventActionParticipantMute(v, mut w),
+        .ChannelAdminLogEventActionParticipantUnmute(v) => encode_ChannelAdminLogEventActionParticipantUnmute(v, mut w),
+        .ChannelAdminLogEventActionToggleGroupCallSetting(v) => encode_ChannelAdminLogEventActionToggleGroupCallSetting(v, mut w),
+        .ChannelAdminLogEventActionParticipantJoinByInvite(v) => encode_ChannelAdminLogEventActionParticipantJoinByInvite(v, mut w),
+        .ChannelAdminLogEventActionExportedInviteDelete(v) => encode_ChannelAdminLogEventActionExportedInviteDelete(v, mut w),
+        .ChannelAdminLogEventActionExportedInviteRevoke(v) => encode_ChannelAdminLogEventActionExportedInviteRevoke(v, mut w),
+        .ChannelAdminLogEventActionExportedInviteEdit(v) => encode_ChannelAdminLogEventActionExportedInviteEdit(v, mut w),
+        .ChannelAdminLogEventActionParticipantVolume(v) => encode_ChannelAdminLogEventActionParticipantVolume(v, mut w),
+        .ChannelAdminLogEventActionChangeHistoryTTL(v) => encode_ChannelAdminLogEventActionChangeHistoryTTL(v, mut w),
+        .ChannelAdminLogEventActionParticipantJoinByRequest(v) => encode_ChannelAdminLogEventActionParticipantJoinByRequest(v, mut w),
+        .ChannelAdminLogEventActionToggleNoForwards(v) => encode_ChannelAdminLogEventActionToggleNoForwards(v, mut w),
+        .ChannelAdminLogEventActionSendMessage(v) => encode_ChannelAdminLogEventActionSendMessage(v, mut w),
+        .ChannelAdminLogEventActionChangeAvailableReactions(v) => encode_ChannelAdminLogEventActionChangeAvailableReactions(v, mut w),
+        .ChannelAdminLogEventActionChangeUsernames(v) => encode_ChannelAdminLogEventActionChangeUsernames(v, mut w),
+        .ChannelAdminLogEventActionToggleForum(v) => encode_ChannelAdminLogEventActionToggleForum(v, mut w),
+        .ChannelAdminLogEventActionCreateTopic(v) => encode_ChannelAdminLogEventActionCreateTopic(v, mut w),
+        .ChannelAdminLogEventActionEditTopic(v) => encode_ChannelAdminLogEventActionEditTopic(v, mut w),
+        .ChannelAdminLogEventActionDeleteTopic(v) => encode_ChannelAdminLogEventActionDeleteTopic(v, mut w),
+        .ChannelAdminLogEventActionPinTopic(v) => encode_ChannelAdminLogEventActionPinTopic(v, mut w),
+        .ChannelAdminLogEventActionToggleAntiSpam(v) => encode_ChannelAdminLogEventActionToggleAntiSpam(v, mut w),
+        .ChannelAdminLogEventActionChangePeerColor(v) => encode_ChannelAdminLogEventActionChangePeerColor(v, mut w),
+        .ChannelAdminLogEventActionChangeProfilePeerColor(v) => encode_ChannelAdminLogEventActionChangeProfilePeerColor(v, mut w),
+        .ChannelAdminLogEventActionChangeWallpaper(v) => encode_ChannelAdminLogEventActionChangeWallpaper(v, mut w),
+        .ChannelAdminLogEventActionChangeEmojiStatus(v) => encode_ChannelAdminLogEventActionChangeEmojiStatus(v, mut w),
+        .ChannelAdminLogEventActionChangeEmojiStickerSet(v) => encode_ChannelAdminLogEventActionChangeEmojiStickerSet(v, mut w),
+        .ChannelAdminLogEventActionToggleSignatureProfiles(v) => encode_ChannelAdminLogEventActionToggleSignatureProfiles(v, mut w),
+        .ChannelAdminLogEventActionParticipantSubExtend(v) => encode_ChannelAdminLogEventActionParticipantSubExtend(v, mut w),
+        .ChannelAdminLogEventActionToggleAutotranslation(v) => encode_ChannelAdminLogEventActionToggleAutotranslation(v, mut w),
+        .ChannelAdminLogEventActionParticipantEditRank(v) => encode_ChannelAdminLogEventActionParticipantEditRank(v, mut w),
+    }
+}
+
+pub fn decode_ChannelAdminLogEventActionUnion(mut r: Reader) -> ChannelAdminLogEventActionUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0xe6dfb825u32 { return .ChannelAdminLogEventActionChangeTitle(decode_ChannelAdminLogEventActionChangeTitle_after_id(mut r)?) }
+    if id == 0x55188a2eu32 { return .ChannelAdminLogEventActionChangeAbout(decode_ChannelAdminLogEventActionChangeAbout_after_id(mut r)?) }
+    if id == 0x6a4afc38u32 { return .ChannelAdminLogEventActionChangeUsername(decode_ChannelAdminLogEventActionChangeUsername_after_id(mut r)?) }
+    if id == 0x434bd2afu32 { return .ChannelAdminLogEventActionChangePhoto(decode_ChannelAdminLogEventActionChangePhoto_after_id(mut r)?) }
+    if id == 0x1b7907aeu32 { return .ChannelAdminLogEventActionToggleInvites(decode_ChannelAdminLogEventActionToggleInvites_after_id(mut r)?) }
+    if id == 0x26ae0971u32 { return .ChannelAdminLogEventActionToggleSignatures(decode_ChannelAdminLogEventActionToggleSignatures_after_id(mut r)?) }
+    if id == 0xe9e82c18u32 { return .ChannelAdminLogEventActionUpdatePinned(decode_ChannelAdminLogEventActionUpdatePinned_after_id(mut r)?) }
+    if id == 0x709b2405u32 { return .ChannelAdminLogEventActionEditMessage(decode_ChannelAdminLogEventActionEditMessage_after_id(mut r)?) }
+    if id == 0x42e047bbu32 { return .ChannelAdminLogEventActionDeleteMessage(decode_ChannelAdminLogEventActionDeleteMessage_after_id(mut r)?) }
+    if id == 0x183040d3u32 { return .ChannelAdminLogEventActionParticipantJoin(decode_ChannelAdminLogEventActionParticipantJoin_after_id(mut r)?) }
+    if id == 0xf89777f2u32 { return .ChannelAdminLogEventActionParticipantLeave(decode_ChannelAdminLogEventActionParticipantLeave_after_id(mut r)?) }
+    if id == 0xe31c34d8u32 { return .ChannelAdminLogEventActionParticipantInvite(decode_ChannelAdminLogEventActionParticipantInvite_after_id(mut r)?) }
+    if id == 0xe6d83d7eu32 { return .ChannelAdminLogEventActionParticipantToggleBan(decode_ChannelAdminLogEventActionParticipantToggleBan_after_id(mut r)?) }
+    if id == 0xd5676710u32 { return .ChannelAdminLogEventActionParticipantToggleAdmin(decode_ChannelAdminLogEventActionParticipantToggleAdmin_after_id(mut r)?) }
+    if id == 0xb1c3caa7u32 { return .ChannelAdminLogEventActionChangeStickerSet(decode_ChannelAdminLogEventActionChangeStickerSet_after_id(mut r)?) }
+    if id == 0x5f5c95f1u32 { return .ChannelAdminLogEventActionTogglePreHistoryHidden(decode_ChannelAdminLogEventActionTogglePreHistoryHidden_after_id(mut r)?) }
+    if id == 0x2df5fc0au32 { return .ChannelAdminLogEventActionDefaultBannedRights(decode_ChannelAdminLogEventActionDefaultBannedRights_after_id(mut r)?) }
+    if id == 0x8f079643u32 { return .ChannelAdminLogEventActionStopPoll(decode_ChannelAdminLogEventActionStopPoll_after_id(mut r)?) }
+    if id == 0x050c7ac8u32 { return .ChannelAdminLogEventActionChangeLinkedChat(decode_ChannelAdminLogEventActionChangeLinkedChat_after_id(mut r)?) }
+    if id == 0x0e6b76aeu32 { return .ChannelAdminLogEventActionChangeLocation(decode_ChannelAdminLogEventActionChangeLocation_after_id(mut r)?) }
+    if id == 0x53909779u32 { return .ChannelAdminLogEventActionToggleSlowMode(decode_ChannelAdminLogEventActionToggleSlowMode_after_id(mut r)?) }
+    if id == 0x23209745u32 { return .ChannelAdminLogEventActionStartGroupCall(decode_ChannelAdminLogEventActionStartGroupCall_after_id(mut r)?) }
+    if id == 0xdb9f9140u32 { return .ChannelAdminLogEventActionDiscardGroupCall(decode_ChannelAdminLogEventActionDiscardGroupCall_after_id(mut r)?) }
+    if id == 0xf92424d2u32 { return .ChannelAdminLogEventActionParticipantMute(decode_ChannelAdminLogEventActionParticipantMute_after_id(mut r)?) }
+    if id == 0xe64429c0u32 { return .ChannelAdminLogEventActionParticipantUnmute(decode_ChannelAdminLogEventActionParticipantUnmute_after_id(mut r)?) }
+    if id == 0x56d6a247u32 { return .ChannelAdminLogEventActionToggleGroupCallSetting(decode_ChannelAdminLogEventActionToggleGroupCallSetting_after_id(mut r)?) }
+    if id == 0xfe9fc158u32 { return .ChannelAdminLogEventActionParticipantJoinByInvite(decode_ChannelAdminLogEventActionParticipantJoinByInvite_after_id(mut r)?) }
+    if id == 0x5a50fca4u32 { return .ChannelAdminLogEventActionExportedInviteDelete(decode_ChannelAdminLogEventActionExportedInviteDelete_after_id(mut r)?) }
+    if id == 0x410a134eu32 { return .ChannelAdminLogEventActionExportedInviteRevoke(decode_ChannelAdminLogEventActionExportedInviteRevoke_after_id(mut r)?) }
+    if id == 0xe90ebb59u32 { return .ChannelAdminLogEventActionExportedInviteEdit(decode_ChannelAdminLogEventActionExportedInviteEdit_after_id(mut r)?) }
+    if id == 0x3e7f6847u32 { return .ChannelAdminLogEventActionParticipantVolume(decode_ChannelAdminLogEventActionParticipantVolume_after_id(mut r)?) }
+    if id == 0x6e941a38u32 { return .ChannelAdminLogEventActionChangeHistoryTTL(decode_ChannelAdminLogEventActionChangeHistoryTTL_after_id(mut r)?) }
+    if id == 0xafb6144au32 { return .ChannelAdminLogEventActionParticipantJoinByRequest(decode_ChannelAdminLogEventActionParticipantJoinByRequest_after_id(mut r)?) }
+    if id == 0xcb2ac766u32 { return .ChannelAdminLogEventActionToggleNoForwards(decode_ChannelAdminLogEventActionToggleNoForwards_after_id(mut r)?) }
+    if id == 0x278f2868u32 { return .ChannelAdminLogEventActionSendMessage(decode_ChannelAdminLogEventActionSendMessage_after_id(mut r)?) }
+    if id == 0xbe4e0ef8u32 { return .ChannelAdminLogEventActionChangeAvailableReactions(decode_ChannelAdminLogEventActionChangeAvailableReactions_after_id(mut r)?) }
+    if id == 0xf04fb3a9u32 { return .ChannelAdminLogEventActionChangeUsernames(decode_ChannelAdminLogEventActionChangeUsernames_after_id(mut r)?) }
+    if id == 0x02cc6383u32 { return .ChannelAdminLogEventActionToggleForum(decode_ChannelAdminLogEventActionToggleForum_after_id(mut r)?) }
+    if id == 0x58707d28u32 { return .ChannelAdminLogEventActionCreateTopic(decode_ChannelAdminLogEventActionCreateTopic_after_id(mut r)?) }
+    if id == 0xf06fe208u32 { return .ChannelAdminLogEventActionEditTopic(decode_ChannelAdminLogEventActionEditTopic_after_id(mut r)?) }
+    if id == 0xae168909u32 { return .ChannelAdminLogEventActionDeleteTopic(decode_ChannelAdminLogEventActionDeleteTopic_after_id(mut r)?) }
+    if id == 0x5d8d353bu32 { return .ChannelAdminLogEventActionPinTopic(decode_ChannelAdminLogEventActionPinTopic_after_id(mut r)?) }
+    if id == 0x64f36dfcu32 { return .ChannelAdminLogEventActionToggleAntiSpam(decode_ChannelAdminLogEventActionToggleAntiSpam_after_id(mut r)?) }
+    if id == 0x5796e780u32 { return .ChannelAdminLogEventActionChangePeerColor(decode_ChannelAdminLogEventActionChangePeerColor_after_id(mut r)?) }
+    if id == 0x5e477b25u32 { return .ChannelAdminLogEventActionChangeProfilePeerColor(decode_ChannelAdminLogEventActionChangeProfilePeerColor_after_id(mut r)?) }
+    if id == 0x31bb5d52u32 { return .ChannelAdminLogEventActionChangeWallpaper(decode_ChannelAdminLogEventActionChangeWallpaper_after_id(mut r)?) }
+    if id == 0x3ea9feb1u32 { return .ChannelAdminLogEventActionChangeEmojiStatus(decode_ChannelAdminLogEventActionChangeEmojiStatus_after_id(mut r)?) }
+    if id == 0x46d840abu32 { return .ChannelAdminLogEventActionChangeEmojiStickerSet(decode_ChannelAdminLogEventActionChangeEmojiStickerSet_after_id(mut r)?) }
+    if id == 0x60a79c79u32 { return .ChannelAdminLogEventActionToggleSignatureProfiles(decode_ChannelAdminLogEventActionToggleSignatureProfiles_after_id(mut r)?) }
+    if id == 0x64642db3u32 { return .ChannelAdminLogEventActionParticipantSubExtend(decode_ChannelAdminLogEventActionParticipantSubExtend_after_id(mut r)?) }
+    if id == 0xc517f77eu32 { return .ChannelAdminLogEventActionToggleAutotranslation(decode_ChannelAdminLogEventActionToggleAutotranslation_after_id(mut r)?) }
+    if id == 0x5806b4ecu32 { return .ChannelAdminLogEventActionParticipantEditRank(decode_ChannelAdminLogEventActionParticipantEditRank_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
 /// TL union for result type InputMessage.
 @derive(std.Show)
 pub enum InputMessageUnion {
@@ -60170,6 +63666,39 @@ pub fn decode_InputCheckPasswordSRPUnion(mut r: Reader) -> InputCheckPasswordSRP
     let id = r.read_u32()?
     if id == 0x9880f658u32 { return .InputCheckPasswordEmpty(decode_InputCheckPasswordEmpty_after_id(mut r)?) }
     if id == 0xd27ff082u32 { return .InputCheckPasswordSRP(decode_InputCheckPasswordSRP_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type JSONValue.
+@derive(std.Show)
+pub enum JSONValueUnion {
+    JsonNull(JsonNull),
+    JsonBool(JsonBool),
+    JsonNumber(JsonNumber),
+    JsonString(JsonString),
+    JsonArray(JsonArray),
+    JsonObject(JsonObject),
+}
+
+pub fn encode_JSONValueUnion(x: JSONValueUnion, mut w: Writer) {
+    match x {
+        .JsonNull(v) => encode_JsonNull(v, mut w),
+        .JsonBool(v) => encode_JsonBool(v, mut w),
+        .JsonNumber(v) => encode_JsonNumber(v, mut w),
+        .JsonString(v) => encode_JsonString(v, mut w),
+        .JsonArray(v) => encode_JsonArray(v, mut w),
+        .JsonObject(v) => encode_JsonObject(v, mut w),
+    }
+}
+
+pub fn decode_JSONValueUnion(mut r: Reader) -> JSONValueUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x3f6d7b68u32 { return .JsonNull(decode_JsonNull_after_id(mut r)?) }
+    if id == 0xc7345e6au32 { return .JsonBool(decode_JsonBool_after_id(mut r)?) }
+    if id == 0x2be0dfa4u32 { return .JsonNumber(decode_JsonNumber_after_id(mut r)?) }
+    if id == 0xb71e767au32 { return .JsonString(decode_JsonString_after_id(mut r)?) }
+    if id == 0xf7444763u32 { return .JsonArray(decode_JsonArray_after_id(mut r)?) }
+    if id == 0x99c1d49du32 { return .JsonObject(decode_JsonObject_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 
@@ -60755,6 +64284,27 @@ pub fn decode_RequestPeerTypeUnion(mut r: Reader) -> RequestPeerTypeUnion fails 
     if id == 0xc9f06e1bu32 { return .RequestPeerTypeChat(decode_RequestPeerTypeChat_after_id(mut r)?) }
     if id == 0x339bef6cu32 { return .RequestPeerTypeBroadcast(decode_RequestPeerTypeBroadcast_after_id(mut r)?) }
     if id == 0x3e81e078u32 { return .RequestPeerTypeCreateBot(decode_RequestPeerTypeCreateBot_after_id(mut r)?) }
+    fail TlError { at: r.pos - 4u64 }
+}
+
+/// TL union for result type help.AppConfig.
+@derive(std.Show)
+pub enum HelpAppConfigUnion {
+    HelpAppConfigNotModified(HelpAppConfigNotModified),
+    HelpAppConfig(HelpAppConfig),
+}
+
+pub fn encode_HelpAppConfigUnion(x: HelpAppConfigUnion, mut w: Writer) {
+    match x {
+        .HelpAppConfigNotModified(v) => encode_HelpAppConfigNotModified(v, mut w),
+        .HelpAppConfig(v) => encode_HelpAppConfig(v, mut w),
+    }
+}
+
+pub fn decode_HelpAppConfigUnion(mut r: Reader) -> HelpAppConfigUnion fails { TlError } {
+    let id = r.read_u32()?
+    if id == 0x7cde641du32 { return .HelpAppConfigNotModified(decode_HelpAppConfigNotModified_after_id(mut r)?) }
+    if id == 0xdd18782eu32 { return .HelpAppConfig(decode_HelpAppConfig_after_id(mut r)?) }
     fail TlError { at: r.pos - 4u64 }
 }
 

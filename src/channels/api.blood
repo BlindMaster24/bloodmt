@@ -93,3 +93,101 @@ pub fn edit_title(channel: bloodmt.tl.InputChannelUnion, title: str) -> Vec<u8> 
     bloodmt.tl.encode_ChannelsEditTitle(bloodmt.tl.ChannelsEditTitle { channel: channel.clone(), title: channel_bytes(title) }, mut w)
     w.buf
 }
+
+/// Build channels.getFullChannel request bytes.
+pub fn get_full_channel(channel: bloodmt.tl.InputChannelUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsGetFullChannel(bloodmt.tl.ChannelsGetFullChannel { channel: channel.clone() }, mut w)
+    w.buf
+}
+
+/// Build channels.deleteChannel request bytes.
+pub fn delete_channel(channel: bloodmt.tl.InputChannelUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsDeleteChannel(bloodmt.tl.ChannelsDeleteChannel { channel: channel.clone() }, mut w)
+    w.buf
+}
+
+/// Build channels.editPhoto request bytes.
+pub fn edit_photo(channel: bloodmt.tl.InputChannelUnion, photo: bloodmt.tl.InputChatPhotoUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsEditPhoto(bloodmt.tl.ChannelsEditPhoto { channel: channel.clone(), photo: photo.clone() }, mut w)
+    w.buf
+}
+
+/// Build channels.editAdmin request bytes with optional rank.
+pub fn edit_admin(channel: bloodmt.tl.InputChannelUnion, user_id: bloodmt.tl.InputUserUnion, admin_rights: bloodmt.tl.ChatAdminRights, rank: Option<str> = Option.None) -> Vec<u8> {
+    let rank_bytes: Option<Vec<u8>> = match rank {
+        .Some(v) => Option.Some(channel_bytes(v)),
+        .None => Option.None,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsEditAdmin(bloodmt.tl.ChannelsEditAdmin {
+        channel: channel.clone(),
+        user_id: user_id.clone(),
+        admin_rights: admin_rights.clone(),
+        rank: rank_bytes,
+    }, mut w)
+    w.buf
+}
+
+/// Build channels.editBanned request bytes.
+pub fn edit_banned(channel: bloodmt.tl.InputChannelUnion, participant: bloodmt.tl.InputPeerUnion, banned_rights: bloodmt.tl.ChatBannedRights) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsEditBanned(bloodmt.tl.ChannelsEditBanned {
+        channel: channel.clone(),
+        participant: participant.clone(),
+        banned_rights: banned_rights.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Optional filters for channels.getAdminLog.
+@derive(std.Show)
+pub struct AdminLogOptions {
+    pub events_filter: Option<bloodmt.tl.ChannelAdminLogEventsFilter> = Option.None
+    pub admins: Option<Vec<bloodmt.tl.InputUserUnion>> = Option.None
+}
+
+/// Build channels.getAdminLog request bytes.
+pub fn get_admin_log(channel: bloodmt.tl.InputChannelUnion, query: str, max_id: i64, min_id: i64, limit: i32, options: AdminLogOptions = AdminLogOptions {}) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsGetAdminLog(bloodmt.tl.ChannelsGetAdminLog {
+        channel: channel.clone(),
+        q: channel_bytes(query),
+        events_filter: options.events_filter.clone(),
+        admins: options.admins.clone(),
+        max_id,
+        min_id,
+        limit,
+    }, mut w)
+    w.buf
+}
+
+/// Build channels.setDiscussionGroup request bytes.
+pub fn set_discussion_group(broadcast: bloodmt.tl.InputChannelUnion, group: bloodmt.tl.InputChannelUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsSetDiscussionGroup(bloodmt.tl.ChannelsSetDiscussionGroup { broadcast: broadcast.clone(), group: group.clone() }, mut w)
+    w.buf
+}
+
+/// Optional flags for channels.getAdminedPublicChannels.
+@derive(std.Show)
+pub struct AdminedPublicChannelsOptions {
+    pub by_location: bool = false
+    pub check_limit: bool = false
+    pub for_personal: bool = false
+    pub for_community_peer: bool = false
+}
+
+/// Build channels.getAdminedPublicChannels request bytes.
+pub fn get_admined_public_channels(options: AdminedPublicChannelsOptions = AdminedPublicChannelsOptions {}) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ChannelsGetAdminedPublicChannels(bloodmt.tl.ChannelsGetAdminedPublicChannels {
+        by_location: options.by_location,
+        check_limit: options.check_limit,
+        for_personal: options.for_personal,
+        for_community_peer: options.for_community_peer,
+    }, mut w)
+    w.buf
+}

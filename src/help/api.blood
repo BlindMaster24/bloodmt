@@ -1,0 +1,9 @@
+/// TL request builders for help.* methods.
+namespace bloodmt.help
+
+/// Build help.getAppConfig request bytes.
+pub fn get_app_config(hash: i32 = 0i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpGetAppConfig(bloodmt.tl.HelpGetAppConfig { hash }, mut w)
+    w.buf
+}

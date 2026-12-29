@@ -1,0 +1,351 @@
+namespace bloodmt.tests
+
+priv fn ax4_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 11i64 })
+}
+
+priv fn ax4_channel(channel_id: i64) -> bloodmt.tl.InputChannelUnion {
+    bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id, access_hash: 22i64 })
+}
+
+priv fn ax4_user(user_id: i64) -> bloodmt.tl.InputUserUnion {
+    bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id, access_hash: 33i64 })
+}
+
+priv fn ax4_admin_rights() -> bloodmt.tl.ChatAdminRights {
+    bloodmt.tl.ChatAdminRights {
+        change_info: true,
+        post_messages: false,
+        edit_messages: false,
+        delete_messages: true,
+        ban_users: false,
+        invite_users: false,
+        pin_messages: false,
+        add_admins: false,
+        anonymous: false,
+        manage_call: false,
+        other: false,
+        manage_topics: false,
+        post_stories: false,
+        edit_stories: false,
+        delete_stories: false,
+        manage_direct_messages: false,
+        manage_ranks: false,
+        manage_linked_peers: false,
+        manage_welcome_messages: false,
+    }
+}
+
+priv fn ax4_banned_rights() -> bloodmt.tl.ChatBannedRights {
+    bloodmt.tl.ChatBannedRights {
+        view_messages: false,
+        send_messages: true,
+        send_media: true,
+        send_stickers: false,
+        send_gifs: false,
+        send_games: false,
+        send_inline: false,
+        embed_links: false,
+        send_polls: false,
+        change_info: false,
+        invite_users: false,
+        pin_messages: false,
+        manage_topics: false,
+        send_photos: false,
+        send_videos: false,
+        send_roundvideos: false,
+        send_audios: false,
+        send_voices: false,
+        send_docs: false,
+        send_plain: false,
+        edit_rank: false,
+        send_reactions: false,
+        manage_linked_peers: false,
+        until_date: 1700000000i32,
+    }
+}
+
+priv fn ax4_events_filter() -> bloodmt.tl.ChannelAdminLogEventsFilter {
+    bloodmt.tl.ChannelAdminLogEventsFilter {
+        join: true,
+        leave: false,
+        invite: false,
+        ban: true,
+        unban: false,
+        kick: false,
+        unkick: false,
+        promote: false,
+        demote: false,
+        info: false,
+        settings: false,
+        pinned: false,
+        edit: false,
+        delete: false,
+        group_call: false,
+        invites: false,
+        send: false,
+        forums: false,
+        sub_extend: false,
+        edit_rank: false,
+    }
+}
+
+priv fn ax4_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+priv fn ax4_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+test "channel account contacts help builders encode fields and flags" {
+    let ch = ax4_channel(100i64)
+    let raw_full = bloodmt.channels.get_full_channel(ch)
+    let rf = bloodmt.tl.Reader.new(raw_full)
+    let qf = bloodmt.tl.decode_ChannelsGetFullChannel(mut rf)?
+    assert rf.remaining() == 0u64 && qf.channel is .InputChannel { .. }
+    let raw_del = bloodmt.channels.delete_channel(ch)
+    let rd = bloodmt.tl.Reader.new(raw_del)
+    let _ = bloodmt.tl.decode_ChannelsDeleteChannel(mut rd)?
+    assert rd.remaining() == 0u64
+    let photo = bloodmt.tl.InputChatPhotoUnion.InputChatPhotoEmpty(bloodmt.tl.InputChatPhotoEmpty {})
+    let raw_ph = bloodmt.channels.edit_photo(ch, photo)
+    let rph = bloodmt.tl.Reader.new(raw_ph)
+    let qph = bloodmt.tl.decode_ChannelsEditPhoto(mut rph)?
+    assert rph.remaining() == 0u64 && qph.photo is .InputChatPhotoEmpty { .. }
+    let raw_adm = bloodmt.channels.edit_admin(ch, ax4_user(7i64), ax4_admin_rights(), Option.Some("mod"))
+    let radm = bloodmt.tl.Reader.new(raw_adm)
+    let qadm = bloodmt.tl.decode_ChannelsEditAdmin(mut radm)?
+    assert qadm.admin_rights.change_info && qadm.admin_rights.delete_messages && !qadm.admin_rights.ban_users
+    match qadm.rank {
+        .Some(v) => assert ax4_eq(v.view_of(), ax4_str("mod").view_of()),
+        .None => assert false,
+    }
+    let raw_ban = bloodmt.channels.edit_banned(ch, ax4_peer(8i64), ax4_banned_rights())
+    let rban = bloodmt.tl.Reader.new(raw_ban)
+    let qban = bloodmt.tl.decode_ChannelsEditBanned(mut rban)?
+    assert qban.banned_rights.send_messages && qban.banned_rights.until_date == 1700000000i32
+    let admins: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+    admins.push(ax4_user(9i64))
+    let log_opts = bloodmt.channels.AdminLogOptions {
+        events_filter: Option.Some(ax4_events_filter()),
+        admins: Option.Some(admins),
+    }
+    let raw_log = bloodmt.channels.get_admin_log(ch, "join", 100i64, 50i64, 25i32, log_opts)
+    let rlog = bloodmt.tl.Reader.new(raw_log)
+    let qlog = bloodmt.tl.decode_ChannelsGetAdminLog(mut rlog)?
+    assert qlog.max_id == 100i64 && qlog.min_id == 50i64 && qlog.limit == 25i32
+    assert ax4_eq(qlog.q.view_of(), ax4_str("join").view_of())
+    assert qlog.events_filter is .Some { .. } && qlog.admins is .Some { .. }
+    let raw_disc = bloodmt.channels.set_discussion_group(ch, ax4_channel(101i64))
+    let rdisc = bloodmt.tl.Reader.new(raw_disc)
+    let qdisc = bloodmt.tl.decode_ChannelsSetDiscussionGroup(mut rdisc)?
+    assert qdisc.group is .InputChannel { .. }
+    let pub_opts = bloodmt.channels.AdminedPublicChannelsOptions { by_location: true, check_limit: true, for_personal: false, for_community_peer: true }
+    let raw_pub = bloodmt.channels.get_admined_public_channels(pub_opts)
+    let rpub = bloodmt.tl.Reader.new(raw_pub)
+    let qpub = bloodmt.tl.decode_ChannelsGetAdminedPublicChannels(mut rpub)?
+    assert qpub.by_location && qpub.check_limit && !qpub.for_personal && qpub.for_community_peer
+    let raw_auths = bloodmt.account.get_authorizations()
+    let ra = bloodmt.tl.Reader.new(raw_auths)
+    let _ = bloodmt.tl.decode_AccountGetAuthorizations(mut ra)?
+    assert ra.remaining() == 0u64
+    let raw_reset = bloodmt.account.reset_authorization(555i64)
+    let rr = bloodmt.tl.Reader.new(raw_reset)
+    let qr = bloodmt.tl.decode_AccountResetAuthorization(mut rr)?
+    assert qr.hash == 555i64
+    let raw_web = bloodmt.account.get_web_authorizations()
+    let rw = bloodmt.tl.Reader.new(raw_web)
+    let _ = bloodmt.tl.decode_AccountGetWebAuthorizations(mut rw)?
+    assert rw.remaining() == 0u64
+    let raw_wreset = bloodmt.account.reset_web_authorization(777i64)
+    let rwr = bloodmt.tl.Reader.new(raw_wreset)
+    let qwr = bloodmt.tl.decode_AccountResetWebAuthorization(mut rwr)?
+    assert qwr.hash == 777i64
+    let notify_peer = bloodmt.tl.InputNotifyPeerUnion.InputNotifyPeer(bloodmt.tl.InputNotifyPeer { peer: ax4_peer(12i64) })
+    let raw_gn = bloodmt.account.get_notify_settings(notify_peer)
+    let rgn = bloodmt.tl.Reader.new(raw_gn)
+    let qgn = bloodmt.tl.decode_AccountGetNotifySettings(mut rgn)?
+    assert qgn.peer is .InputNotifyPeer { .. }
+    let settings = bloodmt.tl.InputPeerNotifySettings {
+        show_previews: Option.Some(true),
+        silent: Option.Some(true),
+        mute_until: Option.Some(3600i32),
+        sound: Option.None,
+        stories_muted: Option.None,
+        stories_hide_sender: Option.None,
+        stories_sound: Option.None,
+    }
+    let raw_un = bloodmt.account.update_notify_settings(notify_peer, settings)
+    let run = bloodmt.tl.Reader.new(raw_un)
+    let qun = bloodmt.tl.decode_AccountUpdateNotifySettings(mut run)?
+    assert qun.settings.show_previews == Option.Some(true) && qun.settings.mute_until == Option.Some(3600i32)
+    let raw_st = bloodmt.contacts.get_statuses()
+    let rst = bloodmt.tl.Reader.new(raw_st)
+    let _ = bloodmt.tl.decode_ContactsGetStatuses(mut rst)?
+    assert rst.remaining() == 0u64
+    let raw_blk = bloodmt.contacts.block(ax4_peer(13i64), true)
+    let rblk = bloodmt.tl.Reader.new(raw_blk)
+    let qblk = bloodmt.tl.decode_ContactsBlock(mut rblk)?
+    assert qblk.my_stories_from && qblk.id is .InputPeerUser { .. }
+    let raw_unblk = bloodmt.contacts.unblock(ax4_peer(14i64), false)
+    let runblk = bloodmt.tl.Reader.new(raw_unblk)
+    let qunblk = bloodmt.tl.decode_ContactsUnblock(mut runblk)?
+    assert !qunblk.my_stories_from && qunblk.id is .InputPeerUser { .. }
+    let raw_app = bloodmt.help.get_app_config(42i32)
+    let rapp = bloodmt.tl.Reader.new(raw_app)
+    let qapp = bloodmt.tl.decode_HelpGetAppConfig(mut rapp)?
+    assert qapp.hash == 42i32 && rapp.remaining() == 0u64
+}
+
+test "typed decoders for new closure operations validate strictly" {
+    let notify = bloodmt.tl.PeerNotifySettings {
+        show_previews: Option.None, silent: Option.None, mute_until: Option.None,
+        ios_sound: Option.None, android_sound: Option.None, other_sound: Option.None,
+        stories_muted: Option.None, stories_hide_sender: Option.None,
+        stories_ios_sound: Option.None, stories_android_sound: Option.None, stories_other_sound: Option.None,
+    }
+    let w1 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_PeerNotifySettings(notify, mut w1)
+    assert bloodmt.decode_rpc_peer_notify_settings(w1.buf.view_of()) is .Ok { .. }
+    let w2 = bloodmt.tl.Writer.new()
+    let auths: Vec<bloodmt.tl.Authorization> = Vec.new()
+    bloodmt.tl.encode_AccountAuthorizations(bloodmt.tl.AccountAuthorizations { authorization_ttl_days: 7i32, authorizations: auths }, mut w2)
+    match bloodmt.decode_rpc_account_authorizations(w2.buf.view_of()) {
+        .Ok(v) => assert v.authorization_ttl_days == 7i32,
+        .Err(_) => assert false,
+    }
+    let w3 = bloodmt.tl.Writer.new()
+    let wauths: Vec<bloodmt.tl.WebAuthorization> = Vec.new()
+    let wusers: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    bloodmt.tl.encode_AccountWebAuthorizations(bloodmt.tl.AccountWebAuthorizations { authorizations: wauths, users: wusers }, mut w3)
+    assert bloodmt.decode_rpc_account_web_authorizations(w3.buf.view_of()) is .Ok { .. }
+    let w4 = bloodmt.tl.Writer.new()
+    let events: Vec<bloodmt.tl.ChannelAdminLogEvent> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    bloodmt.tl.encode_ChannelsAdminLogResults(bloodmt.tl.ChannelsAdminLogResults { events, chats, users }, mut w4)
+    assert bloodmt.decode_rpc_channels_admin_log(w4.buf.view_of()) is .Ok { .. }
+    let w5 = bloodmt.tl.Writer.new()
+    let empty_chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    bloodmt.tl.encode_MessagesChatsUnion(bloodmt.tl.MessagesChatsUnion.MessagesChats(bloodmt.tl.MessagesChats { chats: empty_chats }), mut w5)
+    assert bloodmt.decode_rpc_messages_chats(w5.buf.view_of()) is .Ok { value: .MessagesChats { .. } }
+    let w6 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpAppConfigUnion(bloodmt.tl.HelpAppConfigUnion.HelpAppConfigNotModified(bloodmt.tl.HelpAppConfigNotModified {}), mut w6)
+    assert bloodmt.decode_rpc_help_app_config(w6.buf.view_of()) is .Ok { value: .HelpAppConfigNotModified { .. } }
+    let w7 = bloodmt.tl.Writer.new()
+    w7.write_u32(0x1cb5c415u32)
+    w7.write_u32(1u32)
+    bloodmt.tl.encode_ContactStatus(bloodmt.tl.ContactStatus {
+        user_id: 8i64,
+        status: bloodmt.tl.UserStatusUnion.UserStatusEmpty(bloodmt.tl.UserStatusEmpty {}),
+    }, mut w7)
+    match bloodmt.decode_rpc_contact_statuses(w7.buf.view_of()) {
+        .Ok(v) => assert v.len() == 1u64 && v[0u64].user_id == 8i64,
+        .Err(_) => assert false,
+    }
+    assert bloodmt.decode_rpc_contact_statuses([]) is .Err(.MalformedResult)
+    let trail = w1.buf.clone()
+    trail.push(1u8)
+    assert bloodmt.decode_rpc_peer_notify_settings(trail.view_of()) is .Err(.TrailingBytes { .. })
+    assert bloodmt.decode_rpc_chat_full([]) is .Err(.MalformedResult)
+    assert bloodmt.decode_rpc_contact_statuses(w7.buf.view_of()[0u64..5u64]) is .Err(.MalformedResult)
+}
+
+priv fn ax4_serve_rpc(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xD4u8)?
+        defer conn.close()
+        let expected = [0xc0111fe3u32, 0x40582bb2u32, 0xf8b036afu32, 0xdf77f3bcu32, 0xe320c158u32, 0xc4a353eeu32, 0x61e3f854u32]
+        for i in 0..expected.len() {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            let rr = bloodmt.tl.Reader.new(req.body.clone())
+            if rr.read_u32()? != expected[i] { return false }
+            let payload = if i == 1u64 || i == 3u64 {
+                let w = bloodmt.tl.Writer.new()
+                w.write_u32(0x997275b5u32)
+                w.buf
+            } else if i == 2u64 {
+                let w = bloodmt.tl.Writer.new()
+                let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+                bloodmt.tl.encode_MessagesChatsUnion(bloodmt.tl.MessagesChatsUnion.MessagesChats(bloodmt.tl.MessagesChats { chats }), mut w)
+                w.buf
+            } else if i == 4u64 {
+                let w = bloodmt.tl.Writer.new()
+                let auths: Vec<bloodmt.tl.Authorization> = Vec.new()
+                bloodmt.tl.encode_AccountAuthorizations(bloodmt.tl.AccountAuthorizations { authorization_ttl_days: 3i32, authorizations: auths }, mut w)
+                w.buf
+            } else if i == 5u64 {
+                let w = bloodmt.tl.Writer.new()
+                w.write_u32(0x1cb5c415u32)
+                w.write_u32(0u32)
+                w.buf
+            } else if i == 6u64 {
+                let w = bloodmt.tl.Writer.new()
+                bloodmt.tl.encode_HelpAppConfigUnion(bloodmt.tl.HelpAppConfigUnion.HelpAppConfigNotModified(bloodmt.tl.HelpAppConfigNotModified {}), mut w)
+                w.buf
+            } else {
+                let w = bloodmt.tl.Writer.new()
+                bloodmt.tl.encode_UpdatesUnion(bloodmt.tl.UpdatesUnion.UpdatesTooLong(bloodmt.tl.UpdatesTooLong {}), mut w)
+                w.buf
+            }
+            conn.send_rpc_result(req.message_id, payload.view_of())?
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "typed RPC helpers for channel account contacts help decode over FakeDc" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(131u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let ts = 1_700_000_000_000_000_000u64
+        let ok = scope {
+            let srv = fork { ax4_serve_rpc(dc) }
+            errdefer srv.cancel()
+            let ch = ax4_channel(55i64)
+            let r1 = client.rpc_channels_delete_channel(ts, bloodmt.channels.delete_channel(ch).view_of())?
+            assert r1 is .Ok { value: .UpdatesTooLong { .. } }
+            let r2 = client.rpc_channels_set_discussion_group(ts, bloodmt.channels.set_discussion_group(ch, ax4_channel(56i64)).view_of())?
+            match r2 {
+                .Ok(v) => assert v,
+                .Err(_) => assert false,
+            }
+            let r3 = client.rpc_channels_get_admined_public_channels(ts, bloodmt.channels.get_admined_public_channels().view_of())?
+            assert r3 is .Ok { value: .MessagesChats { .. } }
+            let r4 = client.rpc_account_reset_authorization(ts, bloodmt.account.reset_authorization(1i64).view_of())?
+            match r4 {
+                .Ok(v) => assert v,
+                .Err(_) => assert false,
+            }
+            let r5 = client.rpc_account_get_authorizations(ts, bloodmt.account.get_authorizations().view_of())?
+            match r5 {
+                .Ok(v) => assert v.authorization_ttl_days == 3i32,
+                .Err(_) => assert false,
+            }
+            let r6 = client.rpc_contacts_get_statuses(ts, bloodmt.contacts.get_statuses().view_of())?
+            match r6 {
+                .Ok(v) => assert v.len() == 0u64,
+                .Err(_) => assert false,
+            }
+            let r7 = client.rpc_help_get_app_config(ts, bloodmt.help.get_app_config().view_of())?
+            assert r7 is .Ok { value: .HelpAppConfigNotModified { .. } }
+            srv.join_ok()
+        }
+        assert ok
+    }
+}

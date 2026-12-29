@@ -488,3 +488,17 @@ blood build bloodmt.examples.live_test_dc.main -o live_test_dc
 ```
 
 Without `BLOODMT_LIVE_TEST_DC=1` the example prints the disabled notice and never touches the network. The probe is unauthenticated diagnostic tooling for test DCs only.
+
+## Channel/account/contacts operations batch
+
+```blood
+let full_body = bloodmt.channels.get_full_channel(channel)
+let admin_body = bloodmt.channels.edit_admin(channel, admin_user, admin_rights, Option.Some("mod"))
+let log_body = bloodmt.channels.get_admin_log(channel, "join", 0i64, 0i64, 50i32)
+let auths_body = bloodmt.account.get_authorizations()
+let notify_body = bloodmt.account.get_notify_settings(notify_peer)
+let statuses_body = bloodmt.contacts.get_statuses()
+let blocked_body = bloodmt.contacts.block(peer, false)
+let app_cfg_body = bloodmt.help.get_app_config(0i32)
+// Paired typed RPC helpers: client.rpc_channels_get_full_channel, rpc_account_get_authorizations, ...
+```

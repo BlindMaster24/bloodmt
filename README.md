@@ -6,7 +6,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **254 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **257 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -15,7 +15,7 @@ The crypto and network layers are implemented from published specifications and 
 ### TL layer and generator
 - Pinned `schema/api.tl` and `schema/mtproto.tl` with provenance.
 - Deterministic Blood TL parser/generator (`tools/tl_codegen.blood`) supporting flags, flags2, vectors and bare/boxed constructors.
-- Generated codecs for the core MTProto layer and API closure: 1,195 structs and 145 unions/enums under `src/generated/`.
+- Generated codecs for the core MTProto layer and API closure: 1,291 structs and 150 unions/enums under `src/generated/`.
 
 ### Cryptography
 - AES-256 ECB block ops, IGE encrypt/decrypt and CTR mode with one-shot helpers, offset-addressed `ctr_crypt_at` and a continuous `CtrStream`.
@@ -52,6 +52,7 @@ The crypto and network layers are implemented from published specifications and 
 - Channel difference support: `get_channel_difference` builder and `apply_channel_difference` for empty/TooLong/difference responses.
 - Opt-in live test-DC probe (`bloodmt.live.parse_live_config`/`probe_live_test_dc`, disabled unless `BLOODMT_LIVE_TEST_DC=1` with explicit endpoint/key env configuration; example `examples/live_test_dc.blood`).
 - Optional concurrent multi-part upload `parallel_upload_file` over `std.tasks` with one independent `Client`/session per worker (`RpcWorkerSpec`), deterministic outcome aggregation and structured failure reporting.
+- Expanded closure batch 2: channels full/delete/edit photo/admin/banned/admin-log/discussion/admined-public, account authorizations/web-authorizations/notify-settings, contacts statuses/block/unblock and help.getAppConfig builders + typed RPC/decoders.
 - High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, plus `HistoryPaginator` and `DialogPaginator` cursor helpers.
 - High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events`, `rpc` and `close`.
 - Deterministic fake-DC test harness (`bloodmt.test.FakeDc`) plus loopback integration flows for update differences, channel differences and media upload requests.

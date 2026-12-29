@@ -46,3 +46,24 @@ pub fn delete_contacts(users: Vec<bloodmt.tl.InputUserUnion>) -> Vec<u8> {
     bloodmt.tl.encode_ContactsDeleteContacts(bloodmt.tl.ContactsDeleteContacts { id: users.clone() }, mut w)
     w.buf
 }
+
+/// Build contacts.getStatuses request bytes.
+pub fn get_statuses() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsGetStatuses(bloodmt.tl.ContactsGetStatuses {}, mut w)
+    w.buf
+}
+
+/// Build contacts.block request bytes.
+pub fn block(peer: bloodmt.tl.InputPeerUnion, my_stories_from: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsBlock(bloodmt.tl.ContactsBlock { my_stories_from, id: peer.clone() }, mut w)
+    w.buf
+}
+
+/// Build contacts.unblock request bytes.
+pub fn unblock(peer: bloodmt.tl.InputPeerUnion, my_stories_from: bool = false) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_ContactsUnblock(bloodmt.tl.ContactsUnblock { my_stories_from, id: peer.clone() }, mut w)
+    w.buf
+}

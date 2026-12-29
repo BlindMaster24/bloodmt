@@ -34,7 +34,7 @@ src/client*.blood                      transport + session convenience clients
 
 - Generator parses TL definitions with `flags` and `flags2` bit fields and emits structs, encode/decode functions and union enums for bare/boxed constructors.
 - `src/generated/mtproto.blood` covers the core MTProto types; `src/generated/api.blood` covers the configured API root closure (currently including auth, users, help, updates, messages and account methods).
-- Generated counts at v1.1.0: 1,018 structs and 122 unions/enums across both files; current unreleased closure: 1,195 structs and 145 unions/enums.
+- Generated counts at v1.1.0: 1,018 structs and 122 unions/enums across both files; current unreleased closure: 1,291 structs and 150 unions/enums.
 - Generation is deterministic from the pinned schema; never edit generated files by hand.
 
 ## Cryptography

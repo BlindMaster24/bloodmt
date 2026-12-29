@@ -47,3 +47,45 @@ pub fn get_password_settings(password: bloodmt.tl.InputCheckPasswordSRPUnion) ->
     bloodmt.tl.encode_AccountGetPasswordSettings(bloodmt.tl.AccountGetPasswordSettings { password: password.clone() }, mut w)
     w.buf
 }
+
+/// Build account.getAuthorizations request bytes.
+pub fn get_authorizations() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountGetAuthorizations(bloodmt.tl.AccountGetAuthorizations {}, mut w)
+    w.buf
+}
+
+/// Build account.resetAuthorization request bytes.
+pub fn reset_authorization(hash: i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountResetAuthorization(bloodmt.tl.AccountResetAuthorization { hash }, mut w)
+    w.buf
+}
+
+/// Build account.getWebAuthorizations request bytes.
+pub fn get_web_authorizations() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountGetWebAuthorizations(bloodmt.tl.AccountGetWebAuthorizations {}, mut w)
+    w.buf
+}
+
+/// Build account.resetWebAuthorization request bytes.
+pub fn reset_web_authorization(hash: i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountResetWebAuthorization(bloodmt.tl.AccountResetWebAuthorization { hash }, mut w)
+    w.buf
+}
+
+/// Build account.getNotifySettings request bytes.
+pub fn get_notify_settings(peer: bloodmt.tl.InputNotifyPeerUnion) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountGetNotifySettings(bloodmt.tl.AccountGetNotifySettings { peer: peer.clone() }, mut w)
+    w.buf
+}
+
+/// Build account.updateNotifySettings request bytes.
+pub fn update_notify_settings(peer: bloodmt.tl.InputNotifyPeerUnion, settings: bloodmt.tl.InputPeerNotifySettings) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_AccountUpdateNotifySettings(bloodmt.tl.AccountUpdateNotifySettings { peer: peer.clone(), settings: settings.clone() }, mut w)
+    w.buf
+}
