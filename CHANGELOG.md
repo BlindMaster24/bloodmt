@@ -20,6 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Removed `Show` derives from secret-bearing auth types (`AuthOutcome`, `AuthSentCodeInfo`, QR login state/event/action/outcome) so tokens and phone-code hashes cannot leak into logs; `decode_pool` now rejects non-positive DC ids, non-256-byte keys and duplicate DC entries.
 ### Fixed
 - Telethon string-session import/export now reject the unspecified IPv4 address (0.0.0.0), matching `DcEndpoint.v4` validation; client/session coverage tests added for paginator validation, `typed_rpc_outcome` mapping, structurally invalid checksummed session envelopes, IPv6 home roundtrip and store overwrite/clear semantics (8 tests).
+### Fixed
+- README/GUIDE drift: collapsed union-merge duplicate status/feature/layout lines to one truth (360 tests), removed stale claim that `ObfuscatedClient` lacks `rpc`, renumbered GUIDE sections 19-22 sequentially.
 
 ### Added
 - Examples `session_string` (offline `bloodmt1:`/Telethon string-session roundtrip + memory store) and `peer_cache` (offline entity-cache username lookup and packed peer ids), each with a test; examples index layer corrected to 238.

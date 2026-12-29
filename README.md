@@ -9,6 +9,7 @@ MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood)
 ## Status
 
 `v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **366 tests** passing on Blood `0.0.26`, pinned TL layer `238` (tdesktop `0828b3c1` + TDLib `48b4c4b` delta).
+`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **360 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -59,7 +60,6 @@ The crypto and network layers are implemented from published specifications and 
 - Optional concurrent multi-part upload `parallel_upload_file` over `std.tasks` with one independent `Client`/session per worker (`RpcWorkerSpec`), deterministic outcome aggregation and structured failure reporting.
 - Expanded closure batch 2: channels full/delete/edit photo/admin/banned/admin-log/discussion/admined-public, account authorizations/web-authorizations/notify-settings, contacts statuses/block/unblock and help.getAppConfig builders + typed RPC/decoders.
 - High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, plus `HistoryPaginator`/`DialogPaginator` cursor helpers and friendly `MessageIter`/`DialogIter` item iterators (`client.get_messages`/`client.iter_dialogs`, limit-aware, collect-with-total) with `send_message`/`forward_messages`/`read_history`/`set_typing`/`fetch_messages_by_id` wrappers.
-- High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events` and `close`; `Client` and `WssClient` also expose `rpc` (ObfuscatedClient does not).
 - Optional concurrent multi-part upload `parallel_upload_file` over `std.tasks` with one independent `Client`/session per worker (`RpcWorkerSpec`), deterministic outcome aggregation, structured failure reporting and opt-in per-part retry of transport-lost parts (`retries`).
 - High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, plus `HistoryPaginator` and `DialogPaginator` cursor helpers.
 - High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events`, `rpc`, `rpc_typed` and `close`. `rpc_typed(timestamp_ns, body, decode)` strictly decodes the result with any `decode_rpc_*` decoder on every transport; the named `rpc_*` helpers remain on `Client`.
@@ -159,11 +159,8 @@ let value = r.read_i64()?
 | `src/messages/`, `src/channels/`, `src/contacts/`, `src/users/`, `src/account/`, `src/help/` | Typed TL request builders per API domain |
 | `src/upload/` | Upload/download planning, CDN assembly and blocking transfer orchestration |
 | `src/client.blood`, `src/obfuscated_client.blood`, `src/wss_client.blood` | High-level blocking clients |
-| `src/client_actions.blood`, `src/typed_rpc.blood` | Pagination/action helpers and typed RPC over `Client` |
-| `src/parallel_upload.blood`, `src/parallel_download.blood`, `src/live_probe.blood` | Concurrent multi-part upload/download; opt-in live test-DC probe |
-| `src/parallel_upload.blood`, `src/live_probe.blood` | Concurrent multi-part upload; opt-in live test-DC probe and multi-DC live suite |
+| `src/parallel_upload.blood`, `src/parallel_download.blood`, `src/live_probe.blood` | Concurrent multi-part upload/download; opt-in live test-DC probe and multi-DC live suite |
 | `src/client_actions.blood`, `src/typed_rpc.blood` | Pagination/action helpers and typed RPC over all three clients |
-| `src/parallel_upload.blood`, `src/live_probe.blood` | Concurrent multi-part upload; opt-in live test-DC probe |
 | `src/transport/wss.blood` | WebSocket/WSS transport over `pkg/http` |
 | `src/test/` | Deterministic fake-DC harness for loopback integration tests |
 | `schema/` | Pinned `api.tl`, `mtproto.tl` and provenance |

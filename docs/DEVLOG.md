@@ -148,3 +148,5 @@ Entries are grouped by commit date (from git history); test counts are suite tot
 
 - Keepalive batch: ping_delay_disconnect codec + Client.keepalive with typed outcome; 3 new ping tests (encode + FakeDc plain/delay pong matching).
 - GUIDE/COOKBOOK snippet verification batch: checked every `bloodmt.*` name and the arity/return-shape of cookbook recipes against source signatures (defaults cover most short calls); fixed `mut session` in the session-packet recipe, `view_of()` in the WSS recipe, and `?? return` after Result-returning paginator/iterator calls; renumbered GUIDE sections 18-22 sequentially, removed stale duplicate bullets and clarified closure counts. Docs-only.
+
+- Docs drift audit: README status deduplicated to 360 tests, ObfuscatedClient rpc claim corrected, GUIDE numbering fixed.
