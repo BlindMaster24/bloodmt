@@ -145,3 +145,19 @@ pub fn decode_file_hashes(data: [u8]) -> Option<Vec<bloodmt.tl.FileHash>> {
     } catch { bloodmt.tl.TlError { .. } => Option<Vec<bloodmt.tl.FileHash>>.None }
     parsed
 }
+
+/// Encode upload.getFileHashes with non-negative file offset.
+pub fn get_file_hashes(location: bloodmt.tl.InputFileLocationUnion, offset: i64) -> Option<Vec<u8>> {
+    if offset < 0i64 { return Option<Vec<u8>>.None }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadGetFileHashes(bloodmt.tl.UploadGetFileHashes { location: location.clone(), offset }, mut w)
+    Option.Some(w.buf)
+}
+
+/// Encode upload.getCdnFileHashes with non-empty token and non-negative offset.
+pub fn get_cdn_file_hashes(file_token: [u8], offset: i64) -> Option<Vec<u8>> {
+    if file_token.len == 0u64 || offset < 0i64 { return Option<Vec<u8>>.None }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_UploadGetCdnFileHashes(bloodmt.tl.UploadGetCdnFileHashes { file_token: copy_bytes(file_token), offset }, mut w)
+    Option.Some(w.buf)
+}

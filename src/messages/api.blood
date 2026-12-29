@@ -364,3 +364,160 @@ pub fn get_peer_settings(peer: bloodmt.tl.InputPeerUnion) -> Vec<u8> {
     bloodmt.tl.encode_MessagesGetPeerSettings(bloodmt.tl.MessagesGetPeerSettings { peer: peer.clone() }, mut w)
     w.buf
 }
+
+/// Build messages.uploadMedia request bytes.
+pub fn upload_media(peer: bloodmt.tl.InputPeerUnion, media: bloodmt.tl.InputMediaUnion, business_connection_id: Option<str> = Option.None) -> Vec<u8> {
+    let bid: Option<Vec<u8>> = match business_connection_id {
+        .Some(s) => Option.Some(msg_bytes(s)),
+        .None => Option.None,
+    }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesUploadMedia(bloodmt.tl.MessagesUploadMedia {
+        business_connection_id: bid,
+        peer: peer.clone(),
+        media: media.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Optional fields for messages.saveDraft.
+@derive(std.Show)
+pub struct SaveDraftOptions {
+    pub no_webpage: bool = false
+    pub invert_media: bool = false
+    pub reply_to: Option<bloodmt.tl.InputReplyToUnion> = Option.None
+    pub entities: Option<Vec<bloodmt.tl.MessageEntityUnion>> = Option.None
+    pub media: Option<bloodmt.tl.InputMediaUnion> = Option.None
+    pub effect: Option<i64> = Option.None
+    pub suggested_post: Option<bloodmt.tl.SuggestedPost> = Option.None
+    pub rich_message: Option<bloodmt.tl.InputRichMessageUnion> = Option.None
+}
+
+/// Build messages.saveDraft request bytes.
+pub fn save_draft(peer: bloodmt.tl.InputPeerUnion, message: str, options: SaveDraftOptions = SaveDraftOptions {}) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSaveDraft(bloodmt.tl.MessagesSaveDraft {
+        no_webpage: options.no_webpage,
+        invert_media: options.invert_media,
+        reply_to: options.reply_to.clone(),
+        peer: peer.clone(),
+        message: msg_bytes(message),
+        entities: options.entities.clone(),
+        media: options.media.clone(),
+        effect: options.effect,
+        suggested_post: options.suggested_post.clone(),
+        rich_message: options.rich_message.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.getAllDrafts request bytes.
+pub fn get_all_drafts() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetAllDrafts(bloodmt.tl.MessagesGetAllDrafts {}, mut w)
+    w.buf
+}
+
+/// Build messages.clearAllDrafts request bytes.
+pub fn clear_all_drafts() -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesClearAllDrafts(bloodmt.tl.MessagesClearAllDrafts {}, mut w)
+    w.buf
+}
+
+/// Build messages.getMessageEditData request bytes.
+pub fn get_message_edit_data(peer: bloodmt.tl.InputPeerUnion, id: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetMessageEditData(bloodmt.tl.MessagesGetMessageEditData { peer: peer.clone(), id }, mut w)
+    w.buf
+}
+
+/// Build messages.getScheduledHistory request bytes.
+pub fn get_scheduled_history(peer: bloodmt.tl.InputPeerUnion, hash: i64 = 0i64) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetScheduledHistory(bloodmt.tl.MessagesGetScheduledHistory { peer: peer.clone(), hash }, mut w)
+    w.buf
+}
+
+/// Build messages.getScheduledMessages request bytes.
+pub fn get_scheduled_messages(peer: bloodmt.tl.InputPeerUnion, ids: [i32]) -> Vec<u8> {
+    let out: Vec<i32> = Vec.new()
+    for i in 0..ids.len { out.push(ids[i]) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetScheduledMessages(bloodmt.tl.MessagesGetScheduledMessages { peer: peer.clone(), id: out }, mut w)
+    w.buf
+}
+
+/// Build messages.sendScheduledMessages request bytes.
+pub fn send_scheduled_messages(peer: bloodmt.tl.InputPeerUnion, ids: [i32]) -> Vec<u8> {
+    let out: Vec<i32> = Vec.new()
+    for i in 0..ids.len { out.push(ids[i]) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSendScheduledMessages(bloodmt.tl.MessagesSendScheduledMessages { peer: peer.clone(), id: out }, mut w)
+    w.buf
+}
+
+/// Build messages.deleteScheduledMessages request bytes.
+pub fn delete_scheduled_messages(peer: bloodmt.tl.InputPeerUnion, ids: [i32]) -> Vec<u8> {
+    let out: Vec<i32> = Vec.new()
+    for i in 0..ids.len { out.push(ids[i]) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesDeleteScheduledMessages(bloodmt.tl.MessagesDeleteScheduledMessages { peer: peer.clone(), id: out }, mut w)
+    w.buf
+}
+
+/// Optional flags and filters for messages.searchGlobal.
+@derive(std.Show)
+pub struct SearchGlobalOptions {
+    pub broadcasts_only: bool = false
+    pub groups_only: bool = false
+    pub users_only: bool = false
+    pub folder_id: Option<i32> = Option.None
+    pub community: Option<bloodmt.tl.InputChannelUnion> = Option.None
+}
+
+/// Build messages.searchGlobal request bytes.
+pub fn search_global(query: str, filter: bloodmt.tl.MessagesFilterUnion, min_date: i32, max_date: i32, offset_rate: i32, offset_peer: bloodmt.tl.InputPeerUnion, offset_id: i32, limit: i32, options: SearchGlobalOptions = SearchGlobalOptions {}) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesSearchGlobal(bloodmt.tl.MessagesSearchGlobal {
+        broadcasts_only: options.broadcasts_only,
+        groups_only: options.groups_only,
+        users_only: options.users_only,
+        folder_id: options.folder_id,
+        community: options.community.clone(),
+        q: msg_bytes(query),
+        filter: filter.clone(),
+        min_date,
+        max_date,
+        offset_rate,
+        offset_peer: offset_peer.clone(),
+        offset_id,
+        limit,
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.getSearchCounters request bytes.
+pub fn get_search_counters(peer: bloodmt.tl.InputPeerUnion, filters: Vec<bloodmt.tl.MessagesFilterUnion>, saved_peer_id: Option<bloodmt.tl.InputPeerUnion> = Option.None, top_msg_id: Option<i32> = Option.None) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetSearchCounters(bloodmt.tl.MessagesGetSearchCounters {
+        peer: peer.clone(),
+        saved_peer_id: saved_peer_id.clone(),
+        top_msg_id,
+        filters: filters.clone(),
+    }, mut w)
+    w.buf
+}
+
+/// Build messages.getDocumentByHash request bytes.
+pub fn get_document_by_hash(sha256: [u8], size: i64, mime_type: str) -> Vec<u8> {
+    let digest: Vec<u8> = Vec.new()
+    for i in 0..sha256.len { digest.push(sha256[i]) }
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesGetDocumentByHash(bloodmt.tl.MessagesGetDocumentByHash {
+        sha256: digest,
+        size,
+        mime_type: msg_bytes(mime_type),
+    }, mut w)
+    w.buf
+}

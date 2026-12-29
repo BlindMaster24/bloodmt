@@ -4,7 +4,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 
 ## Done
 
-- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,179 structs, 145 unions/enums).
+- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,195 structs, 145 unions/enums).
 - [x] Crypto: AES-256 ECB/IGE/CTR + continuous `CtrStream`, MTProto 2.0 KDF/encrypt/decrypt, RSA/PKCS#1 v1.5/fingerprint, BigInt mod_pow/GCD/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
 - [x] Auth: `req_pq_multi`/DH handshake state machine + simulated server vectors, exchange helpers, auth request builders (sendCode/signIn/signUp/resendCode/cancelCode/importBotAuthorization/importAuthorization/exportAuthorization/logOut/resetAuthorizations).
 - [x] Transport: abridged/intermediate/full framing with CRC and incremental stream, `TcpTransport`, obfuscated2 header/streams/`ObfuscatedTransport`, loopback and fault tests.
@@ -61,4 +61,5 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 3. `blood lint --format=compact` (no warnings/errors)
 4. `blood build bloodmt.examples.hello.main -o .tmp_build.exe` and remove binary
 5. Update `CHANGELOG.md` (Unreleased or version section), docs and `docs/DEVLOG.md`
-6. Commit and push; CI green- [x] Orchestration v3 audit: random channel-state codec roundtrips/corruption, new closure builder/decoder fuzz and malformed payload rejection (238 tests total).
+6. Commit and push; CI green- [x] TL API closure expansion #5 (content/messaging/upload): added `messages.uploadMedia`, `saveDraft`, `getAllDrafts`, `clearAllDrafts`, `getMessageEditData`, `getScheduledHistory`, `getScheduledMessages`, `sendScheduledMessages`, `deleteScheduledMessages`, `searchGlobal`, `getSearchCounters`, `getDocumentByHash`, `upload.getFileHashes`, `upload.getCdnFileHashes` roots, builders and typed RPC/decoders; 241 tests passing.
+- [x] Orchestration v3 audit: random channel-state codec roundtrips/corruption, new closure builder/decoder fuzz and malformed payload rejection (238 tests total).

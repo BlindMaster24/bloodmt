@@ -431,4 +431,11 @@ let search_body = bloodmt.contacts.search("ann", 20i32)
 let delete_body = bloodmt.contacts.delete_contacts(users)
 let username_body = bloodmt.account.update_username("ann_user")
 let pws_body = bloodmt.account.get_password_settings(check_password_srp)
+let drafts_body = bloodmt.messages.get_all_drafts()
+let save_draft_body = bloodmt.messages.save_draft(peer, "draft")
+let scheduled_body = bloodmt.messages.get_scheduled_history(peer)
+let search_global_body = bloodmt.messages.search_global("q", filter, 0i32, 0i32, 0i32, offset_peer, 0i32, 20i32)
+let counters_body = bloodmt.messages.get_search_counters(peer, filters)
+let doc_body = bloodmt.messages.get_document_by_hash(sha256, size, "application/octet-stream")
+let hashes_body = bloodmt.upload.get_file_hashes(location, 0i64) ?? return
 ```

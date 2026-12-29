@@ -1,0 +1,201 @@
+namespace bloodmt.tests
+
+priv fn ax3_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 12i64 })
+}
+
+priv fn ax3_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+priv fn ax3_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+priv fn ax3_location() -> bloodmt.tl.InputFileLocationUnion {
+    let ref: Vec<u8> = Vec.new()
+    ref.push(9u8)
+    ref.push(8u8)
+    bloodmt.tl.InputFileLocationUnion.InputFileLocation(bloodmt.tl.InputFileLocation {
+        volume_id: 7i64,
+        local_id: 6i32,
+        secret: 5i64,
+        file_reference: ref,
+    })
+}
+
+test "upload media draft and scheduled builders encode fields and flags" {
+    let media = bloodmt.tl.InputMediaUnion.InputMediaEmpty(bloodmt.tl.InputMediaEmpty {})
+    let up_raw = bloodmt.messages.upload_media(ax3_peer(10i64), media, Option.Some("biz-1"))
+    let ru = bloodmt.tl.Reader.new(up_raw)
+    let up = bloodmt.tl.decode_MessagesUploadMedia(mut ru)?
+    assert ru.remaining() == 0u64
+    match up.business_connection_id {
+        .Some(v) => assert ax3_eq(v.view_of(), ax3_str("biz-1").view_of()),
+        .None => assert false,
+    }
+    match up.media {
+        .InputMediaEmpty(_) => assert true,
+        _ => assert false,
+    }
+    let draft_media: Option<bloodmt.tl.InputMediaUnion> = Option.Some(media)
+    let draft_opts = bloodmt.messages.SaveDraftOptions {
+        no_webpage: true,
+        invert_media: true,
+        media: draft_media,
+        effect: Option.Some(42i64),
+    }
+    let d_raw = bloodmt.messages.save_draft(ax3_peer(11i64), "draft text", draft_opts)
+    let rd = bloodmt.tl.Reader.new(d_raw)
+    let draft = bloodmt.tl.decode_MessagesSaveDraft(mut rd)?
+    assert rd.remaining() == 0u64 && draft.no_webpage && draft.invert_media
+    assert draft.effect == Option.Some(42i64)
+    assert ax3_eq(draft.message.view_of(), ax3_str("draft text").view_of())
+    assert draft.media is .Some { .. }
+    let d2 = bloodmt.messages.save_draft(ax3_peer(11i64), "plain")
+    let rd2 = bloodmt.tl.Reader.new(d2)
+    let draft2 = bloodmt.tl.decode_MessagesSaveDraft(mut rd2)?
+    assert !draft2.no_webpage && draft2.media is .None && draft2.effect is .None
+    let all_raw = bloodmt.messages.get_all_drafts()
+    let ra = bloodmt.tl.Reader.new(all_raw)
+    let _ = bloodmt.tl.decode_MessagesGetAllDrafts(mut ra)?
+    assert ra.remaining() == 0u64
+    let clr_raw = bloodmt.messages.clear_all_drafts()
+    let rc = bloodmt.tl.Reader.new(clr_raw)
+    let _ = bloodmt.tl.decode_MessagesClearAllDrafts(mut rc)?
+    assert rc.remaining() == 0u64
+    let edit_raw = bloodmt.messages.get_message_edit_data(ax3_peer(12i64), 77i32)
+    let re = bloodmt.tl.Reader.new(edit_raw)
+    let med = bloodmt.tl.decode_MessagesGetMessageEditData(mut re)?
+    assert re.remaining() == 0u64 && med.id == 77i32
+    let sh_raw = bloodmt.messages.get_scheduled_history(ax3_peer(13i64), 99i64)
+    let rsh = bloodmt.tl.Reader.new(sh_raw)
+    let sh = bloodmt.tl.decode_MessagesGetScheduledHistory(mut rsh)?
+    assert rsh.remaining() == 0u64 && sh.hash == 99i64
+    let sm_raw = bloodmt.messages.get_scheduled_messages(ax3_peer(13i64), [1i32, 2i32])
+    let rsm = bloodmt.tl.Reader.new(sm_raw)
+    let sm = bloodmt.tl.decode_MessagesGetScheduledMessages(mut rsm)?
+    assert sm.id.len() == 2u64 && sm.id[1u64] == 2i32
+    let send_raw = bloodmt.messages.send_scheduled_messages(ax3_peer(13i64), [3i32])
+    let rss = bloodmt.tl.Reader.new(send_raw)
+    let ss = bloodmt.tl.decode_MessagesSendScheduledMessages(mut rss)?
+    assert ss.id.len() == 1u64 && ss.id[0u64] == 3i32
+    let del_raw = bloodmt.messages.delete_scheduled_messages(ax3_peer(13i64), [4i32, 5i32])
+    let rds = bloodmt.tl.Reader.new(del_raw)
+    let ds = bloodmt.tl.decode_MessagesDeleteScheduledMessages(mut rds)?
+    assert ds.id.len() == 2u64 && ds.id[0u64] == 4i32
+}
+
+test "search global counters document and upload hash builders encode fields" {
+    let filter = bloodmt.tl.MessagesFilterUnion.InputMessagesFilterEmpty(bloodmt.tl.InputMessagesFilterEmpty {})
+    let community = bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: 333i64, access_hash: 444i64 })
+    let opts = bloodmt.messages.SearchGlobalOptions {
+        broadcasts_only: true,
+        groups_only: true,
+        users_only: false,
+        folder_id: Option.Some(2i32),
+        community: Option.Some(community),
+    }
+    let raw = bloodmt.messages.search_global("needle", filter, 10i32, 20i32, 5i32, ax3_peer(14i64), 99i32, 50i32, opts)
+    let r = bloodmt.tl.Reader.new(raw)
+    let req = bloodmt.tl.decode_MessagesSearchGlobal(mut r)?
+    assert r.remaining() == 0u64 && req.broadcasts_only && req.groups_only && !req.users_only
+    assert req.folder_id == Option.Some(2i32) && req.community is .Some { .. }
+    assert req.offset_rate == 5i32 && req.offset_id == 99i32 && req.limit == 50i32
+    assert ax3_eq(req.q.view_of(), ax3_str("needle").view_of())
+    let filters: Vec<bloodmt.tl.MessagesFilterUnion> = Vec.new()
+    filters.push(filter)
+    let counter_raw = bloodmt.messages.get_search_counters(ax3_peer(15i64), filters, Option.Some(ax3_peer(16i64)), Option.Some(8i32))
+    let rct = bloodmt.tl.Reader.new(counter_raw)
+    let ctr = bloodmt.tl.decode_MessagesGetSearchCounters(mut rct)?
+    assert rct.remaining() == 0u64 && ctr.filters.len() == 1u64 && ctr.saved_peer_id is .Some { .. } && ctr.top_msg_id == Option.Some(8i32)
+    let sha: Vec<u8> = Vec.new()
+    sha.push(1u8)
+    sha.push(2u8)
+    sha.push(3u8)
+    sha.push(4u8)
+    let doc_raw = bloodmt.messages.get_document_by_hash(sha.view_of(), 12345i64, "text/plain")
+    let rdoc = bloodmt.tl.Reader.new(doc_raw)
+    let dreq = bloodmt.tl.decode_MessagesGetDocumentByHash(mut rdoc)?
+    assert rdoc.remaining() == 0u64 && dreq.size == 12345i64 && ax3_eq(dreq.mime_type.view_of(), ax3_str("text/plain").view_of())
+    let fh_opt = bloodmt.upload.get_file_hashes(ax3_location(), 4096i64)
+    let fh = match fh_opt {
+        .Some(v) => v,
+        .None => return,
+    }
+    let rfh = bloodmt.tl.Reader.new(fh)
+    let fhreq = bloodmt.tl.decode_UploadGetFileHashes(mut rfh)?
+    assert rfh.remaining() == 0u64 && fhreq.offset == 4096i64
+    let token: Vec<u8> = Vec.new()
+    token.push(77u8)
+    let ch_opt = bloodmt.upload.get_cdn_file_hashes(token.view_of(), 8192i64)
+    let ch = match ch_opt {
+        .Some(v) => v,
+        .None => return,
+    }
+    let rch = bloodmt.tl.Reader.new(ch)
+    let chreq = bloodmt.tl.decode_UploadGetCdnFileHashes(mut rch)?
+    assert rch.remaining() == 0u64 && chreq.offset == 8192i64 && ax3_eq(chreq.file_token.view_of(), token.view_of())
+    assert bloodmt.upload.get_file_hashes(ax3_location(), -1i64) is .None
+    assert bloodmt.upload.get_cdn_file_hashes([], 0i64) is .None
+    assert bloodmt.upload.get_cdn_file_hashes(token.view_of(), -1i64) is .None
+}
+
+test "typed RPC decoders for new closure operations validate strictly" {
+    let media_w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessageMediaUnion(bloodmt.tl.MessageMediaUnion.MessageMediaEmpty(bloodmt.tl.MessageMediaEmpty {}), mut media_w)
+    assert bloodmt.decode_rpc_message_media(media_w.buf.view_of()) is .Ok { value: .MessageMediaEmpty { .. } }
+    assert bloodmt.decode_rpc_message_media([]) is .Err(.MalformedResult)
+    let mut_media_trail = media_w.buf.clone()
+    mut_media_trail.push(1u8)
+    assert bloodmt.decode_rpc_message_media(mut_media_trail.view_of()) is .Err(.TrailingBytes { .. })
+    let edit_w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_MessagesMessageEditData(bloodmt.tl.MessagesMessageEditData { caption: true }, mut edit_w)
+    match bloodmt.decode_rpc_message_edit_data(edit_w.buf.view_of()) {
+        .Ok(ed) => assert ed.caption,
+        .Err(_) => assert false,
+    }
+    assert bloodmt.decode_rpc_message_edit_data([]) is .Err(.MalformedResult)
+    let doc_w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_DocumentUnion(bloodmt.tl.DocumentUnion.DocumentEmpty(bloodmt.tl.DocumentEmpty { id: 55i64 }), mut doc_w)
+    match bloodmt.decode_rpc_document(doc_w.buf.view_of()) {
+        .Ok(doc) => match doc {
+            .DocumentEmpty(d) => assert d.id == 55i64,
+            _ => assert false,
+        },
+        .Err(_) => assert false,
+    }
+    assert bloodmt.decode_rpc_document([]) is .Err(.MalformedResult)
+    let counters_w = bloodmt.tl.Writer.new()
+    counters_w.write_u32(0x1cb5c415u32)
+    counters_w.write_u32(1u32)
+    bloodmt.tl.encode_MessagesSearchCounter(bloodmt.tl.MessagesSearchCounter {
+        inexact: true,
+        filter: bloodmt.tl.MessagesFilterUnion.InputMessagesFilterEmpty(bloodmt.tl.InputMessagesFilterEmpty {}),
+        count: 7i32,
+    }, mut counters_w)
+    match bloodmt.decode_rpc_messages_search_counters(counters_w.buf.view_of()) {
+        .Ok(list) => assert list.len() == 1u64 && list[0u64].count == 7i32 && list[0u64].inexact,
+        .Err(_) => assert false,
+    }
+    assert bloodmt.decode_rpc_messages_search_counters([]) is .Err(.MalformedResult)
+    let hashes_w = bloodmt.tl.Writer.new()
+    hashes_w.write_u32(0x1cb5c415u32)
+    hashes_w.write_u32(1u32)
+    let hash: Vec<u8> = Vec.new()
+    for i in 0..32u64 { hash.push(i.to_u8()) }
+    bloodmt.tl.encode_FileHash(bloodmt.tl.FileHash { offset: 0i64, limit: 1024i32, hash }, mut hashes_w)
+    match bloodmt.decode_rpc_file_hashes(hashes_w.buf.view_of()) {
+        .Ok(list) => assert list.len() == 1u64 && list[0u64].limit == 1024i32,
+        .Err(_) => assert false,
+    }
+    assert bloodmt.decode_rpc_file_hashes([]) is .Err(.MalformedResult)
+}

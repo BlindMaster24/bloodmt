@@ -466,3 +466,163 @@ pub fn Client.rpc_account_get_password_settings(mut c: Client, timestamp_ns: u64
     let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
     decode_rpc_account_password_settings(raw.view_of())
 }
+
+/// Strictly decode a MessageMediaUnion result.
+pub fn decode_rpc_message_media(data: [u8]) -> Result<bloodmt.tl.MessageMediaUnion, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.MessageMediaUnion, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_MessageMediaUnion(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a MessagesMessageEditData result.
+pub fn decode_rpc_message_edit_data(data: [u8]) -> Result<bloodmt.tl.MessagesMessageEditData, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.MessagesMessageEditData, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_MessagesMessageEditData(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a DocumentUnion result.
+pub fn decode_rpc_document(data: [u8]) -> Result<bloodmt.tl.DocumentUnion, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Result<bloodmt.tl.DocumentUnion, bloodmt.tl.TlError> = try { Result.Ok(bloodmt.tl.decode_DocumentUnion(mut r)?) } catch { e => Result.Err(e) }
+    match parsed {
+        .Err(_) => Result.Err(TypedRpcError.MalformedResult),
+        .Ok(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a Vector<messages.SearchCounter> result.
+pub fn decode_rpc_messages_search_counters(data: [u8]) -> Result<Vec<bloodmt.tl.MessagesSearchCounter>, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Option<Vec<bloodmt.tl.MessagesSearchCounter>> = try {
+        if r.read_u32()? != 0x1cb5c415u32 { fail bloodmt.tl.TlError { at: 0u64 } }
+        let count = r.read_u32()?.to_u64()
+        if count > 1_000_000u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let list = Vec.new<bloodmt.tl.MessagesSearchCounter>()
+        let i = 0u64
+        while i < count {
+            list.push(bloodmt.tl.decode_MessagesSearchCounter(mut r)?)
+            i += 1u64
+        }
+        Option.Some(list)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<Vec<bloodmt.tl.MessagesSearchCounter>>.None,
+    }
+    match parsed {
+        .None => Result.Err(TypedRpcError.MalformedResult),
+        .Some(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Strictly decode a Vector<FileHash> result.
+pub fn decode_rpc_file_hashes(data: [u8]) -> Result<Vec<bloodmt.tl.FileHash>, TypedRpcError> {
+    let r = bloodmt.tl.Reader.new(tr_copy(data))
+    let parsed: Option<Vec<bloodmt.tl.FileHash>> = try {
+        if r.read_u32()? != 0x1cb5c415u32 { fail bloodmt.tl.TlError { at: 0u64 } }
+        let count = r.read_u32()?.to_u64()
+        if count > 100_000u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let list = Vec.new<bloodmt.tl.FileHash>()
+        let i = 0u64
+        while i < count {
+            list.push(bloodmt.tl.decode_FileHash(mut r)?)
+            i += 1u64
+        }
+        Option.Some(list)
+    } catch {
+        bloodmt.tl.TlError { .. } => Option<Vec<bloodmt.tl.FileHash>>.None,
+    }
+    match parsed {
+        .None => Result.Err(TypedRpcError.MalformedResult),
+        .Some(value) => if r.remaining() != 0u64 { Result.Err(TypedRpcError.TrailingBytes { at: r.pos }) } else { Result.Ok(value) },
+    }
+}
+
+/// Send messages.uploadMedia body and decode MessageMedia.
+pub fn Client.rpc_messages_upload_media(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessageMediaUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_message_media(raw.view_of())
+}
+
+/// Send messages.saveDraft body and decode Bool.
+pub fn Client.rpc_messages_save_draft(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bool, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_bool(raw.view_of())
+}
+
+/// Send messages.getAllDrafts body and decode Updates.
+pub fn Client.rpc_messages_get_all_drafts(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send messages.clearAllDrafts body and decode Bool.
+pub fn Client.rpc_messages_clear_all_drafts(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bool, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_bool(raw.view_of())
+}
+
+/// Send messages.getMessageEditData body and decode messages.MessageEditData.
+pub fn Client.rpc_messages_get_message_edit_data(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessagesMessageEditData, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_message_edit_data(raw.view_of())
+}
+
+/// Send messages.getScheduledHistory body and decode messages.Messages.
+pub fn Client.rpc_messages_get_scheduled_history(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessagesMessagesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_messages_messages(raw.view_of())
+}
+
+/// Send messages.getScheduledMessages body and decode messages.Messages.
+pub fn Client.rpc_messages_get_scheduled_messages(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessagesMessagesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_messages_messages(raw.view_of())
+}
+
+/// Send messages.sendScheduledMessages body and decode Updates.
+pub fn Client.rpc_messages_send_scheduled_messages(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send messages.deleteScheduledMessages body and decode Updates.
+pub fn Client.rpc_messages_delete_scheduled_messages(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.UpdatesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_updates(raw.view_of())
+}
+
+/// Send messages.searchGlobal body and decode messages.Messages.
+pub fn Client.rpc_messages_search_global(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.MessagesMessagesUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_messages_messages(raw.view_of())
+}
+
+/// Send messages.getSearchCounters body and decode Vector<messages.SearchCounter>.
+pub fn Client.rpc_messages_get_search_counters(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<Vec<bloodmt.tl.MessagesSearchCounter>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_messages_search_counters(raw.view_of())
+}
+
+/// Send messages.getDocumentByHash body and decode Document.
+pub fn Client.rpc_messages_get_document_by_hash(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<bloodmt.tl.DocumentUnion, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_document(raw.view_of())
+}
+
+/// Send upload.getFileHashes body and decode Vector<FileHash>.
+pub fn Client.rpc_upload_get_file_hashes(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<Vec<bloodmt.tl.FileHash>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_file_hashes(raw.view_of())
+}
+
+/// Send upload.getCdnFileHashes body and decode Vector<FileHash>.
+pub fn Client.rpc_upload_get_cdn_file_hashes(mut c: Client, timestamp_ns: u64, body: [u8]) -> Result<Vec<bloodmt.tl.FileHash>, TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let raw = match tr_call(mut c, timestamp_ns, body)? { .Ok(v) => v, .Err(e) => return Result.Err(e) }
+    decode_rpc_file_hashes(raw.view_of())
+}

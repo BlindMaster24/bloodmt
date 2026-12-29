@@ -16,7 +16,7 @@ blood lint
 ## Test categories
 
 - **Crypto vectors**: AES-256 ECB/IGE/CTR vectors, counter-carry and offset-addressed `ctr_crypt_at` checks, MTProto 2.0 KDF/encrypt/decrypt roundtrips, RSA PKCS#1 v1.5/fingerprint, BigInt math/factorization, constant-time equality.
-- **TL codecs**: generated encode/decode roundtrips for constructors and vectors, auth/updates/upload/messages/contacts/channels/users/account request builders (including chats/full chat/common chats/mentions/pinned/peer settings, channel title editing, blocked/search/delete contacts, username/password-settings helpers) (including media/forward/search/typing/channel management/profile encoding), malformed/truncated input failures.
+- **TL codecs**: generated encode/decode roundtrips for constructors and vectors, auth/updates/upload/messages/contacts/channels/users/account/upload request builders (including chats/full chat/common chats/mentions/pinned/peer settings, channel title editing, blocked/search/delete contacts, username/password-settings helpers) (including media/forward/search/typing/channel management/profile encoding), malformed/truncated input failures.
 - **Transports**: abridged/intermediate/full framing, CRC corruption, partial byte-wise streams, oversized frames, `TcpTransport` loopback, obfuscated2 header and stream roundtrips.
 - **Auth**: handshake state machine with simulated server responses, DH validation/derivation helpers, nonce hashes, auth request builders, SRP-6a password proof, login-token and password-recovery builders/decoders.
 - **Session**: message ids/seq numbers, padding, request encryption, server packet decoding, RPC result/error, containers, acks, bad salt/message notifications, future salts, ping/pong, `new_session_created`, persistence.

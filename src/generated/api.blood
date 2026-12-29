@@ -31593,6 +31593,36 @@ pub fn decode_AuthSentCodeTypeSmsPhrase(mut r: Reader) -> AuthSentCodeTypeSmsPhr
     decode_AuthSentCodeTypeSmsPhrase_after_id(mut r)?
 }
 
+/// TL constructor `messages.messageEditData` (id 0x26b5dde6).
+@derive(std.Show)
+pub struct MessagesMessageEditData {
+    pub caption: bool,
+}
+
+/// Serialize MessagesMessageEditData.
+pub fn encode_MessagesMessageEditData(x: MessagesMessageEditData, mut w: Writer) {
+    w.write_u32(0x26b5dde6u32)
+    let flags: u32 = 0u32
+    if x.caption { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+}
+
+/// Deserialize MessagesMessageEditData fields after the constructor id.
+pub fn decode_MessagesMessageEditData_after_id(mut r: Reader) -> MessagesMessageEditData fails { TlError } {
+    let flags = r.read_u32()?
+    let caption = (flags & (1u32 << 0u32)) != 0u32
+    MessagesMessageEditData {
+        caption,
+    }
+}
+
+/// Deserialize MessagesMessageEditData including the constructor id.
+pub fn decode_MessagesMessageEditData(mut r: Reader) -> MessagesMessageEditData fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x26b5dde6u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesMessageEditData_after_id(mut r)?
+}
+
 /// TL constructor `inputBotInlineMessageID` (id 0x890c3d89).
 @derive(std.Show)
 pub struct InputBotInlineMessageID {
@@ -39081,6 +39111,44 @@ pub fn decode_FolderPeer(mut r: Reader) -> FolderPeer fails { TlError } {
     let id = r.read_u32()?
     if id != 0xe9baa668u32 { fail TlError { at: r.pos - 4u64 } }
     decode_FolderPeer_after_id(mut r)?
+}
+
+/// TL constructor `messages.searchCounter` (id 0xe844ebff).
+@derive(std.Show)
+pub struct MessagesSearchCounter {
+    pub inexact: bool,
+    pub filter: MessagesFilterUnion,
+    pub count: i32,
+}
+
+/// Serialize MessagesSearchCounter.
+pub fn encode_MessagesSearchCounter(x: MessagesSearchCounter, mut w: Writer) {
+    w.write_u32(0xe844ebffu32)
+    let flags: u32 = 0u32
+    if x.inexact { flags = flags | (1u32 << 1u32) }
+    w.write_u32(flags)
+    encode_MessagesFilterUnion(x.filter, mut w)
+    w.write_i32(x.count)
+}
+
+/// Deserialize MessagesSearchCounter fields after the constructor id.
+pub fn decode_MessagesSearchCounter_after_id(mut r: Reader) -> MessagesSearchCounter fails { TlError } {
+    let flags = r.read_u32()?
+    let inexact = (flags & (1u32 << 1u32)) != 0u32
+    let filter = decode_MessagesFilterUnion(mut r)?
+    let count = r.read_i32()?
+    MessagesSearchCounter {
+        inexact,
+        filter,
+        count,
+    }
+}
+
+/// Deserialize MessagesSearchCounter including the constructor id.
+pub fn decode_MessagesSearchCounter(mut r: Reader) -> MessagesSearchCounter fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xe844ebffu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesSearchCounter_after_id(mut r)?
 }
 
 /// TL constructor `channelLocationEmpty` (id 0xbfb5ad8b).
@@ -54966,6 +55034,170 @@ pub fn decode_MessagesGetFullChat(mut r: Reader) -> MessagesGetFullChat fails { 
     decode_MessagesGetFullChat_after_id(mut r)?
 }
 
+/// TL constructor `messages.searchGlobal` (id 0x6126a43c).
+@derive(std.Show)
+pub struct MessagesSearchGlobal {
+    pub broadcasts_only: bool,
+    pub groups_only: bool,
+    pub users_only: bool,
+    pub folder_id: Option<i32>,
+    pub community: Option<InputChannelUnion>,
+    pub q: Vec<u8>,
+    pub filter: MessagesFilterUnion,
+    pub min_date: i32,
+    pub max_date: i32,
+    pub offset_rate: i32,
+    pub offset_peer: InputPeerUnion,
+    pub offset_id: i32,
+    pub limit: i32,
+}
+
+/// Serialize MessagesSearchGlobal.
+pub fn encode_MessagesSearchGlobal(x: MessagesSearchGlobal, mut w: Writer) {
+    w.write_u32(0x6126a43cu32)
+    let flags: u32 = 0u32
+    if x.broadcasts_only { flags = flags | (1u32 << 1u32) }
+    if x.groups_only { flags = flags | (1u32 << 2u32) }
+    if x.users_only { flags = flags | (1u32 << 3u32) }
+    if x.folder_id is .Some(_) { flags = flags | (1u32 << 0u32) }
+    if x.community is .Some(_) { flags = flags | (1u32 << 4u32) }
+    w.write_u32(flags)
+    match x.folder_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    match x.community {
+        .Some(v) => {
+            encode_InputChannelUnion(v, mut w)
+        }
+        .None => {}
+    }
+    w.write_tl_bytes(x.q)
+    encode_MessagesFilterUnion(x.filter, mut w)
+    w.write_i32(x.min_date)
+    w.write_i32(x.max_date)
+    w.write_i32(x.offset_rate)
+    encode_InputPeerUnion(x.offset_peer, mut w)
+    w.write_i32(x.offset_id)
+    w.write_i32(x.limit)
+}
+
+/// Deserialize MessagesSearchGlobal fields after the constructor id.
+pub fn decode_MessagesSearchGlobal_after_id(mut r: Reader) -> MessagesSearchGlobal fails { TlError } {
+    let flags = r.read_u32()?
+    let broadcasts_only = (flags & (1u32 << 1u32)) != 0u32
+    let groups_only = (flags & (1u32 << 2u32)) != 0u32
+    let users_only = (flags & (1u32 << 3u32)) != 0u32
+    let folder_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        folder_id = .Some(fv)
+    }
+    let community: Option<InputChannelUnion> = Option<InputChannelUnion>.None
+    if (flags & (1u32 << 4u32)) != 0u32 {
+        let fv = decode_InputChannelUnion(mut r)?
+        community = .Some(fv)
+    }
+    let q = r.read_tl_bytes()?
+    let filter = decode_MessagesFilterUnion(mut r)?
+    let min_date = r.read_i32()?
+    let max_date = r.read_i32()?
+    let offset_rate = r.read_i32()?
+    let offset_peer = decode_InputPeerUnion(mut r)?
+    let offset_id = r.read_i32()?
+    let limit = r.read_i32()?
+    MessagesSearchGlobal {
+        broadcasts_only,
+        groups_only,
+        users_only,
+        folder_id,
+        community,
+        q,
+        filter,
+        min_date,
+        max_date,
+        offset_rate,
+        offset_peer,
+        offset_id,
+        limit,
+    }
+}
+
+/// Deserialize MessagesSearchGlobal including the constructor id.
+pub fn decode_MessagesSearchGlobal(mut r: Reader) -> MessagesSearchGlobal fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x6126a43cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesSearchGlobal_after_id(mut r)?
+}
+
+/// TL constructor `messages.getDocumentByHash` (id 0xb1f2061f).
+@derive(std.Show)
+pub struct MessagesGetDocumentByHash {
+    pub sha256: Vec<u8>,
+    pub size: i64,
+    pub mime_type: Vec<u8>,
+}
+
+/// Serialize MessagesGetDocumentByHash.
+pub fn encode_MessagesGetDocumentByHash(x: MessagesGetDocumentByHash, mut w: Writer) {
+    w.write_u32(0xb1f2061fu32)
+    w.write_tl_bytes(x.sha256)
+    w.write_i64(x.size)
+    w.write_tl_bytes(x.mime_type)
+}
+
+/// Deserialize MessagesGetDocumentByHash fields after the constructor id.
+pub fn decode_MessagesGetDocumentByHash_after_id(mut r: Reader) -> MessagesGetDocumentByHash fails { TlError } {
+    let sha256 = r.read_tl_bytes()?
+    let size = r.read_i64()?
+    let mime_type = r.read_tl_bytes()?
+    MessagesGetDocumentByHash {
+        sha256,
+        size,
+        mime_type,
+    }
+}
+
+/// Deserialize MessagesGetDocumentByHash including the constructor id.
+pub fn decode_MessagesGetDocumentByHash(mut r: Reader) -> MessagesGetDocumentByHash fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xb1f2061fu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetDocumentByHash_after_id(mut r)?
+}
+
+/// TL constructor `messages.getMessageEditData` (id 0xfda68d36).
+@derive(std.Show)
+pub struct MessagesGetMessageEditData {
+    pub peer: InputPeerUnion,
+    pub id: i32,
+}
+
+/// Serialize MessagesGetMessageEditData.
+pub fn encode_MessagesGetMessageEditData(x: MessagesGetMessageEditData, mut w: Writer) {
+    w.write_u32(0xfda68d36u32)
+    encode_InputPeerUnion(x.peer, mut w)
+    w.write_i32(x.id)
+}
+
+/// Deserialize MessagesGetMessageEditData fields after the constructor id.
+pub fn decode_MessagesGetMessageEditData_after_id(mut r: Reader) -> MessagesGetMessageEditData fails { TlError } {
+    let peer = decode_InputPeerUnion(mut r)?
+    let id = r.read_i32()?
+    MessagesGetMessageEditData {
+        peer,
+        id,
+    }
+}
+
+/// Deserialize MessagesGetMessageEditData including the constructor id.
+pub fn decode_MessagesGetMessageEditData(mut r: Reader) -> MessagesGetMessageEditData fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xfda68d36u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetMessageEditData_after_id(mut r)?
+}
+
 /// TL constructor `messages.editMessage` (id 0xb106e66c).
 @derive(std.Show)
 pub struct MessagesEditMessage {
@@ -55175,6 +55407,169 @@ pub fn decode_MessagesGetPeerDialogs(mut r: Reader) -> MessagesGetPeerDialogs fa
     decode_MessagesGetPeerDialogs_after_id(mut r)?
 }
 
+/// TL constructor `messages.saveDraft` (id 0xad0fa15c).
+@derive(std.Show)
+pub struct MessagesSaveDraft {
+    pub no_webpage: bool,
+    pub invert_media: bool,
+    pub reply_to: Option<InputReplyToUnion>,
+    pub peer: InputPeerUnion,
+    pub message: Vec<u8>,
+    pub entities: Option<Vec<MessageEntityUnion>>,
+    pub media: Option<InputMediaUnion>,
+    pub effect: Option<i64>,
+    pub suggested_post: Option<SuggestedPost>,
+    pub rich_message: Option<InputRichMessageUnion>,
+}
+
+/// Serialize MessagesSaveDraft.
+pub fn encode_MessagesSaveDraft(x: MessagesSaveDraft, mut w: Writer) {
+    w.write_u32(0xad0fa15cu32)
+    let flags: u32 = 0u32
+    if x.no_webpage { flags = flags | (1u32 << 1u32) }
+    if x.invert_media { flags = flags | (1u32 << 6u32) }
+    if x.reply_to is .Some(_) { flags = flags | (1u32 << 4u32) }
+    if x.entities is .Some(_) { flags = flags | (1u32 << 3u32) }
+    if x.media is .Some(_) { flags = flags | (1u32 << 5u32) }
+    if x.effect is .Some(_) { flags = flags | (1u32 << 7u32) }
+    if x.suggested_post is .Some(_) { flags = flags | (1u32 << 8u32) }
+    if x.rich_message is .Some(_) { flags = flags | (1u32 << 9u32) }
+    w.write_u32(flags)
+    match x.reply_to {
+        .Some(v) => {
+            encode_InputReplyToUnion(v, mut w)
+        }
+        .None => {}
+    }
+    encode_InputPeerUnion(x.peer, mut w)
+    w.write_tl_bytes(x.message)
+    match x.entities {
+        .Some(v) => {
+            w.write_u32(0x1cb5c415u32)
+            w.write_u32(v.len().to_u32())
+            for i0 in 0..v.len() {
+                encode_MessageEntityUnion(v[i0], mut w)
+            }
+        }
+        .None => {}
+    }
+    match x.media {
+        .Some(v) => {
+            encode_InputMediaUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.effect {
+        .Some(v) => {
+            w.write_i64(v)
+        }
+        .None => {}
+    }
+    match x.suggested_post {
+        .Some(v) => {
+            encode_SuggestedPost(v, mut w)
+        }
+        .None => {}
+    }
+    match x.rich_message {
+        .Some(v) => {
+            encode_InputRichMessageUnion(v, mut w)
+        }
+        .None => {}
+    }
+}
+
+/// Deserialize MessagesSaveDraft fields after the constructor id.
+pub fn decode_MessagesSaveDraft_after_id(mut r: Reader) -> MessagesSaveDraft fails { TlError } {
+    let flags = r.read_u32()?
+    let no_webpage = (flags & (1u32 << 1u32)) != 0u32
+    let invert_media = (flags & (1u32 << 6u32)) != 0u32
+    let reply_to: Option<InputReplyToUnion> = Option<InputReplyToUnion>.None
+    if (flags & (1u32 << 4u32)) != 0u32 {
+        let fv = decode_InputReplyToUnion(mut r)?
+        reply_to = .Some(fv)
+    }
+    let peer = decode_InputPeerUnion(mut r)?
+    let message = r.read_tl_bytes()?
+    let entities: Option<Vec<MessageEntityUnion>> = Option<Vec<MessageEntityUnion>>.None
+    if (flags & (1u32 << 3u32)) != 0u32 {
+        let fv = {
+            let vid0 = r.read_u32()?
+            if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+            let n0 = r.read_u32()?.to_u64()
+            if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+            let list0 = Vec.new<MessageEntityUnion>()
+            for i0 in 0..n0 {
+                list0.push(decode_MessageEntityUnion(mut r)?)
+            }
+            list0
+        }
+        entities = .Some(fv)
+    }
+    let media: Option<InputMediaUnion> = Option<InputMediaUnion>.None
+    if (flags & (1u32 << 5u32)) != 0u32 {
+        let fv = decode_InputMediaUnion(mut r)?
+        media = .Some(fv)
+    }
+    let effect: Option<i64> = Option<i64>.None
+    if (flags & (1u32 << 7u32)) != 0u32 {
+        let fv = r.read_i64()?
+        effect = .Some(fv)
+    }
+    let suggested_post: Option<SuggestedPost> = Option<SuggestedPost>.None
+    if (flags & (1u32 << 8u32)) != 0u32 {
+        let fv = decode_SuggestedPost(mut r)?
+        suggested_post = .Some(fv)
+    }
+    let rich_message: Option<InputRichMessageUnion> = Option<InputRichMessageUnion>.None
+    if (flags & (1u32 << 9u32)) != 0u32 {
+        let fv = decode_InputRichMessageUnion(mut r)?
+        rich_message = .Some(fv)
+    }
+    MessagesSaveDraft {
+        no_webpage,
+        invert_media,
+        reply_to,
+        peer,
+        message,
+        entities,
+        media,
+        effect,
+        suggested_post,
+        rich_message,
+    }
+}
+
+/// Deserialize MessagesSaveDraft including the constructor id.
+pub fn decode_MessagesSaveDraft(mut r: Reader) -> MessagesSaveDraft fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xad0fa15cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesSaveDraft_after_id(mut r)?
+}
+
+/// TL constructor `messages.getAllDrafts` (id 0x6a3f8d65).
+@derive(std.Show)
+pub struct MessagesGetAllDrafts {
+}
+
+/// Serialize MessagesGetAllDrafts.
+pub fn encode_MessagesGetAllDrafts(x: MessagesGetAllDrafts, mut w: Writer) {
+    w.write_u32(0x6a3f8d65u32)
+}
+
+/// Deserialize MessagesGetAllDrafts fields after the constructor id.
+pub fn decode_MessagesGetAllDrafts_after_id(mut r: Reader) -> MessagesGetAllDrafts fails { TlError } {
+    MessagesGetAllDrafts {
+    }
+}
+
+/// Deserialize MessagesGetAllDrafts including the constructor id.
+pub fn decode_MessagesGetAllDrafts(mut r: Reader) -> MessagesGetAllDrafts fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x6a3f8d65u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetAllDrafts_after_id(mut r)?
+}
+
 /// TL constructor `messages.getCommonChats` (id 0xe40ca104).
 @derive(std.Show)
 pub struct MessagesGetCommonChats {
@@ -55235,6 +55630,54 @@ pub fn decode_MessagesGetPinnedDialogs(mut r: Reader) -> MessagesGetPinnedDialog
     let id = r.read_u32()?
     if id != 0xd6b94df2u32 { fail TlError { at: r.pos - 4u64 } }
     decode_MessagesGetPinnedDialogs_after_id(mut r)?
+}
+
+/// TL constructor `messages.uploadMedia` (id 0x14967978).
+@derive(std.Show)
+pub struct MessagesUploadMedia {
+    pub business_connection_id: Option<Vec<u8>>,
+    pub peer: InputPeerUnion,
+    pub media: InputMediaUnion,
+}
+
+/// Serialize MessagesUploadMedia.
+pub fn encode_MessagesUploadMedia(x: MessagesUploadMedia, mut w: Writer) {
+    w.write_u32(0x14967978u32)
+    let flags: u32 = 0u32
+    if x.business_connection_id is .Some(_) { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    match x.business_connection_id {
+        .Some(v) => {
+            w.write_tl_bytes(v)
+        }
+        .None => {}
+    }
+    encode_InputPeerUnion(x.peer, mut w)
+    encode_InputMediaUnion(x.media, mut w)
+}
+
+/// Deserialize MessagesUploadMedia fields after the constructor id.
+pub fn decode_MessagesUploadMedia_after_id(mut r: Reader) -> MessagesUploadMedia fails { TlError } {
+    let flags = r.read_u32()?
+    let business_connection_id: Option<Vec<u8>> = Option<Vec<u8>>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_tl_bytes()?
+        business_connection_id = .Some(fv)
+    }
+    let peer = decode_InputPeerUnion(mut r)?
+    let media = decode_InputMediaUnion(mut r)?
+    MessagesUploadMedia {
+        business_connection_id,
+        peer,
+        media,
+    }
+}
+
+/// Deserialize MessagesUploadMedia including the constructor id.
+pub fn decode_MessagesUploadMedia(mut r: Reader) -> MessagesUploadMedia fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x14967978u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesUploadMedia_after_id(mut r)?
 }
 
 /// TL constructor `messages.getUnreadMentions` (id 0xf107e790).
@@ -55299,6 +55742,271 @@ pub fn decode_MessagesGetUnreadMentions(mut r: Reader) -> MessagesGetUnreadMenti
     let id = r.read_u32()?
     if id != 0xf107e790u32 { fail TlError { at: r.pos - 4u64 } }
     decode_MessagesGetUnreadMentions_after_id(mut r)?
+}
+
+/// TL constructor `messages.clearAllDrafts` (id 0x7e58ee9c).
+@derive(std.Show)
+pub struct MessagesClearAllDrafts {
+}
+
+/// Serialize MessagesClearAllDrafts.
+pub fn encode_MessagesClearAllDrafts(x: MessagesClearAllDrafts, mut w: Writer) {
+    w.write_u32(0x7e58ee9cu32)
+}
+
+/// Deserialize MessagesClearAllDrafts fields after the constructor id.
+pub fn decode_MessagesClearAllDrafts_after_id(mut r: Reader) -> MessagesClearAllDrafts fails { TlError } {
+    MessagesClearAllDrafts {
+    }
+}
+
+/// Deserialize MessagesClearAllDrafts including the constructor id.
+pub fn decode_MessagesClearAllDrafts(mut r: Reader) -> MessagesClearAllDrafts fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x7e58ee9cu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesClearAllDrafts_after_id(mut r)?
+}
+
+/// TL constructor `messages.getSearchCounters` (id 0x1bbcf300).
+@derive(std.Show)
+pub struct MessagesGetSearchCounters {
+    pub peer: InputPeerUnion,
+    pub saved_peer_id: Option<InputPeerUnion>,
+    pub top_msg_id: Option<i32>,
+    pub filters: Vec<MessagesFilterUnion>,
+}
+
+/// Serialize MessagesGetSearchCounters.
+pub fn encode_MessagesGetSearchCounters(x: MessagesGetSearchCounters, mut w: Writer) {
+    w.write_u32(0x1bbcf300u32)
+    let flags: u32 = 0u32
+    if x.saved_peer_id is .Some(_) { flags = flags | (1u32 << 2u32) }
+    if x.top_msg_id is .Some(_) { flags = flags | (1u32 << 0u32) }
+    w.write_u32(flags)
+    encode_InputPeerUnion(x.peer, mut w)
+    match x.saved_peer_id {
+        .Some(v) => {
+            encode_InputPeerUnion(v, mut w)
+        }
+        .None => {}
+    }
+    match x.top_msg_id {
+        .Some(v) => {
+            w.write_i32(v)
+        }
+        .None => {}
+    }
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.filters.len().to_u32())
+    for i0 in 0..x.filters.len() {
+        encode_MessagesFilterUnion(x.filters[i0], mut w)
+    }
+}
+
+/// Deserialize MessagesGetSearchCounters fields after the constructor id.
+pub fn decode_MessagesGetSearchCounters_after_id(mut r: Reader) -> MessagesGetSearchCounters fails { TlError } {
+    let flags = r.read_u32()?
+    let peer = decode_InputPeerUnion(mut r)?
+    let saved_peer_id: Option<InputPeerUnion> = Option<InputPeerUnion>.None
+    if (flags & (1u32 << 2u32)) != 0u32 {
+        let fv = decode_InputPeerUnion(mut r)?
+        saved_peer_id = .Some(fv)
+    }
+    let top_msg_id: Option<i32> = Option<i32>.None
+    if (flags & (1u32 << 0u32)) != 0u32 {
+        let fv = r.read_i32()?
+        top_msg_id = .Some(fv)
+    }
+    let filters = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<MessagesFilterUnion>()
+        for i0 in 0..n0 {
+            list0.push(decode_MessagesFilterUnion(mut r)?)
+        }
+        list0
+    }
+    MessagesGetSearchCounters {
+        peer,
+        saved_peer_id,
+        top_msg_id,
+        filters,
+    }
+}
+
+/// Deserialize MessagesGetSearchCounters including the constructor id.
+pub fn decode_MessagesGetSearchCounters(mut r: Reader) -> MessagesGetSearchCounters fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x1bbcf300u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetSearchCounters_after_id(mut r)?
+}
+
+/// TL constructor `messages.getScheduledHistory` (id 0xf516760b).
+@derive(std.Show)
+pub struct MessagesGetScheduledHistory {
+    pub peer: InputPeerUnion,
+    pub hash: i64,
+}
+
+/// Serialize MessagesGetScheduledHistory.
+pub fn encode_MessagesGetScheduledHistory(x: MessagesGetScheduledHistory, mut w: Writer) {
+    w.write_u32(0xf516760bu32)
+    encode_InputPeerUnion(x.peer, mut w)
+    w.write_i64(x.hash)
+}
+
+/// Deserialize MessagesGetScheduledHistory fields after the constructor id.
+pub fn decode_MessagesGetScheduledHistory_after_id(mut r: Reader) -> MessagesGetScheduledHistory fails { TlError } {
+    let peer = decode_InputPeerUnion(mut r)?
+    let hash = r.read_i64()?
+    MessagesGetScheduledHistory {
+        peer,
+        hash,
+    }
+}
+
+/// Deserialize MessagesGetScheduledHistory including the constructor id.
+pub fn decode_MessagesGetScheduledHistory(mut r: Reader) -> MessagesGetScheduledHistory fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xf516760bu32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetScheduledHistory_after_id(mut r)?
+}
+
+/// TL constructor `messages.getScheduledMessages` (id 0xbdbb0464).
+@derive(std.Show)
+pub struct MessagesGetScheduledMessages {
+    pub peer: InputPeerUnion,
+    pub id: Vec<i32>,
+}
+
+/// Serialize MessagesGetScheduledMessages.
+pub fn encode_MessagesGetScheduledMessages(x: MessagesGetScheduledMessages, mut w: Writer) {
+    w.write_u32(0xbdbb0464u32)
+    encode_InputPeerUnion(x.peer, mut w)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.id.len().to_u32())
+    for i0 in 0..x.id.len() {
+        w.write_i32(x.id[i0])
+    }
+}
+
+/// Deserialize MessagesGetScheduledMessages fields after the constructor id.
+pub fn decode_MessagesGetScheduledMessages_after_id(mut r: Reader) -> MessagesGetScheduledMessages fails { TlError } {
+    let peer = decode_InputPeerUnion(mut r)?
+    let id = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i32>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i32()?)
+        }
+        list0
+    }
+    MessagesGetScheduledMessages {
+        peer,
+        id,
+    }
+}
+
+/// Deserialize MessagesGetScheduledMessages including the constructor id.
+pub fn decode_MessagesGetScheduledMessages(mut r: Reader) -> MessagesGetScheduledMessages fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xbdbb0464u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesGetScheduledMessages_after_id(mut r)?
+}
+
+/// TL constructor `messages.sendScheduledMessages` (id 0xbd38850a).
+@derive(std.Show)
+pub struct MessagesSendScheduledMessages {
+    pub peer: InputPeerUnion,
+    pub id: Vec<i32>,
+}
+
+/// Serialize MessagesSendScheduledMessages.
+pub fn encode_MessagesSendScheduledMessages(x: MessagesSendScheduledMessages, mut w: Writer) {
+    w.write_u32(0xbd38850au32)
+    encode_InputPeerUnion(x.peer, mut w)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.id.len().to_u32())
+    for i0 in 0..x.id.len() {
+        w.write_i32(x.id[i0])
+    }
+}
+
+/// Deserialize MessagesSendScheduledMessages fields after the constructor id.
+pub fn decode_MessagesSendScheduledMessages_after_id(mut r: Reader) -> MessagesSendScheduledMessages fails { TlError } {
+    let peer = decode_InputPeerUnion(mut r)?
+    let id = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i32>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i32()?)
+        }
+        list0
+    }
+    MessagesSendScheduledMessages {
+        peer,
+        id,
+    }
+}
+
+/// Deserialize MessagesSendScheduledMessages including the constructor id.
+pub fn decode_MessagesSendScheduledMessages(mut r: Reader) -> MessagesSendScheduledMessages fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0xbd38850au32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesSendScheduledMessages_after_id(mut r)?
+}
+
+/// TL constructor `messages.deleteScheduledMessages` (id 0x59ae2b16).
+@derive(std.Show)
+pub struct MessagesDeleteScheduledMessages {
+    pub peer: InputPeerUnion,
+    pub id: Vec<i32>,
+}
+
+/// Serialize MessagesDeleteScheduledMessages.
+pub fn encode_MessagesDeleteScheduledMessages(x: MessagesDeleteScheduledMessages, mut w: Writer) {
+    w.write_u32(0x59ae2b16u32)
+    encode_InputPeerUnion(x.peer, mut w)
+    w.write_u32(0x1cb5c415u32)
+    w.write_u32(x.id.len().to_u32())
+    for i0 in 0..x.id.len() {
+        w.write_i32(x.id[i0])
+    }
+}
+
+/// Deserialize MessagesDeleteScheduledMessages fields after the constructor id.
+pub fn decode_MessagesDeleteScheduledMessages_after_id(mut r: Reader) -> MessagesDeleteScheduledMessages fails { TlError } {
+    let peer = decode_InputPeerUnion(mut r)?
+    let id = {
+        let vid0 = r.read_u32()?
+        if vid0 != 0x1cb5c415u32 { fail TlError { at: r.pos - 4u64 } }
+        let n0 = r.read_u32()?.to_u64()
+        if n0 > 10_000_000u64 { fail TlError { at: r.pos } }
+        let list0 = Vec.new<i32>()
+        for i0 in 0..n0 {
+            list0.push(r.read_i32()?)
+        }
+        list0
+    }
+    MessagesDeleteScheduledMessages {
+        peer,
+        id,
+    }
+}
+
+/// Deserialize MessagesDeleteScheduledMessages including the constructor id.
+pub fn decode_MessagesDeleteScheduledMessages(mut r: Reader) -> MessagesDeleteScheduledMessages fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x59ae2b16u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_MessagesDeleteScheduledMessages_after_id(mut r)?
 }
 
 /// TL constructor `updates.getState` (id 0xedd4882a).
@@ -55634,6 +56342,68 @@ pub fn decode_UploadReuploadCdnFile(mut r: Reader) -> UploadReuploadCdnFile fail
     let id = r.read_u32()?
     if id != 0x9b2754a8u32 { fail TlError { at: r.pos - 4u64 } }
     decode_UploadReuploadCdnFile_after_id(mut r)?
+}
+
+/// TL constructor `upload.getCdnFileHashes` (id 0x91dc3f31).
+@derive(std.Show)
+pub struct UploadGetCdnFileHashes {
+    pub file_token: Vec<u8>,
+    pub offset: i64,
+}
+
+/// Serialize UploadGetCdnFileHashes.
+pub fn encode_UploadGetCdnFileHashes(x: UploadGetCdnFileHashes, mut w: Writer) {
+    w.write_u32(0x91dc3f31u32)
+    w.write_tl_bytes(x.file_token)
+    w.write_i64(x.offset)
+}
+
+/// Deserialize UploadGetCdnFileHashes fields after the constructor id.
+pub fn decode_UploadGetCdnFileHashes_after_id(mut r: Reader) -> UploadGetCdnFileHashes fails { TlError } {
+    let file_token = r.read_tl_bytes()?
+    let offset = r.read_i64()?
+    UploadGetCdnFileHashes {
+        file_token,
+        offset,
+    }
+}
+
+/// Deserialize UploadGetCdnFileHashes including the constructor id.
+pub fn decode_UploadGetCdnFileHashes(mut r: Reader) -> UploadGetCdnFileHashes fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x91dc3f31u32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadGetCdnFileHashes_after_id(mut r)?
+}
+
+/// TL constructor `upload.getFileHashes` (id 0x9156982a).
+@derive(std.Show)
+pub struct UploadGetFileHashes {
+    pub location: InputFileLocationUnion,
+    pub offset: i64,
+}
+
+/// Serialize UploadGetFileHashes.
+pub fn encode_UploadGetFileHashes(x: UploadGetFileHashes, mut w: Writer) {
+    w.write_u32(0x9156982au32)
+    encode_InputFileLocationUnion(x.location, mut w)
+    w.write_i64(x.offset)
+}
+
+/// Deserialize UploadGetFileHashes fields after the constructor id.
+pub fn decode_UploadGetFileHashes_after_id(mut r: Reader) -> UploadGetFileHashes fails { TlError } {
+    let location = decode_InputFileLocationUnion(mut r)?
+    let offset = r.read_i64()?
+    UploadGetFileHashes {
+        location,
+        offset,
+    }
+}
+
+/// Deserialize UploadGetFileHashes including the constructor id.
+pub fn decode_UploadGetFileHashes(mut r: Reader) -> UploadGetFileHashes fails { TlError } {
+    let id = r.read_u32()?
+    if id != 0x9156982au32 { fail TlError { at: r.pos - 4u64 } }
+    decode_UploadGetFileHashes_after_id(mut r)?
 }
 
 /// TL constructor `help.getConfig` (id 0xc4f9186b).
