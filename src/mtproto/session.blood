@@ -411,6 +411,21 @@ pub fn Session.send_ping(mut s: Session, timestamp_ns: u64, ping_id: i64) -> Opt
     next_request(mut s, timestamp_ns, encode_ping(ping_id))
 }
 
+/// Build a ping_delay_disconnect#f3427b8c payload: ping plus a request
+/// that the server disconnect after disconnect_delay seconds of silence.
+pub fn encode_ping_delay_disconnect(ping_id: i64, disconnect_delay_seconds: i32) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(0xf3427b8cu32)
+    w.write_i64(ping_id)
+    w.write_i32(disconnect_delay_seconds)
+    w.buf
+}
+
+/// Send a ping_delay_disconnect request through the session.
+pub fn Session.send_ping_delay_disconnect(mut s: Session, timestamp_ns: u64, ping_id: i64, disconnect_delay_seconds: i32) -> Option<SentRequest> {
+    next_request(mut s, timestamp_ns, encode_ping_delay_disconnect(ping_id, disconnect_delay_seconds))
+}
+
 /// Send an msgs_ack payload for message ids through the session.
 pub fn Session.ack_request(mut s: Session, timestamp_ns: u64, ids: Vec<i64>) -> Option<SentRequest> {
     next_request_kind(mut s, timestamp_ns, encode_msgs_ack(ids), false)

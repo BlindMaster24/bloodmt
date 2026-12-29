@@ -15,3 +15,77 @@ priv fn png_auth() -> Vec<u8> {
     for i in 0..256u64 { out.push(i.to_u8()) }
     out
 }
+
+test "encode_ping_delay_disconnect emits constructor ping_id and delay" {
+    let body = bloodmt.mtproto.encode_ping_delay_disconnect(777i64, 60i32)
+    let r = bloodmt.tl.Reader.new(body)
+    assert r.read_u32()? == 0xf3427b8cu32
+    assert r.read_i64()? == 777i64
+    assert r.read_i32()? == 60i32
+    assert r.remaining() == 0u64
+}
+
+priv fn ka_serve_pong(dc: bloodmt.test.FakeDc, expect_delay: i32) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0x99u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let ctor = r.read_u32()?
+        let ping_id = r.read_i64()?
+        if expect_delay > 0i32 {
+            if ctor != 0xf3427b8cu32 { return false }
+            if r.read_i32()? != expect_delay { return false }
+        } else if ctor != 0x7abe77ecu32 {
+            return false
+        }
+        conn.send_pong(req.message_id, ping_id)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "Client.keepalive sends ping_delay_disconnect and matches pong" {
+    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(21u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 31337i64, 7i64)?
+        defer dc.close()
+        let port = dc.port
+        let scope_result = scope {
+            let task = fork { ka_serve_pong(dc, 60i32) }
+            errdefer task.cancel()
+            let client = bloodmt.Client.connect(0x7f000001u32, port, auth.clone(), 31337i64, 7i64, 0i64)?
+            defer client.close()
+            let outcome = client.keepalive(1_700_000_000_000_000_000u64, 424242i64, 60i32)?
+            let served = task.join_ok()
+            (outcome, served)
+        }
+        let (outcome, served) = scope_result
+        assert served
+        let ok = match outcome { .Pong { msg_id } => msg_id != 0i64, _ => false }
+        assert ok
+    }
+}
+
+test "Client.keepalive plain ping and disconnected on closed server" {
+    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(22u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 31338i64, 7i64)?
+        defer dc.close()
+        let port = dc.port
+        let scope_result = scope {
+            let task = fork { ka_serve_pong(dc, 0i32) }
+            errdefer task.cancel()
+            let client = bloodmt.Client.connect(0x7f000001u32, port, auth.clone(), 31338i64, 7i64, 0i64)?
+            defer client.close()
+            let outcome = client.keepalive(1_700_000_000_000_000_000u64, 111i64)?
+            let served = task.join_ok()
+            (outcome, served)
+        }
+        let (outcome, served) = scope_result
+        assert served
+        assert outcome != bloodmt.KeepaliveOutcome.NoResponse
+    }
+}

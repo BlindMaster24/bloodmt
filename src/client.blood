@@ -57,6 +57,67 @@ pub fn Client.rpc(mut c: Client, timestamp_ns: u64, body: [u8]) -> Option<Result
     Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None
 }
 
+/// Outcome of Client.keepalive.
+@derive(std.Show, std.Eq, Copy)
+pub enum KeepaliveOutcome {
+    /// Matching pong arrived; msg_id is the ping request id it answers.
+    Pong { msg_id: i64 }
+    /// Packet budget exhausted without a matching pong.
+    NoResponse
+    /// Transport EOF/invalid frame before a matching pong.
+    Disconnected
+    /// Ping could not be framed (invalid timestamp).
+    InvalidRequest
+}
+
+/// Send a keepalive ping and wait for its pong (up to 32 packets).
+///
+/// With disconnect_delay_seconds > 0 this sends ping_delay_disconnect,
+/// asking the server to drop the connection after that many seconds of
+/// silence (Telethon's keepalive); otherwise a plain ping. Non-pong
+/// events are skipped, so call this when no RPC/updates are in flight
+/// or their events may be consumed.
+pub fn Client.keepalive(mut c: Client, timestamp_ns: u64, ping_id: i64, disconnect_delay_seconds: i32 = 0i32) -> KeepaliveOutcome needs { std.sys.Net } fails { bloodmt.tl.TlError } {
+    let body = if disconnect_delay_seconds > 0i32 {
+        bloodmt.mtproto.encode_ping_delay_disconnect(ping_id, disconnect_delay_seconds)
+    } else {
+        bloodmt.mtproto.encode_ping(ping_id)
+    }
+    let sent = match bloodmt.mtproto.next_request(mut c.session, timestamp_ns, body.view_of()) {
+        .Some(s) => s,
+        .None => return KeepaliveOutcome.InvalidRequest,
+    }
+    let send_ok = try {
+        c.transport.send_packet(sent.packet.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+    if !send_ok { return KeepaliveOutcome.Disconnected }
+    let packets = 0u64
+    while packets < 32u64 {
+        let status = try {
+            c.receive_events_status()?
+        } catch {
+            std.sys.IoError { .. } => return KeepaliveOutcome.Disconnected,
+        }
+        match status {
+            .Eof | .Invalid => return KeepaliveOutcome.Disconnected,
+            .Events(events) => {
+                for i in 0..events.len() {
+                    match events[i].clone() {
+                        .Pong { msg_id, ping_id: pong_ping_id } => if pong_ping_id == ping_id { return KeepaliveOutcome.Pong { msg_id } },
+                        _ => {}
+                    }
+                }
+            }
+        }
+        packets += 1u64
+    }
+    KeepaliveOutcome.NoResponse
+}
+
 pub fn Client.close(move c: Client) needs { std.sys.Net } {
     c.transport.close()
 }

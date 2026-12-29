@@ -143,3 +143,5 @@ Entries are grouped by commit date (from git history); test counts are suite tot
 ## 2026-12-29 — TL codec / container perf smoke
 - Added `examples/perf_smoke.blood`: interleaved-comparison smoke (ns/op, `std.perf` alloc/copy deltas, checksums) for 64 KiB TL bytes, scalar encode, 64x1 KiB container and 64 KiB rpc_result roundtrips. Baseline on the loaded dev VM: container ~610 allocs + 129 buffer copies per op, rpc_result ~41 allocs, TL bytes ~27 allocs.
 - Hotspots fixed: per-byte push/read loops on bulk paths, realloc growth from un-sized writers, `entries[i].clone()` copying every container body on encode, and whole-input byte-loop copies on decode. Bulk paths now use `Bytes.push_bytes`/`Vec.slice`, encoders pre-size exactly, `Writer.with_capacity`/`reserve` and `Reader.read_fixed` are public. Wire format unchanged.
+
+- Keepalive batch: ping_delay_disconnect codec + Client.keepalive with typed outcome; 3 new ping tests (encode + FakeDc plain/delay pong matching).
