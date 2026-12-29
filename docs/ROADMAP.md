@@ -44,7 +44,7 @@ Every release updates `CHANGELOG.md`, `package.blood`, `blood-resource.json`, RE
 - [x] `getDifference` decoding/loop and `getChannelDifference` builder/classifier done on main (unreleased).
 - [~] Media upload/download helpers done on main (unreleased): chunking, `UploadPlan`, `download_ranges`, save/getFile builders, `upload.File` decoding, `DownloadAssembler` assembly/CDN metadata, `getCdnFile`/`reuploadCdnFile` builders/decoders, CDN chunk decryption via offset AES-CTR and blocking `fetch_file_once`/`fetch_cdn_file_once`/`reupload_cdn_file_once` helpers; SHA-256 `file_hashes` verification (`verify_file_hash`/`verify_file_hashes`/`DownloadAssembler.check_cdn_hashes`) and blocking `upload_file`/`download_file` orchestration (small/big uploads, CDN redirect/reupload retry, decryption, hash verification) done on main (unreleased).
 - [x] Reusable fake-DC harness (`bloodmt.test.FakeDc`) and loopback integration flows (RPC results/errors, updates difference loop, channel difference fetch, media upload) done on main (unreleased).
-- [ ] Opt-in live test-DC suite.
+- [~] Opt-in live test-DC probe/example (`src/live_probe.blood`, `examples/live_test_dc.blood`) disabled by default done on agent/mt (unreleased); multi-DC live suite remains.
 - [x] Auth extras done on main (unreleased): login-token QR builders/decoders and password-recovery request builders/decoders.
 - [~] Blocking reconnect policy, multi-DC `DcPool` runtime helpers and reconnect-aware RPC (`rpc_reconnecting`/`connect_with_policy`) done on main (unreleased); multi-threaded/non-blocking client runtime remains. Unsafe RPC response-loss reconciliation remains caller responsibility.
 

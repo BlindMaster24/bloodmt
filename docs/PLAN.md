@@ -41,6 +41,14 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 - [x] Deterministic audit/fuzz hardening (`tests/audit_fuzz_tests.blood`): TL Writer/Reader truncation and malformed-length checks, generated double/Bool regressions, framing byte-by-byte/oversized/reserved-header checks, AES-CTR offset/carry invariants, session/pool/updates persistence fuzzing and DownloadAssembler interval-model properties; fixed TL `double` codec placeholder, non-strict generated Bool decoding and zero/reserved framing headers.
 - [x] CDN fetch/reupload client helpers (`fetch_file_once`, `fetch_cdn_file_once`, `reupload_cdn_file_once`), offset-addressed `ctr_crypt_at`, CDN chunk decryption (`decrypt_cdn_chunk`, `DownloadAssembler.apply_cdn_chunk`) and counter-carry fix in AES-CTR; 169 tests passing.
 
+
+- [x] Opt-in live test-DC harness (`src/live_probe.blood`, `examples/live_test_dc.blood`) disabled by default with env config validation and handshake/help.getConfig probe; frontier audit/fuzz tests for new decoders, pagination error recovery, parallel failure tie-break and config parsing; 254 tests passing.
+- [x] Optional concurrent multi-part upload via `std.tasks.run_workers` with independent `Client`/session workers (`parallel_upload_file`/`RpcWorkerSpec`), deterministic outcome/failure mapping and FakeDc tests; 248 tests passing.
+- [x] High-level blocking client ergonomics: `HistoryPaginator`/`DialogPaginator` cursors, `Client.send_text_message`/`send_media_message`/`edit_message_text`/`delete_messages_by_id`/`resolve_username_info`/`fetch_contacts`/`join_channel_action`/`leave_channel_action`/`fetch_channel_participants`, and runnable offline FakeDc example `examples/demo_flow.blood`; 245 tests passing.
+- [x] TL API closure expansion #6 (channels/account/contacts/help): added `channels.getFullChannel`, `deleteChannel`, `editPhoto`, `editAdmin`, `editBanned`, `getAdminLog`, `setDiscussionGroup`, `getAdminedPublicChannels`, `account.getAuthorizations`, `resetAuthorization`, `getWebAuthorizations`, `resetWebAuthorization`, `getNotifySettings`, `updateNotifySettings`, `contacts.getStatuses`, `block`, `unblock`, `help.getAppConfig` roots with builders, strict typed decoders and FakeDc tests; closure 1,291 structs / 150 unions/enums; 257 tests passing.
+- [x] TL API closure expansion #5 (content/messaging/upload): added `messages.uploadMedia`, `saveDraft`, `getAllDrafts`, `clearAllDrafts`, `getMessageEditData`, `getScheduledHistory`, `getScheduledMessages`, `sendScheduledMessages`, `deleteScheduledMessages`, `searchGlobal`, `getSearchCounters`, `getDocumentByHash`, `upload.getFileHashes`, `upload.getCdnFileHashes` roots, builders and typed RPC/decoders; 241 tests passing.
+- [x] Orchestration v3 audit: random channel-state codec roundtrips/corruption, new closure builder/decoder fuzz and malformed payload rejection (238 tests total).
+
 ## In progress
 
 - [x] Upgraded pinned toolchain to Blood 0.0.26 (`workspace.blood`, `package.lock`, CI setup-blood pin, docs/resource metadata); added `bloodmt.tools` as test dependency for codec-generator tests; check/test/lint/build (238 tests) and deterministic API regeneration green.
@@ -51,8 +59,8 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 
 - [ ] Full TL API closure beyond current roots.
 - [x] Reusable in-process fake-DC harness with loopback flows.
-- [ ] Opt-in live test-DC suite using the fake-DC-compatible interfaces.
-- [ ] Non-blocking client runtime and reconnect policy.
+- [~] Opt-in live test-DC probe/example disabled by default done (`src/live_probe.blood`, `examples/live_test_dc.blood`); multi-DC live suite remains.
+- [~] Non-blocking client runtime and reconnect policy: blocking reconnect/DcPool and optional parallel upload helper done; full async runtime remains.
 
 ## Gate for every batch
 
@@ -61,9 +69,4 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 3. `blood lint --format=compact` (no warnings/errors)
 4. `blood build bloodmt.examples.hello.main -o .tmp_build.exe` and remove binary
 5. Update `CHANGELOG.md` (Unreleased or version section), docs and `docs/DEVLOG.md`
-6. Commit and push; CI green- [x] Opt-in live test-DC harness (`src/live_probe.blood`, `examples/live_test_dc.blood`) disabled by default with env config validation and handshake/help.getConfig probe; frontier audit/fuzz tests for new decoders, pagination error recovery, parallel failure tie-break and config parsing; 254 tests passing.
-- [x] Optional concurrent multi-part upload via `std.tasks.run_workers` with independent `Client`/session workers (`parallel_upload_file`/`RpcWorkerSpec`), deterministic outcome/failure mapping and FakeDc tests; 248 tests passing.
-- [x] High-level blocking client ergonomics: `HistoryPaginator`/`DialogPaginator` cursors, `Client.send_text_message`/`send_media_message`/`edit_message_text`/`delete_messages_by_id`/`resolve_username_info`/`fetch_contacts`/`join_channel_action`/`leave_channel_action`/`fetch_channel_participants`, and runnable offline FakeDc example `examples/demo_flow.blood`; 245 tests passing.
-- [x] TL API closure expansion #6 (channels/account/contacts/help): added `channels.getFullChannel`, `deleteChannel`, `editPhoto`, `editAdmin`, `editBanned`, `getAdminLog`, `setDiscussionGroup`, `getAdminedPublicChannels`, `account.getAuthorizations`, `resetAuthorization`, `getWebAuthorizations`, `resetWebAuthorization`, `getNotifySettings`, `updateNotifySettings`, `contacts.getStatuses`, `block`, `unblock`, `help.getAppConfig` roots with builders, strict typed decoders and FakeDc tests; closure 1,291 structs / 150 unions/enums; 257 tests passing.
-- [x] TL API closure expansion #5 (content/messaging/upload): added `messages.uploadMedia`, `saveDraft`, `getAllDrafts`, `clearAllDrafts`, `getMessageEditData`, `getScheduledHistory`, `getScheduledMessages`, `sendScheduledMessages`, `deleteScheduledMessages`, `searchGlobal`, `getSearchCounters`, `getDocumentByHash`, `upload.getFileHashes`, `upload.getCdnFileHashes` roots, builders and typed RPC/decoders; 241 tests passing.
-- [x] Orchestration v3 audit: random channel-state codec roundtrips/corruption, new closure builder/decoder fuzz and malformed payload rejection (238 tests total).
+6. Commit and push; CI green
