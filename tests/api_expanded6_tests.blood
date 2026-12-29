@@ -1,0 +1,197 @@
+namespace bloodmt.tests
+
+priv fn ax6_peer(user_id: i64) -> bloodmt.tl.InputPeerUnion {
+    bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id, access_hash: 11i64 })
+}
+
+priv fn ax6_user(user_id: i64) -> bloodmt.tl.InputUserUnion {
+    bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id, access_hash: 11i64 })
+}
+
+priv fn ax6_str(s: str) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..s.len { out.push(s.byte(i)) }
+    out
+}
+
+priv fn ax6_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len {
+        if a[i] != b[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+test "basic chat and invite builders encode fields and flags" {
+    let users: Vec<bloodmt.tl.InputUserUnion> = Vec.new()
+    users.push(ax6_user(42i64))
+    users.push(ax6_user(43i64))
+    let raw = bloodmt.messages.create_chat(users, "team", Option.Some(86400i32))
+    let r = bloodmt.tl.Reader.new(raw)
+    let q = bloodmt.tl.decode_MessagesCreateChat(mut r)?
+    assert r.remaining() == 0u64 && q.users.len() == 2u64 && q.ttl_period == Option.Some(86400i32)
+    assert ax6_eq(q.title.view_of(), ax6_str("team").view_of())
+    let raw_title = bloodmt.messages.edit_chat_title(100i64, "new")
+    let rt = bloodmt.tl.Reader.new(raw_title)
+    let qt = bloodmt.tl.decode_MessagesEditChatTitle(mut rt)?
+    assert qt.chat_id == 100i64 && ax6_eq(qt.title.view_of(), ax6_str("new").view_of())
+    let photo = bloodmt.tl.InputChatPhotoUnion.InputChatPhotoEmpty(bloodmt.tl.InputChatPhotoEmpty {})
+    let raw_photo = bloodmt.messages.edit_chat_photo(100i64, photo)
+    let rp = bloodmt.tl.Reader.new(raw_photo)
+    let qp = bloodmt.tl.decode_MessagesEditChatPhoto(mut rp)?
+    assert qp.chat_id == 100i64 && qp.photo is .InputChatPhotoEmpty { .. }
+    let raw_add = bloodmt.messages.add_chat_user(100i64, ax6_user(42i64), 10i32)
+    let ra = bloodmt.tl.Reader.new(raw_add)
+    let qa = bloodmt.tl.decode_MessagesAddChatUser(mut ra)?
+    assert qa.chat_id == 100i64 && qa.fwd_limit == 10i32
+    let raw_del = bloodmt.messages.delete_chat_user(100i64, ax6_user(42i64), true)
+    let rd = bloodmt.tl.Reader.new(raw_del)
+    let qd = bloodmt.tl.decode_MessagesDeleteChatUser(mut rd)?
+    assert qd.revoke_history && qd.chat_id == 100i64
+    let opts = bloodmt.messages.ExportChatInviteOptions { legacy_revoke_permanent: false, request_needed: true, expire_date: Option.Some(1700000000i32), usage_limit: Option.Some(5i32), title: Option.Some("join"), subscription_pricing: Option.None }
+    let raw_inv = bloodmt.messages.export_chat_invite(ax6_peer(42i64), opts)
+    let ri = bloodmt.tl.Reader.new(raw_inv)
+    let qi = bloodmt.tl.decode_MessagesExportChatInvite(mut ri)?
+    assert qi.request_needed && !qi.legacy_revoke_permanent && qi.usage_limit == Option.Some(5i32)
+    match qi.title { .Some(v) => assert ax6_eq(v.view_of(), ax6_str("join").view_of()), .None => assert false }
+    let raw_check = bloodmt.messages.check_chat_invite("abc123")
+    let rc = bloodmt.tl.Reader.new(raw_check)
+    let qc = bloodmt.tl.decode_MessagesCheckChatInvite(mut rc)?
+    assert ax6_eq(qc.hash.view_of(), ax6_str("abc123").view_of())
+    let raw_import = bloodmt.messages.import_chat_invite("abc123")
+    let rim = bloodmt.tl.Reader.new(raw_import)
+    let qim = bloodmt.tl.decode_MessagesImportChatInvite(mut rim)?
+    assert ax6_eq(qim.hash.view_of(), ax6_str("abc123").view_of())
+    let raw_mig = bloodmt.messages.migrate_chat(100i64)
+    let rm = bloodmt.tl.Reader.new(raw_mig)
+    let qm = bloodmt.tl.decode_MessagesMigrateChat(mut rm)?
+    assert qm.chat_id == 100i64
+    let raw_bot = bloodmt.messages.start_bot(ax6_user(99i64), ax6_peer(42i64), 777i64, "ref")
+    let rb = bloodmt.tl.Reader.new(raw_bot)
+    let qb = bloodmt.tl.decode_MessagesStartBot(mut rb)?
+    assert qb.random_id == 777i64 && ax6_eq(qb.start_param.view_of(), ax6_str("ref").view_of())
+    let raw_prev = bloodmt.messages.get_web_page_preview("https://example.com")
+    let rw = bloodmt.tl.Reader.new(raw_prev)
+    let qw = bloodmt.tl.decode_MessagesGetWebPagePreview(mut rw)?
+    assert qw.entities is .None && ax6_eq(qw.message.view_of(), ax6_str("https://example.com").view_of())
+}
+
+test "contact photo and help builders encode fields" {
+    let contacts: Vec<bloodmt.tl.InputPhoneContact> = Vec.new()
+    contacts.push(bloodmt.tl.InputPhoneContact { client_id: 1i64, phone: ax6_str("+100"), first_name: ax6_str("A"), last_name: ax6_str("B"), note: Option.None })
+    let raw = bloodmt.contacts.import_contacts(contacts)
+    let r = bloodmt.tl.Reader.new(raw)
+    let q = bloodmt.tl.decode_ContactsImportContacts(mut r)?
+    assert q.contacts.len() == 1u64 && q.contacts[0].client_id == 1i64
+    let raw_add = bloodmt.contacts.add_contact(ax6_user(42i64), "A", "B", "+100", true)
+    let ra = bloodmt.tl.Reader.new(raw_add)
+    let qa = bloodmt.tl.decode_ContactsAddContact(mut ra)?
+    assert qa.add_phone_privacy_exception && ax6_eq(qa.phone.view_of(), ax6_str("+100").view_of())
+    let raw_acc = bloodmt.contacts.accept_contact(ax6_user(42i64))
+    let rac = bloodmt.tl.Reader.new(raw_acc)
+    let _qac = bloodmt.tl.decode_ContactsAcceptContact(mut rac)?
+    assert rac.remaining() == 0u64
+    let phones: Vec<str> = Vec.new()
+    phones.push("+100")
+    phones.push("+200")
+    let raw_del = bloodmt.contacts.delete_by_phones(phones)
+    let rd = bloodmt.tl.Reader.new(raw_del)
+    let qd = bloodmt.tl.decode_ContactsDeleteByPhones(mut rd)?
+    assert qd.phones.len() == 2u64 && ax6_eq(qd.phones[1].view_of(), ax6_str("+200").view_of())
+    let raw_saved = bloodmt.contacts.get_saved()
+    let rs = bloodmt.tl.Reader.new(raw_saved)
+    let _qs = bloodmt.tl.decode_ContactsGetSaved(mut rs)?
+    assert rs.remaining() == 0u64
+    let raw_phone = bloodmt.contacts.resolve_phone("+100")
+    let rph = bloodmt.tl.Reader.new(raw_phone)
+    let qph = bloodmt.tl.decode_ContactsResolvePhone(mut rph)?
+    assert ax6_eq(qph.phone.view_of(), ax6_str("+100").view_of())
+    let photo_id = bloodmt.tl.InputPhotoUnion.InputPhoto(bloodmt.tl.InputPhoto { id: 5i64, access_hash: 6i64, file_reference: ax6_str("ref") })
+    let raw_upd = bloodmt.photos.update_profile_photo(photo_id, true)
+    let ru = bloodmt.tl.Reader.new(raw_upd)
+    let qu = bloodmt.tl.decode_PhotosUpdateProfilePhoto(mut ru)?
+    assert qu.fallback && qu.bot is .None
+    let raw_upload = bloodmt.photos.upload_profile_photo()
+    let rup = bloodmt.tl.Reader.new(raw_upload)
+    let qup = bloodmt.tl.decode_PhotosUploadProfilePhoto(mut rup)?
+    assert !qup.fallback && qup.file is .None && qup.video is .None
+    let ids: Vec<bloodmt.tl.InputPhotoUnion> = Vec.new()
+    ids.push(photo_id.clone())
+    let raw_delp = bloodmt.photos.delete_photos(ids)
+    let rdp = bloodmt.tl.Reader.new(raw_delp)
+    let qdp = bloodmt.tl.decode_PhotosDeletePhotos(mut rdp)?
+    assert qdp.id.len() == 1u64
+    let raw_user_photos = bloodmt.photos.get_user_photos(ax6_user(42i64), 0i32, 0i64, 10i32)
+    let ruph = bloodmt.tl.Reader.new(raw_user_photos)
+    let quph = bloodmt.tl.decode_PhotosGetUserPhotos(mut ruph)?
+    assert quph.limit == 10i32
+    let copts = bloodmt.photos.UploadContactProfilePhotoOptions { suggest: true, save: false, file: Option.None, video: Option.None, video_start_ts: Option.None, video_emoji_markup: Option.None }
+    let raw_contact_photo = bloodmt.photos.upload_contact_profile_photo(ax6_user(42i64), copts)
+    let rcp = bloodmt.tl.Reader.new(raw_contact_photo)
+    let qcp = bloodmt.tl.decode_PhotosUploadContactProfilePhoto(mut rcp)?
+    assert qcp.suggest && !qcp.save
+    let raw_invite = bloodmt.help.get_invite_text()
+    let ri = bloodmt.tl.Reader.new(raw_invite)
+    let _qi = bloodmt.tl.decode_HelpGetInviteText(mut ri)?
+    assert ri.remaining() == 0u64
+    let raw_recent = bloodmt.help.get_recent_me_urls("ref")
+    let rr = bloodmt.tl.Reader.new(raw_recent)
+    let qr = bloodmt.tl.decode_HelpGetRecentMeUrls(mut rr)?
+    assert ax6_eq(qr.referer.view_of(), ax6_str("ref").view_of())
+    let raw_tos = bloodmt.help.accept_terms_of_service(bloodmt.tl.DataJSON { data: ax6_str("{}") })
+    let rtos = bloodmt.tl.Reader.new(raw_tos)
+    let qtos = bloodmt.tl.decode_HelpAcceptTermsOfService(mut rtos)?
+    assert ax6_eq(qtos.id.data.view_of(), ax6_str("{}").view_of())
+    let raw_deep = bloodmt.help.get_deep_link_info("path")
+    let rdeep = bloodmt.tl.Reader.new(raw_deep)
+    let qdeep = bloodmt.tl.decode_HelpGetDeepLinkInfo(mut rdeep)?
+    assert ax6_eq(qdeep.path.view_of(), ax6_str("path").view_of())
+    let raw_support = bloodmt.help.get_support_name()
+    let rsup = bloodmt.tl.Reader.new(raw_support)
+    let _qsup = bloodmt.tl.decode_HelpGetSupportName(mut rsup)?
+    assert rsup.remaining() == 0u64
+    let raw_countries = bloodmt.help.get_countries_list("en", 7i32)
+    let rco = bloodmt.tl.Reader.new(raw_countries)
+    let qco = bloodmt.tl.decode_HelpGetCountriesList(mut rco)?
+    assert qco.hash == 7i32 && ax6_eq(qco.lang_code.view_of(), ax6_str("en").view_of())
+    let raw_tz = bloodmt.help.get_timezones_list(9i32)
+    let rtz = bloodmt.tl.Reader.new(raw_tz)
+    let qtz = bloodmt.tl.decode_HelpGetTimezonesList(mut rtz)?
+    assert qtz.hash == 9i32
+}
+
+test "closure eight strict decoders reject trailing and truncated bytes" {
+    let w = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpInviteText(bloodmt.tl.HelpInviteText { message: ax6_str("hi") }, mut w)
+    let ok = bloodmt.decode_rpc_help_invite_text(w.buf.view_of())
+    match ok { .Ok(v) => assert ax6_eq(v.message.view_of(), ax6_str("hi").view_of()), .Err(_) => assert false }
+    let trailing = w.buf.clone()
+    trailing.push(0u8)
+    assert bloodmt.decode_rpc_help_invite_text(trailing.view_of()) is .Err { .. }
+    assert bloodmt.decode_rpc_help_invite_text(w.buf[0..2]) is .Err { .. }
+    let w2 = bloodmt.tl.Writer.new()
+    w2.write_u32(0x1cb5c415u32)
+    w2.write_u32(2u32)
+    w2.write_i64(10i64)
+    w2.write_i64(20i64)
+    match bloodmt.decode_rpc_long_vector(w2.buf.view_of()) {
+        .Ok(v) => assert v.len() == 2u64 && v[1] == 20i64,
+        .Err(_) => assert false,
+    }
+    let w3 = bloodmt.tl.Writer.new()
+    w3.write_u32(0x1cb5c415u32)
+    w3.write_u32(1u32)
+    bloodmt.tl.encode_SavedPhoneContact(bloodmt.tl.SavedPhoneContact { phone: ax6_str("+100"), first_name: ax6_str("A"), last_name: ax6_str("B"), date: 1700000000i32 }, mut w3)
+    match bloodmt.decode_rpc_saved_contacts(w3.buf.view_of()) {
+        .Ok(v) => assert v.len() == 1u64 && v[0].date == 1700000000i32,
+        .Err(_) => assert false,
+    }
+    let w4 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_HelpCountriesListNotModified(bloodmt.tl.HelpCountriesListNotModified {}, mut w4)
+    assert bloodmt.decode_rpc_help_countries_list(w4.buf.view_of()) is .Ok { .. }
+    let w5 = bloodmt.tl.Writer.new()
+    bloodmt.tl.encode_PhotosPhotos(bloodmt.tl.PhotosPhotos { photos: Vec.new(), users: Vec.new() }, mut w5)
+    assert bloodmt.decode_rpc_photos_photos(w5.buf.view_of()) is .Ok { .. }
+}

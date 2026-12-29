@@ -4,7 +4,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.26; pinned TL layer 2
 
 ## Done
 
-- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,018 structs / 122 unions/enums at v1.1.0; 1,329 / 152 on current `main`).
+- [x] TL parser/generator (flags/flags2, vectors) and generated codecs for core MTProto and API closure (1,018 structs / 122 unions/enums at v1.1.0; 1,391 / 159 on current `main`).
 - [x] Crypto: AES-256 ECB/IGE/CTR + continuous `CtrStream`, MTProto 2.0 KDF/encrypt/decrypt, RSA/PKCS#1 v1.5/fingerprint, BigInt mod_pow/GCD/Miller-Rabin/Pollard rho/mod_inverse, constant-time compare.
 - [x] Auth: `req_pq_multi`/DH handshake state machine + simulated server vectors, exchange helpers, auth request builders (sendCode/signIn/signUp/resendCode/cancelCode/importBotAuthorization/importAuthorization/exportAuthorization/logOut/resetAuthorizations).
 - [x] Transport: abridged/intermediate/full framing with CRC and incremental stream, `TcpTransport`, obfuscated2 header/streams/`ObfuscatedTransport`, loopback and fault tests.
@@ -64,6 +64,7 @@ Current `main`: **360 tests** (350 in `tests/`, 8 in `tools/`, 1 in `src/`,
 - [x] Difference recovery completeness: `recover_updates` resumes from persisted pts/qts/date/seq with per-batch persistence, account/channel TooLong advances and persists pts (dialog pts), persisted-state validation, `unsafe_rpc_next_step` reconciliation; 264 tests.
 - [x] Multi-DC live suite: opt-in unauthenticated probe across DCs (`parse_live_suite_config`/`run_live_suite`/`suite_summary`/`format_suite_report`, `examples/live_multi_dc.blood` with per-DC report and exit codes), offline harness tests; 263 tests.
 - [x] Entity cache + PeerRef (`bloodmt.peer`): bounded LRU cache with SecureMap indexes, username resolution, persistence/session bundle; 266 tests.
+- [x] TL API closure expansion #8: messages createChat/editChatTitle/editChatPhoto/addChatUser/deleteChatUser/export+check+importChatInvite/migrateChat/startBot/getWebPagePreview, contacts importContacts/addContact/acceptContact/deleteByPhones/getSaved/resolvePhone, photos update+uploadProfilePhoto/deletePhotos/getUserPhotos/uploadContactProfilePhoto, help getInviteText/getRecentMeUrls/acceptTermsOfService/getDeepLinkInfo/getSupportName/getCountriesList/getTimezonesList; 363 tests.
 - [x] TL API closure expansion #7: messages sendMultiMedia/sendReaction/views/reactions-list/read-contents/read-mentions/replies/discussion/pinned/unpin-all/deleteHistory, channels getMessages/readHistory/getParticipant/check+updateUsername/exportMessageLink/deleteHistory/toggleSlowMode, help getCdnConfig/getSupport/getTermsOfServiceUpdate/getAppUpdate plus getNearestDc/getConfig builders; 262 tests.
 - [x] Pluggable session store (`bloodmt.session`): `SessionData` envelope (versioned, SHA-256-checksummed, fail-closed decode) behind memory/file `SessionStore`, `bloodmt1:` string sessions and Telethon string-session interop; 265 tests.
 - [x] IPv6 DC endpoints (`DcEndpoint` on `std.sys.IpAddr`, `connect_addr` plumbing), SOCKS5/HTTP CONNECT proxy transport with fail-closed handshake codecs, MTProxy secret parsing (plain/`dd`/`ee`) and plain/`dd` transport with randomized intermediate framing; 271 tests.

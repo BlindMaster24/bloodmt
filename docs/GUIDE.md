@@ -271,6 +271,12 @@ Strict public decoders (`decode_rpc_updates`, `decode_rpc_messages_messages`, `d
 
 ## 21. Concurrent pooled invoke
 ## 22. Concurrent pooled invoke
+- Basic chats/invites: `bloodmt.messages.create_chat(users, title, ttl_period)`, `edit_chat_title`, `edit_chat_photo`, `add_chat_user`, `delete_chat_user`, `export_chat_invite(peer, options)`, `check_chat_invite(hash)`, `import_chat_invite(hash)`, `migrate_chat(chat_id)`, `start_bot(bot, peer, random_id, start_param)`, `get_web_page_preview(message, entities)`.
+- Contacts: `bloodmt.contacts.import_contacts`, `add_contact`, `accept_contact`, `delete_by_phones`, `get_saved`, `resolve_phone`.
+- Photos: `bloodmt.photos.update_profile_photo`, `upload_profile_photo(options)`, `delete_photos`, `get_user_photos`, `upload_contact_profile_photo(user_id, options)`.
+- Help info: `bloodmt.help.get_invite_text`, `get_recent_me_urls`, `accept_terms_of_service`, `get_deep_link_info`, `get_support_name`, `get_countries_list`, `get_timezones_list`.
+- Typed RPC/decoders for expansion #8 follow the same `Client.rpc_<method>` / `decode_rpc_<result>` naming, including vector results (`decode_rpc_saved_contacts`, `decode_rpc_long_vector`). Closure is now 1,391 structs / 159 unions/enums.
+## 18. Concurrent pooled invoke
 
 `bloodmt.invoke_channel(config)` returns an `InvokeHandle` plus the actor's request channel. Fork `bloodmt.run_invoke_actor(move client, rx, config)` inside a `scope` (connect the client inside the fork — a linear client cannot be captured by `fork`; `rx` is borrowed by the actor and consumed by the owner with `close_drain` after joining it) (needs `std.tasks.Tasks` + `std.sys.Net`, e.g. `PoolTasks` at the root), share the handle with `handle.share()`, and `handle.submit(timestamp_ns, move body)` from any task: it returns a linear `ReplyHandle` whose `wait()` yields exactly one `InvokeOutcome` (`Result`, `RpcError`, `Disconnected`, `NoResponse`, `InvalidRequest`), or a `SubmitError` with the body back when the bounded queue is full or closed. Queued requests are packed into one `msg_container` per batch and correlated by `req_msg_id`, so replies may arrive out of order. Close every handle to stop the actor; it returns an `InvokeActorReport` with batch/request/resolved/disconnected/resent counters.
 

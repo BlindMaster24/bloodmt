@@ -20,7 +20,7 @@ The crypto and network layers are implemented from published specifications and 
 ### TL layer and generator
 - Pinned `schema/api.tl` and `schema/mtproto.tl` with provenance.
 - Deterministic Blood TL parser/generator (`tools/tl_codegen.blood`) supporting flags, flags2, vectors and bare/boxed constructors.
-- Generated codecs for the core MTProto layer and API closure: 1,329 structs and 152 unions/enums under `src/generated/`.
+- Generated codecs for the core MTProto layer and API closure: 1,391 structs and 159 unions/enums under `src/generated/`.
 
 ### Cryptography
 - AES-256 ECB block ops, IGE encrypt/decrypt and CTR mode with one-shot helpers, offset-addressed `ctr_crypt_at` and a continuous `CtrStream`.

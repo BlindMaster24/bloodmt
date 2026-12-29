@@ -37,7 +37,7 @@ src/test/fake_dc, live_probe           deterministic harness, opt-in probe
 
 - Generator parses TL definitions with `flags` and `flags2` bit fields and emits structs, encode/decode functions and union enums for bare/boxed constructors.
 - `src/generated/mtproto.blood` covers the core MTProto types; `src/generated/api.blood` covers the configured API root closure (auth, account, users, help, updates, messages, contacts, channels and upload methods; roots are listed in `tools/tl_codegen.blood`). One root, `help.getNearestDc`, is generated for closure completeness but has no hand-written builder or typed RPC helper yet.
-- Generated counts at v1.1.0: 1,018 structs and 122 unions/enums across both files; current unreleased closure: 1,329 structs and 152 unions/enums.
+- Generated counts at v1.1.0: 1,018 structs and 122 unions/enums across both files; current unreleased closure: 1,391 structs and 159 unions/enums.
 - Generation is deterministic from the pinned schema; never edit generated files by hand.
 
 ## Cryptography
