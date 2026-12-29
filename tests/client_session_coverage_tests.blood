@@ -1,0 +1,214 @@
+namespace bloodmt.tests
+
+priv fn cov_key(seed: u8) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..256u64 { out.push(((seed.to_u64() + i) % 256u64).to_u8()) }
+    out
+}
+
+priv fn cov_extend(mut dst: Vec<u8>, src: Vec<u8>) {
+    for i in 0..src.len() { dst.push(src[i]) }
+}
+
+priv fn cov_zeros(n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for _ in 0..n { out.push(0u8) }
+    out
+}
+
+priv fn cov_envelope(magic: u32, version: u32, count: u32, sections: Vec<u8>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(magic)
+    w.write_u32(version)
+    w.write_u32(count)
+    w.write_fixed(sections)
+    let digest = std.crypto.sha256(w.buf.view_of())
+    w.write_fixed(digest)
+    w.buf
+}
+
+priv fn cov_section(tag: u32, payload: Vec<u8>) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(tag)
+    w.write_u32(payload.len().to_u32())
+    w.write_fixed(payload)
+    w.buf
+}
+
+priv fn cov_pool_section() -> Vec<u8> {
+    let pool = bloodmt.mtproto.SessionPool.new(2i32, 4i32)
+    pool.set_key(2i32, cov_key(3u8))
+    cov_section(1u32, bloodmt.mtproto.encode_pool(pool))
+}
+
+test "dialog paginator validates limit and carries defaults" {
+    assert bloodmt.DialogPaginator.new(0i32) is .None
+    assert bloodmt.DialogPaginator.new(-1i32) is .None
+    assert bloodmt.DialogPaginator.new(101i32) is .None
+    let one = bloodmt.DialogPaginator.new(1i32) ?? return
+    assert one.limit == 1i32 && !one.exclude_pinned && one.folder_id is .None
+    assert one.hash == 0i64 && one.offset_date == 0i32 && one.offset_id == 0i32
+    assert one.fetched == 0u64 && !one.done
+    let full = bloodmt.DialogPaginator.new(100i32, true, Option.Some(7i32)) ?? return
+    assert full.limit == 100i32 && full.exclude_pinned
+    assert full.folder_id == Option.Some(7i32)
+}
+
+test "history paginator validates limit and id bounds" {
+    let peer = bloodmt.tl.InputPeerUnion.InputPeerEmpty(bloodmt.tl.InputPeerEmpty {})
+    assert bloodmt.HistoryPaginator.new(peer, 0i32) is .None
+    assert bloodmt.HistoryPaginator.new(peer, 101i32) is .None
+    assert bloodmt.HistoryPaginator.new(peer, 10i32, -1i32) is .None
+    assert bloodmt.HistoryPaginator.new(peer, 10i32, 0i32, -1i32) is .None
+    let p = bloodmt.HistoryPaginator.new(peer, 100i32, 50i32, 5i32) ?? return
+    assert p.limit == 100i32 && p.max_id == 50i32 && p.min_id == 5i32
+    assert p.offset_id == 0i32 && p.add_offset == 0i32 && p.hash == 0i64
+    assert p.fetched == 0u64 && !p.done
+}
+
+test "typed rpc outcome maps every raw outcome" {
+    assert bloodmt.typed_rpc_outcome(Option.None) == .Err(.NoResponse)
+    let payload: Vec<u8> = [1u8, 2u8, 3u8]
+    assert bloodmt.typed_rpc_outcome(Option.Some(Result.Ok(payload.clone()))) == .Ok(payload)
+    let err = bloodmt.mtproto.RpcCallError { code: 420i32, message: "FLOOD_WAIT_9" }
+    match bloodmt.typed_rpc_outcome(Option.Some(Result.Err(err))) {
+        .Err(.RpcError { error }) => assert error.code == 420i32 && error.message == "FLOOD_WAIT_9",
+        _ => assert false,
+    }
+    let empty: Vec<u8> = Vec.new()
+    assert bloodmt.typed_rpc_outcome(Option.Some(Result.Ok(empty))) is .Ok(_)
+}
+
+test "session data defaults and pool-only envelope roundtrip" {
+    let bare = bloodmt.session.SessionData.new(2i32, 4i32)
+    assert bare.pool.main_dc == 2i32 && bare.pool.media_dc == 4i32
+    assert bare.home is .None && bare.session is .None && bare.updates is .None
+    let back = bloodmt.session.decode_data(bloodmt.session.encode_data(bare)) ?? return
+    assert back.pool.main_dc == 2i32 && back.home is .None
+    assert back.session is .None && back.updates is .None
+    let text = bloodmt.session.export_string(bloodmt.session.SessionData.new(1i32, 1i32))
+    assert bloodmt.session.import_string(text) is .Some(_)
+    // Padded or whitespace-wrapped strings are not canonical.
+    let padded = text.clone()
+    padded.push("=")
+    assert bloodmt.session.import_string(padded) is .None
+    let wrapped = " "
+    wrapped.push(text)
+    assert bloodmt.session.import_string(wrapped) is .None
+}
+
+test "session envelope rejects structurally invalid checksummed payloads" {
+    let pool = cov_pool_section()
+    // Unknown section tag, duplicate pool, missing pool, bad count.
+    let unknown = pool.clone()
+    cov_extend(mut unknown, cov_section(9u32, [1u8]))
+    assert bloodmt.session.decode_data(cov_envelope(0x424C4D54u32, 1u32, 2u32, unknown)) is .None
+    let dup = pool.clone()
+    cov_extend(mut dup, pool.clone())
+    assert bloodmt.session.decode_data(cov_envelope(0x424C4D54u32, 1u32, 2u32, dup)) is .None
+    assert bloodmt.session.decode_data(cov_envelope(0x424C4D54u32, 1u32, 1u32, cov_section(2u32, cov_zeros(12u64)))) is .None
+    assert bloodmt.session.decode_data(cov_envelope(0x424C4D54u32, 1u32, 0u32, Vec.new())) is .None
+    assert bloodmt.session.decode_data(cov_envelope(0x424C4D54u32, 1u32, 9u32, pool.clone())) is .None
+    // Bad magic / version even with a valid checksum.
+    assert bloodmt.session.decode_data(cov_envelope(0xDEADBEEFu32, 1u32, 1u32, pool.clone())) is .None
+    assert bloodmt.session.decode_data(cov_envelope(0x424C4D54u32, 2u32, 1u32, pool.clone())) is .None
+    // Section length beyond the envelope body.
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(1u32)
+    w.write_u32(9999u32)
+    assert bloodmt.session.decode_data(cov_envelope(0x424C4D54u32, 1u32, 1u32, w.buf)) is .None
+    // Trailing bytes inside the checksummed body.
+    let trail = pool.clone()
+    trail.push(0u8)
+    assert bloodmt.session.decode_data(cov_envelope(0x424C4D54u32, 1u32, 1u32, trail)) is .None
+}
+
+test "session envelope roundtrips ipv6 home and rejects invalid homes" {
+    let pool = bloodmt.mtproto.SessionPool.new(2i32, 2i32)
+    pool.set_key(2i32, cov_key(5u8))
+    let home = bloodmt.mtproto.DcEndpoint.v6(2i32, std.sys.Ipv6Addr { hi: 0x20010DB800000000u64, lo: 1u64 }, 443u16)
+    let data = bloodmt.session.SessionData { pool, home }
+    let back = bloodmt.session.decode_data(bloodmt.session.encode_data(data)) ?? return
+    let back_home = back.home ?? return
+    assert back_home.is_ipv6() && back_home.port == 443u16 && back_home.dc_id == 2i32
+    // Telethon strings are IPv4-only.
+    assert bloodmt.session.export_telethon_string(back) is .None
+    // Struct-literal homes bypassing the validated constructors fail decode.
+    let bad_port = bloodmt.session.SessionData {
+        pool: bloodmt.mtproto.SessionPool.new(2i32, 2i32),
+        home: Option.Some(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.from_bits(0x5BB6016Eu32)), port: 0u16 }),
+    }
+    assert bloodmt.session.decode_data(bloodmt.session.encode_data(bad_port)) is .None
+    let bad_addr = bloodmt.session.SessionData {
+        pool: bloodmt.mtproto.SessionPool.new(2i32, 2i32),
+        home: Option.Some(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.from_bits(0u32)), port: 443u16 }),
+    }
+    assert bloodmt.session.decode_data(bloodmt.session.encode_data(bad_addr)) is .None
+    let bad_dc = bloodmt.session.SessionData {
+        pool: bloodmt.mtproto.SessionPool.new(2i32, 2i32),
+        home: Option.Some(bloodmt.mtproto.DcEndpoint { dc_id: 0i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.from_bits(0x5BB6016Eu32)), port: 443u16 }),
+    }
+    assert bloodmt.session.decode_data(bloodmt.session.encode_data(bad_dc)) is .None
+}
+
+priv fn cov_telethon(dc: u8, addr: u32, port: u16, key: Vec<u8>) -> str {
+    let raw: Vec<u8> = Vec.new()
+    raw.push(dc)
+    raw.push(((addr >> 24u32) & 0xFFu32).to_u8())
+    raw.push(((addr >> 16u32) & 0xFFu32).to_u8())
+    raw.push(((addr >> 8u32) & 0xFFu32).to_u8())
+    raw.push((addr & 0xFFu32).to_u8())
+    raw.push(((port.to_u32() >> 8u32) & 0xFFu32).to_u8())
+    raw.push((port.to_u32() & 0xFFu32).to_u8())
+    cov_extend(mut raw, key)
+    let out = "1"
+    out.push(std.enc.base64_str(raw, .Url))
+    out
+}
+
+test "telethon string import rejects invalid fields" {
+    let key = cov_key(9u8)
+    assert bloodmt.session.import_telethon_string(cov_telethon(2u8, 0x5BB6016Eu32, 443u16, key.clone())) is .Some(_)
+    assert bloodmt.session.import_telethon_string(cov_telethon(0u8, 0x5BB6016Eu32, 443u16, key.clone())) is .None
+    assert bloodmt.session.import_telethon_string(cov_telethon(2u8, 0u32, 443u16, key.clone())) is .None
+    assert bloodmt.session.import_telethon_string(cov_telethon(2u8, 0x5BB6016Eu32, 0u16, key.clone())) is .None
+    let zero_key: Vec<u8> = Vec.new()
+    for _ in 0..256u64 { zero_key.push(0u8) }
+    assert bloodmt.session.import_telethon_string(cov_telethon(2u8, 0x5BB6016Eu32, 443u16, zero_key)) is .None
+    // Export rejects out-of-range dc, short key and unspecified address.
+    let pool = bloodmt.mtproto.SessionPool.new(300i32, 300i32)
+    pool.set_key(300i32, key.clone())
+    let big_dc = bloodmt.session.SessionData { pool, home: bloodmt.mtproto.DcEndpoint.v4(300i32, 0x5BB6016Eu32, 443u16) }
+    assert bloodmt.session.export_telethon_string(big_dc) is .None
+    let pool2 = bloodmt.mtproto.SessionPool.new(2i32, 2i32)
+    pool2.set_key(2i32, [1u8, 2u8, 3u8])
+    let short_key = bloodmt.session.SessionData { pool: pool2, home: bloodmt.mtproto.DcEndpoint.v4(2i32, 0x5BB6016Eu32, 443u16) }
+    assert bloodmt.session.export_telethon_string(short_key) is .None
+    let pool3 = bloodmt.mtproto.SessionPool.new(2i32, 2i32)
+    pool3.set_key(2i32, key)
+    let zero_addr = bloodmt.session.SessionData {
+        pool: pool3,
+        home: Option.Some(bloodmt.mtproto.DcEndpoint { dc_id: 2i32, ip: std.sys.IpAddr.V4(std.sys.Ipv4Addr.from_bits(0u32)), port: 443u16 }),
+    }
+    assert bloodmt.session.export_telethon_string(zero_addr) is .None
+}
+
+test "session stores overwrite and clear missing entries" {
+    provide { std.sys.MemFs } {
+        let mem = bloodmt.session.SessionStore.memory()
+        mem.clear()?
+        mem.save(bloodmt.session.SessionData.new(2i32, 4i32))?
+        mem.save(bloodmt.session.SessionData.new(5i32, 5i32))?
+        let loaded = mem.load()? ?? return
+        assert loaded.pool.main_dc == 5i32
+        let file = bloodmt.session.SessionStore.file("/cov-session.bloodmt")
+        file.clear()?
+        file.save(bloodmt.session.SessionData.new(2i32, 4i32))?
+        file.save(bloodmt.session.SessionData.new(3i32, 3i32))?
+        let from_file = file.load()? ?? return
+        assert from_file.pool.main_dc == 3i32
+        file.clear()?
+        file.clear()?
+        assert file.load()? is .None
+    }
+}

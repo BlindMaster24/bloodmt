@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Crypto audit: server-direction MTProto `msg_key` now uses `auth_key[96..128]` (was the client slice, breaking server-message authentication against real servers); `msg_key` takes a `client` direction parameter. DH handshake validation now requires a 2048-bit safe prime and a valid generator, and the derived auth_key is padded to exactly 256 bytes. Telegram RSA rejects blocks at/above the modulus and exponents <= 1; SRP server verification rejects client `A` outside `(1, p)`; `mod_pow` rejects negative exponents and non-positive moduli and normalizes negative bases; `CtrStream.new` rejects non-32-byte keys at construction. Six regression tests in `tests/crypto_audit_tests.blood`; handshake test vectors regenerated on a real safe prime.
 ### Security
 - Removed `Show` derives from secret-bearing auth types (`AuthOutcome`, `AuthSentCodeInfo`, QR login state/event/action/outcome) so tokens and phone-code hashes cannot leak into logs; `decode_pool` now rejects non-positive DC ids, non-256-byte keys and duplicate DC entries.
+### Fixed
+- Telethon string-session import/export now reject the unspecified IPv4 address (0.0.0.0), matching `DcEndpoint.v4` validation; client/session coverage tests added for paginator validation, `typed_rpc_outcome` mapping, structurally invalid checksummed session envelopes, IPv6 home roundtrip and store overwrite/clear semantics (8 tests).
 
 ### Added
 - Examples `session_string` (offline `bloodmt1:`/Telethon string-session roundtrip + memory store) and `peer_cache` (offline entity-cache username lookup and packed peer ids), each with a test; examples index layer corrected to 238.
