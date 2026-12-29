@@ -1,0 +1,475 @@
+namespace bloodmt.tests
+
+priv fn ec_key() -> std.crypto.SipKey {
+    std.crypto.SipKey.from_bytes([1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8])
+}
+
+priv fn ec_cache(limit: u64 = 5000u64) -> bloodmt.peer.EntityCache {
+    bloodmt.peer.EntityCache.with_key(ec_key(), limit)
+}
+
+priv fn ec_user(id: i64, access_hash: i64, username: Option<str> = Option.None, bot: bool = false, is_self: bool = false, min: bool = false) -> bloodmt.tl.UserUnion {
+    let username_bytes: Option<Vec<u8>> = match username {
+        .Some(s) => Option.Some(std.bytes.of_str(s)),
+        .None => Option.None,
+    }
+    let usernames: Option<Vec<bloodmt.tl.Username>> = Option.None
+    bloodmt.tl.UserUnion.User(bloodmt.tl.User {
+        self_: is_self,
+        contact: false,
+        mutual_contact: false,
+        deleted: false,
+        bot: bot,
+        bot_chat_history: false,
+        bot_nochats: false,
+        verified: false,
+        restricted: false,
+        min: min,
+        bot_inline_geo: false,
+        support: false,
+        scam: false,
+        apply_min_photo: false,
+        fake: false,
+        bot_attach_menu: false,
+        premium: false,
+        attach_menu_enabled: false,
+        bot_can_edit: false,
+        close_friend: false,
+        stories_hidden: false,
+        stories_unavailable: false,
+        contact_require_premium: false,
+        bot_business: false,
+        bot_has_main_app: false,
+        bot_forum_view: false,
+        bot_forum_can_manage_topics: false,
+        bot_can_manage_bots: false,
+        bot_guestchat: false,
+        bot_guard: false,
+        bot_forum_sidebar: false,
+        id: id,
+        access_hash: Option.Some(access_hash),
+        first_name: Option.None,
+        last_name: Option.None,
+        username: username_bytes.clone(),
+        phone: Option.None,
+        photo: Option.None,
+        status: Option.None,
+        bot_info_version: Option.None,
+        restriction_reason: Option.None,
+        bot_inline_placeholder: Option.None,
+        lang_code: Option.None,
+        emoji_status: Option.None,
+        usernames: usernames.clone(),
+        stories_max_id: Option.None,
+        color: Option.None,
+        profile_color: Option.None,
+        bot_active_users: Option.None,
+        bot_verification_icon: Option.None,
+        send_paid_messages_stars: Option.None,
+        linked_community_id: Option.None,
+    })
+}
+
+priv fn ec_channel(id: i64, access_hash: i64, username: Option<str> = Option.None, broadcast: bool = true, megagroup: bool = false, min: bool = false) -> bloodmt.tl.ChatUnion {
+    let username_bytes: Option<Vec<u8>> = match username {
+        .Some(s) => Option.Some(std.bytes.of_str(s)),
+        .None => Option.None,
+    }
+    let usernames: Option<Vec<bloodmt.tl.Username>> = Option.None
+    bloodmt.tl.ChatUnion.Channel(bloodmt.tl.Channel {
+        creator: false,
+        left: false,
+        broadcast: broadcast,
+        verified: false,
+        megagroup: megagroup,
+        restricted: false,
+        signatures: false,
+        min: min,
+        scam: false,
+        has_link: false,
+        has_geo: false,
+        slowmode_enabled: false,
+        call_active: false,
+        call_not_empty: false,
+        fake: false,
+        gigagroup: false,
+        noforwards: false,
+        join_to_send: false,
+        join_request: false,
+        forum: false,
+        stories_hidden: false,
+        stories_hidden_min: false,
+        stories_unavailable: false,
+        signature_profiles: false,
+        autotranslation: false,
+        broadcast_messages_allowed: false,
+        monoforum: false,
+        forum_tabs: false,
+        in_news: false,
+        forum_sidebar: false,
+        id: id,
+        access_hash: Option.Some(access_hash),
+        title: std.bytes.of_str("Title"),
+        username: username_bytes.clone(),
+        photo: bloodmt.tl.ChatPhotoUnion.ChatPhotoEmpty(bloodmt.tl.ChatPhotoEmpty {}),
+        date: 0i32,
+        restriction_reason: Option.None,
+        admin_rights: Option.None,
+        banned_rights: Option.None,
+        default_banned_rights: Option.None,
+        participants_count: Option.None,
+        usernames: usernames.clone(),
+        stories_max_id: Option.None,
+        color: Option.None,
+        profile_color: Option.None,
+        emoji_status: Option.None,
+        level: Option.None,
+        subscription_until_date: Option.None,
+        bot_verification_icon: Option.None,
+        send_paid_messages_stars: Option.None,
+        linked_monoforum_id: Option.None,
+        linked_community_id: Option.None,
+        pinned_msg_id: Option.None,
+    })
+}
+
+priv fn ec_chat(id: i64) -> bloodmt.tl.ChatUnion {
+    bloodmt.tl.ChatUnion.Chat(bloodmt.tl.Chat {
+        creator: false,
+        left: false,
+        deactivated: false,
+        call_active: false,
+        call_not_empty: false,
+        noforwards: false,
+        id: id,
+        title: std.bytes.of_str("Group"),
+        photo: bloodmt.tl.ChatPhotoUnion.ChatPhotoEmpty(bloodmt.tl.ChatPhotoEmpty {}),
+        participants_count: 3i32,
+        date: 0i32,
+        version_: 1i32,
+        migrated_to: Option.None,
+        admin_rights: Option.None,
+        default_banned_rights: Option.None,
+    })
+}
+
+test "peer id packs and unpacks bot api dialog ids" {
+    let user = bloodmt.peer.PeerId.user(42i64)
+    assert user.packed() == 42i64
+    let chat = bloodmt.peer.PeerId.chat(42i64)
+    assert chat.packed() == -42i64
+    let channel = bloodmt.peer.PeerId.channel(42i64)
+    assert channel.packed() == -1000000000042i64
+    match bloodmt.peer.PeerId.from_packed(42i64) {
+        .Some(p) => assert p.kind is .User && p.id == 42i64,
+        .None => assert false,
+    }
+    match bloodmt.peer.PeerId.from_packed(-42i64) {
+        .Some(p) => assert p.kind is .Chat && p.id == 42i64,
+        .None => assert false,
+    }
+    match bloodmt.peer.PeerId.from_packed(-1000000000042i64) {
+        .Some(p) => assert p.kind is .Channel && p.id == 42i64,
+        .None => assert false,
+    }
+    assert bloodmt.peer.PeerId.from_packed(0i64) is .None
+    assert bloodmt.peer.PeerId.from_packed(-1000000000000i64) is .None
+}
+
+test "entity cache fills from users and chats and resolves input peers" {
+    let cache = ec_cache()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    users.push(ec_user(42i64, 1001i64, Option.Some("AliceUser")))
+    users.push(ec_user(43i64, 1002i64, Option.None, true))
+    users.push(bloodmt.tl.UserUnion.UserEmpty(bloodmt.tl.UserEmpty { id: 44i64 }))
+    users.push(ec_user(45i64, 1003i64, Option.None, false, false, true))
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    chats.push(ec_channel(111i64, 2001i64, Option.Some("NewsChan")))
+    chats.push(ec_chat(222i64))
+    chats.push(bloodmt.tl.ChatUnion.ChatEmpty(bloodmt.tl.ChatEmpty { id: 333i64 }))
+    let added = cache.extend(users, chats)
+    assert added == 4u64
+    assert cache.len() == 4u64
+    match cache.input_peer(bloodmt.peer.PeerId.user(42i64)) {
+        .Some(.InputPeerUser(u)) => assert u.user_id == 42i64 && u.access_hash == 1001i64,
+        _ => assert false,
+    }
+    match cache.input_peer_by_username("@aliceuser") {
+        .Some(.InputPeerUser(u)) => assert u.user_id == 42i64 && u.access_hash == 1001i64,
+        _ => assert false,
+    }
+    match cache.input_peer_by_username("NEWSCHAN") {
+        .Some(.InputPeerChannel(c)) => assert c.channel_id == 111i64 && c.access_hash == 2001i64,
+        _ => assert false,
+    }
+    match cache.input_peer(bloodmt.peer.PeerId.chat(222i64)) {
+        .Some(.InputPeerChat(c)) => assert c.chat_id == 222i64,
+        _ => assert false,
+    }
+    assert cache.input_peer(bloodmt.peer.PeerId.user(45i64)) is .None
+    assert cache.input_peer(bloodmt.peer.PeerId.user(999i64)) is .None
+    match cache.peek(bloodmt.peer.PeerId.user(43i64)) {
+        .Some(info) => assert info.bot && !info.is_self,
+        .None => assert false,
+    }
+    match cache.peek(bloodmt.peer.PeerId.channel(111i64)) {
+        .Some(info) => assert info.broadcast && !info.megagroup && info.title == Option.Some("Title"),
+        .None => assert false,
+    }
+}
+
+test "entity cache extend from updates and resolved peer" {
+    let cache = ec_cache()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    users.push(ec_user(7i64, 700i64, Option.Some("seven_user"), false, true))
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    chats.push(ec_channel(8i64, 800i64))
+    let updates: Vec<bloodmt.tl.UpdateUnion> = Vec.new()
+    let added = cache.extend_from_updates(bloodmt.tl.UpdatesUnion.Updates(bloodmt.tl.Updates {
+        updates,
+        users: users.clone(),
+        chats: chats.clone(),
+        date: 100i32,
+        seq: 1i32,
+    }))
+    assert added == 2u64
+    match cache.self_ref() {
+        .Some(r) => assert r.id.id == 7i64 && r.access_hash == 700i64,
+        .None => assert false,
+    }
+    match cache.input_peer(bloodmt.peer.PeerId.user(7i64)) {
+        .Some(.InputPeerSelf(_)) => assert true,
+        _ => assert false,
+    }
+    let resolved = bloodmt.tl.ContactsResolvedPeer {
+        peer: bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: 8i64 }),
+        chats,
+        users,
+    }
+    match cache.extend_from_resolved(resolved) {
+        .Some(r) => {
+            assert r.id.kind is .Channel && r.id.id == 8i64 && r.access_hash == 800i64
+            match r.input_channel() {
+                .Some(.InputChannel(c)) => assert c.channel_id == 8i64 && c.access_hash == 800i64,
+                _ => assert false,
+            }
+            assert r.input_user() is .None
+        }
+        .None => assert false,
+    }
+}
+
+test "entity cache eviction keeps self and pinned channels" {
+    let cache = ec_cache(3u64)
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    users.push(ec_user(1i64, 10i64, Option.None, false, true))
+    users.push(ec_user(2i64, 20i64))
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    chats.push(ec_channel(9i64, 90i64))
+    cache.extend(users, chats)
+    cache.pin(bloodmt.peer.PeerId.channel(9i64))
+    let more: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    more.push(ec_user(3i64, 30i64))
+    more.push(ec_user(4i64, 40i64))
+    more.push(ec_user(5i64, 50i64))
+    let no_chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    cache.extend(more, no_chats)
+    assert cache.len() == 3u64
+    assert cache.contains(bloodmt.peer.PeerId.user(1i64))
+    assert cache.contains(bloodmt.peer.PeerId.channel(9i64))
+    assert cache.contains(bloodmt.peer.PeerId.user(5i64))
+    assert !cache.contains(bloodmt.peer.PeerId.user(2i64))
+    assert !cache.contains(bloodmt.peer.PeerId.user(3i64))
+    assert !cache.contains(bloodmt.peer.PeerId.user(4i64))
+}
+
+test "entity cache username index follows updates and forget" {
+    let cache = ec_cache()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    users.push(ec_user(42i64, 1001i64, Option.Some("old_name")))
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    cache.extend(users, chats.clone())
+    assert cache.peer_ref_by_username("old_name") is .Some { .. }
+    let renamed: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    renamed.push(ec_user(42i64, 1009i64, Option.Some("new_name")))
+    cache.extend(renamed, chats)
+    assert cache.peer_ref_by_username("old_name") is .None
+    match cache.peer_ref_by_username("@New_Name") {
+        .Some(r) => assert r.access_hash == 1009i64,
+        .None => assert false,
+    }
+    assert cache.forget(bloodmt.peer.PeerId.user(42i64))
+    assert cache.peer_ref_by_username("new_name") is .None
+    assert !cache.forget(bloodmt.peer.PeerId.user(42i64))
+}
+
+test "entity cache serialization round trips deterministically" {
+    let cache = ec_cache(100u64)
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    users.push(ec_user(42i64, 1001i64, Option.Some("AliceUser")))
+    users.push(ec_user(7i64, 700i64, Option.None, false, true))
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    chats.push(ec_channel(111i64, 2001i64, Option.Some("NewsChan"), false, true))
+    chats.push(ec_chat(222i64))
+    cache.extend(users, chats)
+    cache.pin(bloodmt.peer.PeerId.channel(111i64))
+    let encoded = bloodmt.peer.encode_entity_cache(cache)
+    let encoded_again = bloodmt.peer.encode_entity_cache(cache)
+    assert encoded == encoded_again
+    let restored = match bloodmt.peer.decode_entity_cache_with_key(ec_key(), encoded.view_of()) {
+        .Some(c) => c,
+        .None => return,
+    }
+    assert restored.len() == 4u64
+    assert restored.limit == 100u64
+    match restored.input_peer_by_username("aliceuser") {
+        .Some(.InputPeerUser(u)) => assert u.access_hash == 1001i64,
+        _ => assert false,
+    }
+    match restored.peek(bloodmt.peer.PeerId.channel(111i64)) {
+        .Some(info) => assert info.megagroup && !info.broadcast,
+        .None => assert false,
+    }
+    match restored.self_ref() {
+        .Some(r) => assert r.id.id == 7i64,
+        .None => assert false,
+    }
+    assert restored.is_pinned(bloodmt.peer.PeerId.channel(111i64))
+    let truncated = encoded.slice(0u64, encoded.len() - 1u64)
+    assert bloodmt.peer.decode_entity_cache_with_key(ec_key(), truncated.view_of()) is .None
+    let garbage: Vec<u8> = Vec.new()
+    garbage.push(1u8)
+    garbage.push(2u8)
+    garbage.push(3u8)
+    assert bloodmt.peer.decode_entity_cache_with_key(ec_key(), garbage.view_of()) is .None
+}
+
+test "session bundle embeds existing session state and entities" {
+    let auth: Vec<u8> = Vec.new()
+    for i in 0..256u64 { auth.push((i % 251u64).to_u8()) }
+    let session = bloodmt.mtproto.Session {
+        auth_key: auth,
+        session_id: 900i64,
+        salt: 17i64,
+        msg_state: bloodmt.mtproto.MsgState { last_msg_id: 12345u64, sequence: 3u32, time_offset_seconds: -5i64 },
+        padding_seed: 9u8,
+        pending_acks: Vec.new(),
+    }
+    let cache = ec_cache()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    chats.push(ec_channel(111i64, 2001i64, Option.Some("NewsChan")))
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    cache.extend(users, chats)
+    let bundle = bloodmt.peer.encode_session_bundle(session, cache)
+    match bloodmt.peer.decode_session_bundle_with_key(ec_key(), bundle.view_of()) {
+        .Some((restored_session, restored_cache)) => {
+            assert restored_session.session_id == 900i64 && restored_session.salt == 17i64
+            assert restored_session.msg_state.last_msg_id == 12345u64
+            match restored_cache.input_peer(bloodmt.peer.PeerId.channel(111i64)) {
+                .Some(.InputPeerChannel(c)) => assert c.access_hash == 2001i64,
+                _ => assert false,
+            }
+        }
+        .None => assert false,
+    }
+}
+
+priv fn ec_serve_resolve(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } {
+    try {
+        let conn = dc.accept(0xE1u8)?
+        defer conn.close()
+        let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+        let r = bloodmt.tl.Reader.new(req.body.clone())
+        let q = bloodmt.tl.decode_ContactsResolveUsername(mut r)?
+        if r.remaining() != 0u64 { return false }
+        let name_ok = try { std.text.from_utf8(q.username)? == "newschan" } catch { std.Malformed { .. } => false }
+        if !name_ok { return false }
+        let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+        let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+        chats.push(ec_channel(111i64, 2001i64, Option.Some("NewsChan")))
+        let w = bloodmt.tl.Writer.new()
+        bloodmt.tl.encode_ContactsResolvedPeer(bloodmt.tl.ContactsResolvedPeer {
+            peer: bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: 111i64 }),
+            chats,
+            users,
+        }, mut w)
+        conn.send_rpc_result(req.message_id, w.buf.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "username resolution uses cache then network then cache over FakeDc" {
+    provide { std.sys.Net.Live, std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(77u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 900i64, 17i64)?
+        defer dc.close()
+        let client = bloodmt.Client.connect(0x7f000001u32, dc.port, auth.clone(), 900i64, 17i64, 0i64)?
+        defer client.close()
+        let cache = ec_cache()
+        let ts = 1_700_000_000_000_000_000u64
+        let ok = scope {
+            let srv = fork { ec_serve_resolve(dc) }
+            errdefer srv.cancel()
+            let first = bloodmt.peer.resolve_username_cached(mut client, ts, mut cache, "@NewsChan")?
+            match first {
+                .Ok(.Some(r)) => assert r.id.kind is .Channel && r.id.id == 111i64 && r.access_hash == 2001i64,
+                _ => assert false,
+            }
+            assert cache.len() == 1u64
+            let second = bloodmt.peer.resolve_username_cached(mut client, ts, mut cache, "newschan")?
+            match second {
+                .Ok(.Some(r)) => assert r.access_hash == 2001i64,
+                _ => assert false,
+            }
+            srv.join_ok()
+        }
+        assert ok
+    }
+}
+
+test "channel difference after restart uses access hash from restored cache" {
+    let cache = ec_cache()
+    let users: Vec<bloodmt.tl.UserUnion> = Vec.new()
+    let chats: Vec<bloodmt.tl.ChatUnion> = Vec.new()
+    chats.push(ec_channel(111i64, 2001i64, Option.Some("NewsChan")))
+    cache.extend(users, chats)
+    let runtime = bloodmt.updates.empty_updates_runtime()
+    runtime.set_channel_state(bloodmt.updates.ChannelUpdatesState { channel_id: 111i64, pts: 55i32, timeout: Option.None })
+    let cache_bytes = bloodmt.peer.encode_entity_cache(cache)
+    let runtime_bytes = bloodmt.updates.encode_updates_runtime(runtime)
+    let restored_cache = match bloodmt.peer.decode_entity_cache_with_key(ec_key(), cache_bytes.view_of()) {
+        .Some(c) => c,
+        .None => return,
+    }
+    let restored_runtime = match bloodmt.updates.decode_updates_runtime(runtime_bytes.view_of()) {
+        .Some(rt) => rt,
+        .None => return,
+    }
+    let state = match restored_runtime.channel_state(111i64) {
+        .Some(s) => s,
+        .None => return,
+    }
+    let peer = match restored_cache.peer_ref(bloodmt.peer.PeerId.channel(state.channel_id)) {
+        .Some(r) => r,
+        .None => return,
+    }
+    let input_channel = match peer.input_channel() {
+        .Some(c) => c,
+        .None => return,
+    }
+    let filter = bloodmt.tl.ChannelMessagesFilterUnion.ChannelMessagesFilterEmpty(bloodmt.tl.ChannelMessagesFilterEmpty {})
+    let body = match bloodmt.updates.get_channel_difference(input_channel, filter, state.pts, 100i32) {
+        .Some(b) => b,
+        .None => return,
+    }
+    let r = bloodmt.tl.Reader.new(body)
+    let req = bloodmt.tl.decode_UpdatesGetChannelDifference(mut r)?
+    assert req.pts == 55i32 && r.remaining() == 0u64
+    match req.channel {
+        .InputChannel(c) => assert c.channel_id == 111i64 && c.access_hash == 2001i64,
+        _ => assert false,
+    }
+}

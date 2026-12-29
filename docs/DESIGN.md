@@ -112,3 +112,7 @@ src/test/fake_dc, live_probe           deterministic harness, opt-in probe
 ## Live test-DC probe safety
 
 `bloodmt.live.parse_live_config` requires the literal flag `"1"` before any network work; all other values return `Disabled`. Configuration is pure and field-validated. `probe_live_test_dc` only performs the unauthenticated auth-key handshake and `help.getConfig`, handles one salt retry, and returns structured results; deterministic timestamp-derived nonces mean the probe key is for test diagnostics only, never production accounts. `examples/live_test_dc.blood` defaults to an offline disabled notice.
+
+## Entity cache design
+
+`src/peer.blood` (`bloodmt.peer`) follows Telethon/grammers entity addressing as a design reference, with Blood-idiomatic deviations: the cache is explicit caller-owned state (no ambient client field or shared mutability), filling goes through one pure funnel (`extend`/`extend_from_updates`/`extend_from_resolved`) instead of auto-caching inside every RPC, and freshness is an explicit choice (`resolve_username_cached` vs `resolve_username_fresh`) rather than two differently-named lookup methods. Indexes use `std.SecureMap` because ids/usernames are server-controlled (HashDoS); eviction is bounded LRU with self and pinned (update-state) channels exempt, matching Telethon flush semantics without a session database. Persistence reuses the session binary style and can bundle the unchanged session-state bytes, instead of a SQLite entity table.

@@ -520,3 +520,30 @@ let blocked_body = bloodmt.contacts.block(peer, false)
 let app_cfg_body = bloodmt.help.get_app_config(0i32)
 // Paired typed RPC helpers: client.rpc_channels_get_full_channel, rpc_account_get_authorizations, ...
 ```
+
+## Address peers by username with the entity cache
+
+```blood
+let cache = bloodmt.peer.EntityCache.new()?
+// Feed every entity-bearing payload through the funnel:
+cache.extend_from_updates(updates)
+cache.extend(users, chats)
+
+// Cache-first username resolution (no RPC on a hit):
+let resolved = bloodmt.peer.resolve_username_cached(mut client, timestamp_ns, mut cache, "@durov")?
+match resolved {
+    .Ok(.Some(peer_ref)) => {
+        let peer = peer_ref.input_peer()
+        // client.send_text_message(timestamp_ns, peer, "hello", random_id)?
+    }
+    _ => {}
+}
+
+// Persist addressing state next to the session and restore after restart:
+bloodmt.peer.save_entity_cache_file("entities.bin", cache)?
+let restored = bloodmt.peer.load_entity_cache_file("entities.bin")?
+// Or one bundle file with the existing session state embedded unchanged:
+let bundle = bloodmt.peer.encode_session_bundle(session, cache)
+```
+
+Pin channels that have persisted update state (`cache.set_pinned_channels(channel_ids)`) so eviction never drops the access hash needed for `updates.getChannelDifference` after a restart.

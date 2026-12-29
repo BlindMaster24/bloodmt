@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Entity cache and peer addressing in `bloodmt.peer`: `PeerId` (Bot API dialog-id packing), `PeerRef` conversions to `InputPeer`/`InputUser`/`InputChannel`, `PeerInfo`, and a bounded LRU `EntityCache` (default limit 5000, `std.SecureMap` HashDoS-safe indexes, self/pinned eviction protection) filled via `extend`/`extend_from_updates`/`extend_from_resolved` with empty/`min` constructors skipped. Username lookup and cache-first/fresh `resolve_username_cached`/`resolve_username_fresh`, deterministic strict binary persistence plus a session bundle embedding the unchanged session-state format.
 - Telegram SRP-6a password helpers in `bloodmt.crypto`: `srp_sh`, `srp_ph1`, `srp_ph2`, `srp_generator_ok`, `srp_is_safe_prime`, `srp_validate_params`, `srp_verifier` and `srp_compute_proof` producing 256-byte `A` and `M1`.
 - `auth.checkPassword` TL builder and `bloodmt.auth` password helpers: `parse_account_password`, `password_verifier` and `check_password_request`; generated API closure now includes `auth.checkPassword`.
 - Updates difference support: `bloodmt.updates.apply_difference` decodes `updates.differenceEmpty/Difference/DifferenceSlice/DifferenceTooLong`, plus `fetch_difference_once` and `run_difference_loop` over `bloodmt.Client`.

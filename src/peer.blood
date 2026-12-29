@@ -1,0 +1,777 @@
+/// Entity cache and peer addressing (`PeerId`/`PeerRef`/`PeerInfo`).
+///
+/// Design reference: Telethon's two-tier entity cache and grammers'
+/// PeerRef/PeerMap, adapted to Blood idioms: explicit state owned by the
+/// caller, pure transforms, I/O at the edges, no ambient shared mutability.
+/// Intentional deviations are recorded in `docs/DESIGN.md`.
+namespace bloodmt.peer
+
+/// Kind of a Telegram peer.
+@derive(std.Show, std.Eq)
+pub enum PeerKind {
+    User,
+    Chat,
+    Channel,
+}
+
+/// A peer identity without an access hash: kind plus bare id.
+@derive(std.Show, std.Eq)
+pub struct PeerId {
+    pub kind: PeerKind,
+    pub id: i64,
+}
+
+/// User peer id.
+pub fn PeerId.user(id: i64) -> PeerId { PeerId { kind: PeerKind.User, id } }
+
+/// Basic-group chat peer id.
+pub fn PeerId.chat(id: i64) -> PeerId { PeerId { kind: PeerKind.Chat, id } }
+
+/// Channel/supergroup peer id.
+pub fn PeerId.channel(id: i64) -> PeerId { PeerId { kind: PeerKind.Channel, id } }
+
+/// Bot API dialog-id packing: user `id`, chat `-id`, channel `-1000000000000 - id`.
+pub fn PeerId.packed(p: PeerId) -> i64 {
+    match p.kind {
+        .User => p.id,
+        .Chat => -p.id,
+        .Channel => -1000000000000i64 - p.id,
+    }
+}
+
+/// Inverse of `packed`; None for 0 and for the bare channel prefix.
+pub fn PeerId.from_packed(packed: i64) -> Option<PeerId> {
+    if packed > 0i64 { return Option.Some(PeerId.user(packed)) }
+    if packed < -1000000000000i64 { return Option.Some(PeerId.channel(-1000000000000i64 - packed)) }
+    if packed < 0i64 && packed > -1000000000000i64 { return Option.Some(PeerId.chat(-packed)) }
+    Option<PeerId>.None
+}
+
+/// Peer id from a TL `Peer` constructor.
+pub fn PeerId.from_peer(peer: bloodmt.tl.PeerUnion) -> PeerId {
+    match peer {
+        .PeerUser(p) => PeerId.user(p.user_id),
+        .PeerChat(p) => PeerId.chat(p.chat_id),
+        .PeerChannel(p) => PeerId.channel(p.channel_id),
+    }
+}
+
+/// TL `Peer` constructor for this id.
+pub fn PeerId.to_peer(p: PeerId) -> bloodmt.tl.PeerUnion {
+    match p.kind {
+        .User => bloodmt.tl.PeerUnion.PeerUser(bloodmt.tl.PeerUser { user_id: p.id }),
+        .Chat => bloodmt.tl.PeerUnion.PeerChat(bloodmt.tl.PeerChat { chat_id: p.id }),
+        .Channel => bloodmt.tl.PeerUnion.PeerChannel(bloodmt.tl.PeerChannel { channel_id: p.id }),
+    }
+}
+
+/// A peer reference carrying its access hash (0 = ambient: only valid where
+/// Telegram accepts a zero hash, e.g. contacts and bots).
+@derive(std.Show, std.Eq)
+pub struct PeerRef {
+    pub id: PeerId,
+    pub access_hash: i64,
+}
+
+/// True when no access hash is known for this reference.
+pub fn PeerRef.is_ambient(r: PeerRef) -> bool {
+    r.id.kind is .User && r.access_hash == 0i64 || r.id.kind is .Channel && r.access_hash == 0i64
+}
+
+/// Convert to a TL `InputPeer`.
+pub fn PeerRef.input_peer(r: PeerRef) -> bloodmt.tl.InputPeerUnion {
+    match r.id.kind {
+        .User => bloodmt.tl.InputPeerUnion.InputPeerUser(bloodmt.tl.InputPeerUser { user_id: r.id.id, access_hash: r.access_hash }),
+        .Chat => bloodmt.tl.InputPeerUnion.InputPeerChat(bloodmt.tl.InputPeerChat { chat_id: r.id.id }),
+        .Channel => bloodmt.tl.InputPeerUnion.InputPeerChannel(bloodmt.tl.InputPeerChannel { channel_id: r.id.id, access_hash: r.access_hash }),
+    }
+}
+
+/// Convert to a TL `InputUser`; None unless this is a user.
+pub fn PeerRef.input_user(r: PeerRef) -> Option<bloodmt.tl.InputUserUnion> {
+    match r.id.kind {
+        .User => Option.Some(bloodmt.tl.InputUserUnion.InputUser(bloodmt.tl.InputUser { user_id: r.id.id, access_hash: r.access_hash })),
+        _ => Option<bloodmt.tl.InputUserUnion>.None,
+    }
+}
+
+/// Convert to a TL `InputChannel`; None unless this is a channel.
+pub fn PeerRef.input_channel(r: PeerRef) -> Option<bloodmt.tl.InputChannelUnion> {
+    match r.id.kind {
+        .Channel => Option.Some(bloodmt.tl.InputChannelUnion.InputChannel(bloodmt.tl.InputChannel { channel_id: r.id.id, access_hash: r.access_hash })),
+        _ => Option<bloodmt.tl.InputChannelUnion>.None,
+    }
+}
+
+/// Cached minimal entity record: enough to address the peer and to label it.
+@derive(std.Show)
+pub struct PeerInfo {
+    pub id: PeerId,
+    pub access_hash: i64,
+    pub username: Option<str>,
+    pub usernames: Vec<str>,
+    pub title: Option<str>,
+    pub bot: bool,
+    pub is_self: bool,
+    pub broadcast: bool,
+    pub megagroup: bool,
+    pub min: bool,
+}
+
+/// Reference (id + access hash) for a cached entity.
+pub fn PeerInfo.peer_ref(info: PeerInfo) -> PeerRef {
+    PeerRef { id: info.id.clone(), access_hash: info.access_hash }
+}
+
+/// Default entity cache capacity, matching Telethon's default limit.
+pub const DEFAULT_ENTITY_LIMIT: u64 = 5000u64
+
+/// Bounded LRU entity cache keyed by packed peer id and by username.
+///
+/// Keys are attacker-influenced (server payloads), so both indexes are
+/// `std.SecureMap` (keyed SipHash) rather than the unseeded `Map`.
+/// Eviction is least-recently-used first, except the self entity and
+/// pinned peers (channels with persisted update state) are never evicted;
+/// if pinned entries alone exceed the limit the cache grows past it rather
+/// than dropping state needed after a restart.
+pub struct EntityCache {
+    pub limit: u64,
+    priv entries: std.SecureMap<i64, PeerInfo>,
+    priv by_username: std.SecureMap<str, i64>,
+    priv order: Vec<i64>,
+    priv pinned: Vec<i64>,
+    priv self_packed: i64,
+}
+
+/// Create a cache with a random HashDoS key.
+pub fn EntityCache.new(limit: u64 = DEFAULT_ENTITY_LIMIT) -> EntityCache needs { std.sys.Random } fails { std.os.Errno } {
+    EntityCache.with_key(std.crypto.SipKey.random()?, limit)
+}
+
+/// Create a cache with a caller-supplied HashDoS key (tests, deterministic
+/// embedding). The key must stay secret for the HashDoS guarantee.
+pub fn EntityCache.with_key(key: std.crypto.SipKey, limit: u64 = DEFAULT_ENTITY_LIMIT) -> EntityCache {
+    EntityCache {
+        limit: if limit == 0u64 { 1u64 } else { limit },
+        entries: std.SecureMap.with_key(key),
+        by_username: std.SecureMap.with_key(key),
+        order: Vec.new(),
+        pinned: Vec.new(),
+        self_packed: 0i64,
+    }
+}
+
+/// Number of cached entities.
+pub fn EntityCache.len(cache: EntityCache) -> u64 { cache.entries.len() }
+
+/// True when the peer is cached.
+pub fn EntityCache.contains(cache: EntityCache, id: PeerId) -> bool {
+    cache.entries.contains(id.packed())
+}
+
+/// Cached record without affecting eviction order.
+pub fn EntityCache.peek(cache: EntityCache, id: PeerId) -> Option<PeerInfo> {
+    cache.entries.get_cloned(id.packed())
+}
+
+/// Cached record, marking the peer as recently used.
+pub fn EntityCache.get(mut cache: EntityCache, id: PeerId) -> Option<PeerInfo> {
+    let info = cache.entries.get_cloned(id.packed()) ?? return Option<PeerInfo>.None
+    cache.touch(id.packed())
+    Option.Some(info)
+}
+
+/// Reference for a cached peer, marking it as recently used.
+pub fn EntityCache.peer_ref(mut cache: EntityCache, id: PeerId) -> Option<PeerRef> {
+    match cache.get(id) {
+        .Some(info) => Option.Some(info.peer_ref()),
+        .None => Option<PeerRef>.None,
+    }
+}
+
+/// Cached record by username (`@name` and case are normalized).
+pub fn EntityCache.get_by_username(mut cache: EntityCache, username: str) -> Option<PeerInfo> {
+    let name = normalize_username(username) ?? return Option<PeerInfo>.None
+    let packed = cache.by_username.get_cloned_str(name) ?? return Option<PeerInfo>.None
+    let id = PeerId.from_packed(packed) ?? return Option<PeerInfo>.None
+    cache.get(id)
+}
+
+/// Reference by username (`@name` and case are normalized).
+pub fn EntityCache.peer_ref_by_username(mut cache: EntityCache, username: str) -> Option<PeerRef> {
+    match cache.get_by_username(username) {
+        .Some(info) => Option.Some(info.peer_ref()),
+        .None => Option<PeerRef>.None,
+    }
+}
+
+/// TL `InputPeer` for a cached peer; the self user maps to `InputPeerSelf`.
+pub fn EntityCache.input_peer(mut cache: EntityCache, id: PeerId) -> Option<bloodmt.tl.InputPeerUnion> {
+    let info = cache.get(id) ?? return Option<bloodmt.tl.InputPeerUnion>.None
+    if info.is_self && info.id.kind is .User {
+        return Option.Some(bloodmt.tl.InputPeerUnion.InputPeerSelf(bloodmt.tl.InputPeerSelf {}))
+    }
+    Option.Some(info.peer_ref().input_peer())
+}
+
+/// TL `InputPeer` by username from cache only (no network).
+pub fn EntityCache.input_peer_by_username(mut cache: EntityCache, username: str) -> Option<bloodmt.tl.InputPeerUnion> {
+    let info = cache.get_by_username(username) ?? return Option<bloodmt.tl.InputPeerUnion>.None
+    if info.is_self && info.id.kind is .User {
+        return Option.Some(bloodmt.tl.InputPeerUnion.InputPeerSelf(bloodmt.tl.InputPeerSelf {}))
+    }
+    Option.Some(info.peer_ref().input_peer())
+}
+
+/// Reference to the self user, once a self entity has been cached.
+pub fn EntityCache.self_ref(cache: EntityCache) -> Option<PeerRef> {
+    if cache.self_packed == 0i64 { return Option<PeerRef>.None }
+    match cache.entries.get_cloned(cache.self_packed) {
+        .Some(info) => Option.Some(info.peer_ref()),
+        .None => Option<PeerRef>.None,
+    }
+}
+
+/// Pin a peer against eviction (e.g. a channel with persisted update state).
+pub fn EntityCache.pin(mut cache: EntityCache, id: PeerId) {
+    let packed = id.packed()
+    if !cache.pinned.contains(packed) { cache.pinned.push(packed) }
+}
+
+/// Remove an eviction pin.
+pub fn EntityCache.unpin(mut cache: EntityCache, id: PeerId) {
+    cache.pinned = without(cache.pinned, id.packed())
+}
+
+/// True when the peer is pinned against eviction.
+pub fn EntityCache.is_pinned(cache: EntityCache, id: PeerId) -> bool {
+    cache.pinned.contains(id.packed())
+}
+
+/// Replace all pins with the given channel ids (from persisted update state).
+pub fn EntityCache.set_pinned_channels(mut cache: EntityCache, channel_ids: Vec<i64>) {
+    cache.pinned = Vec.new()
+    for i in 0..channel_ids.len() {
+        cache.pin(PeerId.channel(channel_ids[i]))
+    }
+    cache.evict()
+}
+
+/// Insert or update one entity explicitly. Returns false for invalid ids.
+/// A zero access hash never overwrites a known hash.
+pub fn EntityCache.remember(mut cache: EntityCache, info: PeerInfo) -> bool {
+    if info.id.id <= 0i64 { return false }
+    let packed = info.id.packed()
+    let merged = match cache.entries.get_cloned(packed) {
+        .Some(old) => merge_info(old, info),
+        .None => info,
+    }
+    cache.drop_username_index(packed)
+    for i in 0..merged.usernames.len() {
+        cache.by_username.insert(merged.usernames[i].clone(), packed)
+    }
+    match merged.username {
+        .Some(name) => cache.by_username.insert(name.clone(), packed),
+        .None => {}
+    }
+    cache.entries.insert(packed, merged.clone())
+    if merged.is_self { cache.self_packed = packed }
+    cache.touch(packed)
+    cache.evict()
+    true
+}
+
+/// Remove one entity and its username index entries.
+pub fn EntityCache.forget(mut cache: EntityCache, id: PeerId) -> bool {
+    let packed = id.packed()
+    if !cache.entries.contains(packed) { return false }
+    cache.entries.remove(packed)
+    cache.drop_username_index(packed)
+    cache.order = without(cache.order, packed)
+    cache.pinned = without(cache.pinned, packed)
+    if cache.self_packed == packed { cache.self_packed = 0i64 }
+    true
+}
+
+/// Cache every usable user; returns how many were accepted. Empty and
+/// `min` constructors are skipped: a min access hash is only valid in the
+/// context it arrived in and must not poison later addressing.
+pub fn EntityCache.extend_users(mut cache: EntityCache, users: Vec<bloodmt.tl.UserUnion>) -> u64 {
+    let accepted = 0u64
+    for i in 0..users.len() {
+        match users[i].clone() {
+            .User(u) => if !u.min && cache.remember(user_info(u)) { accepted += 1u64 },
+            .UserEmpty(_) => {}
+        }
+    }
+    accepted
+}
+
+/// Cache every usable chat/channel; returns how many were accepted.
+/// Empty and `min` constructors are skipped (see `extend_users`).
+pub fn EntityCache.extend_chats(mut cache: EntityCache, chats: Vec<bloodmt.tl.ChatUnion>) -> u64 {
+    let accepted = 0u64
+    for i in 0..chats.len() {
+        match chat_info(chats[i].clone()) {
+            .Some(info) => if !info.min && cache.remember(info) { accepted += 1u64 },
+            .None => {}
+        }
+    }
+    accepted
+}
+
+/// The single funnel for entity-bearing payloads: cache users and chats.
+pub fn EntityCache.extend(mut cache: EntityCache, users: Vec<bloodmt.tl.UserUnion>, chats: Vec<bloodmt.tl.ChatUnion>) -> u64 {
+    cache.extend_users(users) + cache.extend_chats(chats)
+}
+
+/// Cache entities carried by an `Updates` payload; short forms carry none.
+pub fn EntityCache.extend_from_updates(mut cache: EntityCache, updates: bloodmt.tl.UpdatesUnion) -> u64 {
+    match updates {
+        .Updates(u) => cache.extend(u.users, u.chats),
+        .UpdatesCombined(u) => cache.extend(u.users, u.chats),
+        _ => 0u64,
+    }
+}
+
+/// Cache entities from a `contacts.ResolvedPeer` and return the reference
+/// for the resolved peer (ambient when the payload omitted the entity).
+pub fn EntityCache.extend_from_resolved(mut cache: EntityCache, resolved: bloodmt.tl.ContactsResolvedPeer) -> Option<PeerRef> {
+    cache.extend(resolved.users, resolved.chats)
+    let id = PeerId.from_peer(resolved.peer)
+    match cache.peer_ref(id) {
+        .Some(r) => Option.Some(r),
+        .None => Option.Some(PeerRef { id, access_hash: 0i64 }),
+    }
+}
+
+priv fn EntityCache.touch(mut cache: EntityCache, packed: i64) {
+    cache.order = without(cache.order, packed)
+    cache.order.push(packed)
+}
+
+priv fn EntityCache.drop_username_index(mut cache: EntityCache, packed: i64) {
+    let names = cache.by_username.keys()
+    for i in 0..names.len() {
+        match cache.by_username.get_cloned_str(names[i]) {
+            .Some(owner) => if owner == packed { cache.by_username.remove(names[i].clone()) },
+            .None => {}
+        }
+    }
+}
+
+priv fn EntityCache.evict(mut cache: EntityCache) {
+    while cache.entries.len() > cache.limit {
+        let victim = 0i64
+        let found = false
+        for i in 0..cache.order.len() {
+            let packed = cache.order[i]
+            if packed != cache.self_packed && !cache.pinned.contains(packed) {
+                victim = packed
+                found = true
+                break
+            }
+        }
+        if !found { return }
+        match PeerId.from_packed(victim) {
+            .Some(id) => cache.forget(id),
+            .None => return,
+        }
+    }
+}
+
+priv fn without(values: Vec<i64>, drop: i64) -> Vec<i64> {
+    let out: Vec<i64> = Vec.new()
+    for i in 0..values.len() {
+        if values[i] != drop { out.push(values[i]) }
+    }
+    out
+}
+
+priv fn merge_info(old: PeerInfo, new: PeerInfo) -> PeerInfo {
+    PeerInfo {
+        id: new.id.clone(),
+        access_hash: if new.access_hash == 0i64 { old.access_hash } else { new.access_hash },
+        username: match new.username.clone() { .Some(_) => new.username.clone(), .None => old.username.clone() },
+        usernames: if new.usernames.len() == 0u64 { old.usernames.clone() } else { new.usernames.clone() },
+        title: match new.title.clone() { .Some(_) => new.title.clone(), .None => old.title.clone() },
+        bot: new.bot,
+        is_self: new.is_self || old.is_self,
+        broadcast: new.broadcast,
+        megagroup: new.megagroup,
+        min: new.min,
+    }
+}
+
+/// Normalize a username for lookup/storage: strip one leading `@`,
+/// ASCII-lowercase, require `[a-z0-9_]`; None when invalid.
+pub fn normalize_username(username: str) -> Option<str> {
+    let start = if username.len() > 0u64 && username.byte(0u64) == 64u8 { 1u64 } else { 0u64 }
+    if username.len() - start == 0u64 || username.len() - start > 64u64 { return Option<str>.None }
+    let out: Vec<u8> = Vec.new()
+    for i in start..username.len() {
+        let b = username.byte(i)
+        let lowered = if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+        let ok = lowered >= 97u8 && lowered <= 122u8 || lowered >= 48u8 && lowered <= 57u8 || lowered == 95u8
+        if !ok { return Option<str>.None }
+        out.push(lowered)
+    }
+    try { Option.Some(std.text.from_utf8(out)?) } catch { std.Malformed { .. } => Option<str>.None }
+}
+
+priv fn username_of(bytes: Option<Vec<u8>>) -> Option<str> {
+    match bytes {
+        .Some(raw) => match try { Option.Some(std.text.from_utf8(raw)?) } catch { std.Malformed { .. } => Option<str>.None } {
+            .Some(s) => normalize_username(s),
+            .None => Option<str>.None,
+        },
+        .None => Option<str>.None,
+    }
+}
+
+priv fn usernames_of(primary: Option<str>, extra: Option<Vec<bloodmt.tl.Username>>) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    match primary {
+        .Some(name) => out.push(name.clone()),
+        .None => {}
+    }
+    match extra {
+        .Some(list) => for i in 0..list.len() {
+            if list[i].active {
+                match username_of(Option.Some(list[i].username.clone())) {
+                    .Some(name) => if !out.contains(name) { out.push(name) },
+                    .None => {}
+                }
+            }
+        },
+        .None => {}
+    }
+    out
+}
+
+priv fn title_of(bytes: Vec<u8>) -> Option<str> {
+    try { Option.Some(std.text.from_utf8(bytes)?) } catch { std.Malformed { .. } => Option<str>.None }
+}
+
+priv fn hash_of(hash: Option<i64>) -> i64 {
+    match hash {
+        .Some(v) => v,
+        .None => 0i64,
+    }
+}
+
+priv fn user_info(u: bloodmt.tl.User) -> PeerInfo {
+    let username = username_of(u.username.clone())
+    PeerInfo {
+        id: PeerId.user(u.id),
+        access_hash: hash_of(u.access_hash),
+        username: username.clone(),
+        usernames: usernames_of(username, u.usernames.clone()),
+        title: Option.None,
+        bot: u.bot,
+        is_self: u.self_,
+        broadcast: false,
+        megagroup: false,
+        min: u.min,
+    }
+}
+
+priv fn chat_info(chat: bloodmt.tl.ChatUnion) -> Option<PeerInfo> {
+    match chat {
+        .ChatEmpty(_) => Option<PeerInfo>.None,
+        .Chat(c) => Option.Some(PeerInfo {
+            id: PeerId.chat(c.id),
+            access_hash: 0i64,
+            username: Option.None,
+            usernames: Vec.new(),
+            title: title_of(c.title),
+            bot: false,
+            is_self: false,
+            broadcast: false,
+            megagroup: false,
+            min: false,
+        }),
+        .ChatForbidden(c) => Option.Some(PeerInfo {
+            id: PeerId.chat(c.id),
+            access_hash: 0i64,
+            username: Option.None,
+            usernames: Vec.new(),
+            title: title_of(c.title),
+            bot: false,
+            is_self: false,
+            broadcast: false,
+            megagroup: false,
+            min: false,
+        }),
+        .Channel(c) => {
+            let username = username_of(c.username.clone())
+            Option.Some(PeerInfo {
+                id: PeerId.channel(c.id),
+                access_hash: hash_of(c.access_hash),
+                username: username.clone(),
+                usernames: usernames_of(username, c.usernames.clone()),
+                title: title_of(c.title),
+                bot: false,
+                is_self: false,
+                broadcast: c.broadcast,
+                megagroup: c.megagroup,
+                min: c.min,
+            })
+        },
+        .ChannelForbidden(c) => Option.Some(PeerInfo {
+            id: PeerId.channel(c.id),
+            access_hash: c.access_hash,
+            username: Option.None,
+            usernames: Vec.new(),
+            title: title_of(c.title),
+            bot: false,
+            is_self: false,
+            broadcast: c.broadcast,
+            megagroup: c.megagroup,
+            min: false,
+        }),
+        .Community(c) => Option.Some(PeerInfo {
+            id: PeerId.channel(c.id),
+            access_hash: hash_of(c.access_hash),
+            username: Option.None,
+            usernames: Vec.new(),
+            title: title_of(c.title),
+            bot: false,
+            is_self: false,
+            broadcast: false,
+            megagroup: false,
+            min: c.min,
+        }),
+        .CommunityForbidden(c) => Option.Some(PeerInfo {
+            id: PeerId.channel(c.id),
+            access_hash: hash_of(c.access_hash),
+            username: Option.None,
+            usernames: Vec.new(),
+            title: title_of(c.title),
+            bot: false,
+            is_self: false,
+            broadcast: false,
+            megagroup: false,
+            min: false,
+        }),
+    }
+}
+
+const ENTITY_MAGIC: u32 = 0x424C5045u32
+const ENTITY_VERSION: u32 = 1u32
+const ENTITY_MAX_COUNT: u32 = 1000000u32
+const BUNDLE_MAGIC: u32 = 0x424C5042u32
+const BUNDLE_VERSION: u32 = 1u32
+
+/// Deterministic binary encoding of the cache (entries sorted by packed
+/// id), in the same magic/version/TL-writer style as session persistence.
+pub fn encode_entity_cache(cache: EntityCache) -> Vec<u8> {
+    let packed_ids = cache.entries.keys()
+    let sorted: Vec<i64> = Vec.new()
+    for i in 0..packed_ids.len() {
+        sorted.push(packed_ids[i])
+        let pos = sorted.len() - 1u64
+        while pos > 0u64 && sorted[pos - 1u64] > sorted[pos] {
+            let tmp = sorted[pos - 1u64]
+            sorted[pos - 1u64] = sorted[pos]
+            sorted[pos] = tmp
+            pos -= 1u64
+        }
+    }
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(ENTITY_MAGIC)
+    w.write_u32(ENTITY_VERSION)
+    w.write_u64(cache.limit)
+    w.write_i64(cache.self_packed)
+    w.write_u32(sorted.len().to_u32())
+    for i in 0..sorted.len() {
+        let packed = sorted[i]
+        match cache.entries.get_cloned(packed) {
+            .Some(info) => {
+                w.write_i64(packed)
+                w.write_i64(info.access_hash)
+                let flags = 0u8
+                if info.bot { flags = flags | 1u8 }
+                if info.is_self { flags = flags | 2u8 }
+                if info.broadcast { flags = flags | 4u8 }
+                if info.megagroup { flags = flags | 8u8 }
+                if info.min { flags = flags | 16u8 }
+                if cache.pinned.contains(packed) { flags = flags | 32u8 }
+                w.write_u8(flags)
+                write_opt_string(mut w, info.username)
+                w.write_u32(info.usernames.len().to_u32())
+                for j in 0..info.usernames.len() { w.write_tl_string(info.usernames[j]) }
+                write_opt_string(mut w, info.title)
+            },
+            .None => {}
+        }
+    }
+    w.buf
+}
+
+priv fn write_opt_string(mut w: bloodmt.tl.Writer, value: Option<str>) {
+    match value {
+        .Some(s) => {
+            w.write_u8(1u8)
+            w.write_tl_string(s)
+        },
+        .None => w.write_u8(0u8),
+    }
+}
+
+priv fn read_opt_string(mut r: bloodmt.tl.Reader) -> Option<str> fails { bloodmt.tl.TlError } {
+    let tag = r.read_u8()?
+    if tag == 0u8 { return Option<str>.None }
+    if tag != 1u8 { fail bloodmt.tl.TlError { at: r.pos } }
+    let raw = r.read_tl_bytes()?
+    try { Option.Some(std.text.from_utf8(raw)?) } catch { std.Malformed { .. } => fail bloodmt.tl.TlError { at: r.pos } }
+}
+
+/// Strictly decode an entity cache with a caller-supplied HashDoS key;
+/// None on bad magic/version, unsorted/duplicate ids, invalid entries or
+/// trailing bytes.
+pub fn decode_entity_cache_with_key(key: std.crypto.SipKey, data: [u8]) -> Option<EntityCache> {
+    let raw: Vec<u8> = Vec.new()
+    for i in 0..data.len { raw.push(data[i]) }
+    let r = bloodmt.tl.Reader.new(raw)
+    let parsed: Option<EntityCache> = try {
+        if r.read_u32()? != ENTITY_MAGIC { fail bloodmt.tl.TlError { at: 0u64 } }
+        if r.read_u32()? != ENTITY_VERSION { fail bloodmt.tl.TlError { at: 0u64 } }
+        let limit = r.read_u64()?
+        if limit == 0u64 || limit > ENTITY_MAX_COUNT.to_u64() { fail bloodmt.tl.TlError { at: r.pos } }
+        let self_packed = r.read_i64()?
+        let count = r.read_u32()?
+        if count > ENTITY_MAX_COUNT { fail bloodmt.tl.TlError { at: r.pos } }
+        let cache = EntityCache.with_key(key, limit)
+        let prev_packed = 0i64
+        let seen_any = false
+        for _i in 0..count.to_u64() {
+            let packed = r.read_i64()?
+            if seen_any && packed <= prev_packed { fail bloodmt.tl.TlError { at: r.pos } }
+            seen_any = true
+            prev_packed = packed
+            let id = match PeerId.from_packed(packed) {
+                .Some(v) => v,
+                .None => fail bloodmt.tl.TlError { at: r.pos },
+            }
+            let access_hash = r.read_i64()?
+            let flags = r.read_u8()?
+            if flags & 192u8 != 0u8 { fail bloodmt.tl.TlError { at: r.pos } }
+            let username = read_opt_string(mut r)?
+            let name_count = r.read_u32()?
+            if name_count > 64u32 { fail bloodmt.tl.TlError { at: r.pos } }
+            let usernames: Vec<str> = Vec.new()
+            for _j in 0..name_count.to_u64() {
+                let raw_name = r.read_tl_bytes()?
+                let name = try { std.text.from_utf8(raw_name)? } catch { std.Malformed { .. } => fail bloodmt.tl.TlError { at: r.pos } }
+                match normalize_username(name) {
+                    .Some(normalized) => if normalized == name && !usernames.contains(name) {
+                        usernames.push(name)
+                    } else {
+                        fail bloodmt.tl.TlError { at: r.pos }
+                    },
+                    .None => fail bloodmt.tl.TlError { at: r.pos },
+                }
+            }
+            let title = read_opt_string(mut r)?
+            let info = PeerInfo {
+                id,
+                access_hash,
+                username,
+                usernames,
+                title,
+                bot: flags & 1u8 != 0u8,
+                is_self: flags & 2u8 != 0u8,
+                broadcast: flags & 4u8 != 0u8,
+                megagroup: flags & 8u8 != 0u8,
+                min: flags & 16u8 != 0u8,
+            }
+            if !cache.remember(info) { fail bloodmt.tl.TlError { at: r.pos } }
+            if flags & 32u8 != 0u8 { cache.pin(id) }
+        }
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        if self_packed != 0i64 {
+            match cache.entries.get_cloned(self_packed) {
+                .Some(info) => if info.is_self { cache.self_packed = self_packed } else { fail bloodmt.tl.TlError { at: r.pos } },
+                .None => fail bloodmt.tl.TlError { at: r.pos },
+            }
+        }
+        Option.Some(cache)
+    } catch { bloodmt.tl.TlError { .. } => Option<EntityCache>.None }
+    parsed
+}
+
+/// Strictly decode an entity cache with a fresh random HashDoS key.
+pub fn decode_entity_cache(data: [u8]) -> Option<EntityCache> needs { std.sys.Random } fails { std.os.Errno } {
+    decode_entity_cache_with_key(std.crypto.SipKey.random()?, data)
+}
+
+/// Persist the entity cache to a file atomically.
+pub fn save_entity_cache_file(path: str, cache: EntityCache) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write_atomic(path, encode_entity_cache(cache).view_of())?
+}
+
+/// Load an entity cache from a file, or None when malformed.
+pub fn load_entity_cache_file(path: str) -> Option<EntityCache> needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, std.os.Errno } {
+    let bytes = std.sys.Fs.read(path)?
+    decode_entity_cache(bytes)?
+}
+
+/// Bundle existing session state bytes (unchanged format) with the entity
+/// cache, so one file restores addressing after a restart.
+pub fn encode_session_bundle(session: bloodmt.mtproto.Session, cache: EntityCache) -> Vec<u8> {
+    let w = bloodmt.tl.Writer.new()
+    w.write_u32(BUNDLE_MAGIC)
+    w.write_u32(BUNDLE_VERSION)
+    w.write_tl_bytes(bloodmt.mtproto.encode_session_state(session))
+    w.write_tl_bytes(encode_entity_cache(cache))
+    w.buf
+}
+
+/// Decode a session bundle with a caller-supplied HashDoS key.
+pub fn decode_session_bundle_with_key(key: std.crypto.SipKey, data: [u8]) -> Option<(bloodmt.mtproto.Session, EntityCache)> {
+    let raw: Vec<u8> = Vec.new()
+    for i in 0..data.len { raw.push(data[i]) }
+    let r = bloodmt.tl.Reader.new(raw)
+    let parsed: Option<(bloodmt.mtproto.Session, EntityCache)> = try {
+        if r.read_u32()? != BUNDLE_MAGIC { fail bloodmt.tl.TlError { at: 0u64 } }
+        if r.read_u32()? != BUNDLE_VERSION { fail bloodmt.tl.TlError { at: 0u64 } }
+        let session_bytes = r.read_tl_bytes()?
+        let cache_bytes = r.read_tl_bytes()?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        let session = match bloodmt.mtproto.decode_session_state(session_bytes) {
+            .Some(s) => s,
+            .None => fail bloodmt.tl.TlError { at: r.pos },
+        }
+        let cache = match decode_entity_cache_with_key(key, cache_bytes) {
+            .Some(c) => c,
+            .None => fail bloodmt.tl.TlError { at: r.pos },
+        }
+        Option.Some((session, cache))
+    } catch { bloodmt.tl.TlError { .. } => Option<(bloodmt.mtproto.Session, EntityCache)>.None }
+    parsed
+}
+
+/// Resolve a username through the cache first (anti-flood: no RPC on a
+/// hit), otherwise `contacts.resolveUsername`, caching the result.
+pub fn resolve_username_cached(mut c: bloodmt.Client, timestamp_ns: u64, mut cache: EntityCache, username: str) -> Result<Option<PeerRef>, bloodmt.TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    match cache.peer_ref_by_username(username) {
+        .Some(r) => return Result.Ok(Option.Some(r)),
+        .None => {}
+    }
+    Result.Ok(resolve_username_fresh(mut c, timestamp_ns, mut cache, username)?)
+}
+
+/// Resolve a username over the network even when cached (freshness),
+/// updating the cache with the response entities.
+pub fn resolve_username_fresh(mut c: bloodmt.Client, timestamp_ns: u64, mut cache: EntityCache, username: str) -> Result<Option<PeerRef>, bloodmt.TypedRpcError> needs { std.sys.Net } fails { std.sys.IoError, bloodmt.tl.TlError } {
+    let name = match normalize_username(username) {
+        .Some(n) => n,
+        .None => return Result.Ok(Option<PeerRef>.None),
+    }
+    let resolved = match c.resolve_username_info(timestamp_ns, name)? {
+        .Ok(v) => v,
+        .Err(e) => return Result.Err(e),
+    }
+    Result.Ok(cache.extend_from_resolved(resolved))
+}

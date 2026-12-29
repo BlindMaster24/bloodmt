@@ -19,6 +19,7 @@ Batches are listed in commit order; test counts are the suite total after each
 batch. Current `main`: 264 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 267 tests, closure 1,291 structs / 150 unions/enums.
 batch. Current `main`: 263 tests, closure 1,291 structs / 150 unions/enums.
+batch. Current `main`: 257 tests (266 on `batch/entity`), closure 1,291 structs / 150 unions/enums.
 
 - [x] SRP-6a (2FA) helpers and `auth.checkPassword`; updates difference decoding/loop (`apply_difference`, `fetch_difference_once`, `run_difference_loop`).
 - [x] Upload/download helpers (`split_parts`, `join_parts`, `UploadPlan`, `download_ranges`, save/getFile builders, `decode_upload_file`) and upload.* API closure.
@@ -54,6 +55,7 @@ batch. Current `main`: 263 tests, closure 1,291 structs / 150 unions/enums.
 - [x] Handshake correctness fixes: `HandshakeResult.server_time` carries the ServerDHInnerData value, `dh_gen_retry`/`dh_gen_fail` fail closed instead of finishing with a dead key, `encode_pool` writes keys sorted by DC id; 259 tests.
 - [x] Difference recovery completeness: `recover_updates` resumes from persisted pts/qts/date/seq with per-batch persistence, account/channel TooLong advances and persists pts (dialog pts), persisted-state validation, `unsafe_rpc_next_step` reconciliation; 264 tests.
 - [x] Multi-DC live suite: opt-in unauthenticated probe across DCs (`parse_live_suite_config`/`run_live_suite`/`suite_summary`/`format_suite_report`, `examples/live_multi_dc.blood` with per-DC report and exit codes), offline harness tests; 263 tests.
+- [x] Entity cache + PeerRef (`bloodmt.peer`): bounded LRU cache with SecureMap indexes, username resolution, persistence/session bundle; 266 tests.
 
 ## In progress
 
