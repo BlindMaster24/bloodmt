@@ -208,3 +208,12 @@ test "CDN response decoders handle data reupload tokens file hashes and malforme
     assert bloodmt.upload.decode_file_hashes(bad_ctor.buf.view_of()) is .None
     assert bloodmt.upload.decode_file_hashes([]) is .None
 }
+
+test "download ranges stay inside one megabyte fragments" {
+    let ranges = bloodmt.upload.download_ranges(2097152u64, 614400u32) ?? return
+    for i in 0..ranges.len() {
+        let r = ranges[i].clone()
+        assert r.offset / 1048576i64 == (r.offset + r.limit.to_i64() - 1i64) / 1048576i64
+    }
+    assert bloodmt.upload.download_ranges(9223372036854775808u64, 4096u32) is .None
+}

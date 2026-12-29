@@ -41,3 +41,26 @@ test "encrypted message encoding validates padding and alignment" {
     let outgoing2 = bloodmt.mtproto.OutgoingMessage { salt: 1i64, session_id: 2i64, message_id: 3i64, seq_no: 1i32, payload: hb("0011223344556677") }
     assert bloodmt.mtproto.encode_encrypted(auth, outgoing2, true, 8u64, 1u8) is .None
 }
+
+test "encrypted envelope accepts large documented padding without trapping" {
+    let auth = mt_auth_key()
+    let outgoing = bloodmt.mtproto.OutgoingMessage { salt: 1i64, session_id: 2i64, message_id: 3i64, seq_no: 1i32, payload: hb("0102030405060708") }
+    let env = bloodmt.mtproto.encode_encrypted(auth, outgoing, true, 1000u64, 0x5Au8) ?? []
+    assert env.len() == 24u64 + 1040u64
+    let back = bloodmt.mtproto.decode_encrypted(auth, true, env) ?? return
+    assert rsa_to_hex(back.payload) == "0102030405060708"
+}
+
+test "unencrypted decode rejects trailing bytes" {
+    let raw = bloodmt.mtproto.encode_unencrypted(1i64, hb("01020304"))
+    raw.push(0xaau8)
+    raw.push(0xbbu8)
+    raw.push(0xccu8)
+    raw.push(0xddu8)
+    let r = bloodmt.tl.Reader.new(raw)
+    let ok = try {
+        let _ = bloodmt.mtproto.decode_unencrypted(mut r)?
+        true
+    } catch { bloodmt.tl.TlError { .. } => false }
+    assert !ok
+}

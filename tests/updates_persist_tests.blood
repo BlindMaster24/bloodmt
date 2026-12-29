@@ -9,3 +9,8 @@ test "updates state persistence roundtrips and rejects corruption" {
     bad[0u64] ^= 1u8
     assert bloodmt.updates.decode_state(bad) is .None
 }
+
+test "persisted update state with negative fields is rejected" {
+    let bad = bloodmt.updates.UpdatesState { pts: -1i32, qts: 0i32, seq: 0i32, date: 0i32 }
+    assert bloodmt.updates.decode_state(bloodmt.updates.encode_state(bad)) is .None
+}

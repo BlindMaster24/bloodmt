@@ -58,6 +58,7 @@ test "verify_file_hash and verify_file_hashes check SHA-256 ranges" {
     let bad_hash = h0.clone()
     bad_hash.hash[0u64] ^= 1u8
     assert !bloodmt.upload.verify_file_hash(data.view_of(), bad_hash)
+    assert !bloodmt.upload.verify_file_hashes(data.view_of(), [h0.clone()])
     assert !bloodmt.upload.verify_file_hashes(data.view_of(), [])
     let short_hash = bloodmt.tl.FileHash { offset: 0i64, limit: 10i32, hash: cht_data(31u64, 1u64) }
     assert !bloodmt.upload.verify_file_hash(data.view_of(), short_hash)
@@ -75,8 +76,8 @@ test "DownloadAssembler.check_cdn_hashes reports valid invalid incomplete and mi
     let iv = cht_data(16u64, 11u64)
     let part0 = cht_slice(plain.view_of(), 0u64, 4096u64)
     let part1 = cht_slice(plain.view_of(), 4096u64, 5000u64)
-    let enc0 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return
-    let enc1 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return
+    let enc0 = cdn_spec_encrypt(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return
+    let enc1 = cdn_spec_encrypt(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return
     let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
     hashes.push(cht_hash(plain.view_of(), 0i64, 2500i32))
     hashes.push(cht_hash(plain.view_of(), 2500i64, 2500i32))

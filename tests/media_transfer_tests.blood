@@ -265,7 +265,7 @@ priv fn mst_serve_cdn_retry_flow(dc: bloodmt.test.FakeDc, data: [u8]) -> bool ne
         let q4 = bloodmt.tl.decode_UploadGetCdnFile(mut r4)?
         if r4.remaining() != 0u64 || q4.offset != 0i64 || q4.limit != 4096i32 { return false }
         let part0 = mst_slice(data, 0u64, 4096u64)
-        let enc0 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return false
+        let enc0 = cdn_spec_encrypt(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return false
         let payload0 = mst_cdn_data_payload(enc0.view_of())
         conn.send_rpc_result(req4.message_id, payload0.view_of())?
         let req5 = match conn.recv_request()? {
@@ -276,7 +276,7 @@ priv fn mst_serve_cdn_retry_flow(dc: bloodmt.test.FakeDc, data: [u8]) -> bool ne
         let q5 = bloodmt.tl.decode_UploadGetCdnFile(mut r5)?
         if r5.remaining() != 0u64 || q5.offset != 4096i64 || q5.limit != 4096i32 { return false }
         let part1 = mst_slice(data, 4096u64, data.len)
-        let enc1 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return false
+        let enc1 = cdn_spec_encrypt(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return false
         let payload1 = mst_cdn_data_payload(enc1.view_of())
         conn.send_rpc_result(req5.message_id, payload1.view_of())?
         true
@@ -314,7 +314,7 @@ priv fn mst_serve_cdn_single(dc: bloodmt.test.FakeDc, data: [u8], mode: u8) -> b
             bad.write_u32(0x12345678u32)
             conn.send_rpc_result(req2.message_id, bad.buf.view_of())?
         } else {
-            let enc = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 0u64, data) ?? return false
+            let enc = cdn_spec_encrypt(key.view_of(), iv.view_of(), 0u64, data) ?? return false
             let payload = mst_cdn_data_payload(enc.view_of())
             conn.send_rpc_result(req2.message_id, payload.view_of())?
         }

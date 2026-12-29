@@ -46,3 +46,7 @@ test "generated MsgsAck codec roundtrips" {
     assert back.msg_ids.len() == 2u64
     assert back.msg_ids[1u64] == -5i64
 }
+test "containers with no entries or unaligned bodies are rejected" {
+    assert bloodmt.mtproto.decode_container(hb("dcf8f17300000000")) is .None
+    assert bloodmt.mtproto.decode_container(hb("dcf8f17301000000a10f0000000000000100000001000000aa")) is .None
+}

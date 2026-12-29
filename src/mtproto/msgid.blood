@@ -18,10 +18,13 @@ pub fn new_msg_state(time_offset_seconds: i64) -> MsgState {
 pub fn next_msg_id(mut state: MsgState, timestamp_ns: u64) -> Option<u64> {
     let secs = (timestamp_ns / 1_000_000_000u64).to_i64()
     let nanos = timestamp_ns % 1_000_000_000u64
+    if state.time_offset_seconds > 0i64 && secs > 9223372036854775807i64 - state.time_offset_seconds { return Option<u64>.None }
+    if state.time_offset_seconds < 0i64 && secs < -9223372036854775807i64 - 1i64 - state.time_offset_seconds { return Option<u64>.None }
     let adjusted = secs + state.time_offset_seconds
-    if adjusted < 0i64 { return Option<u64>.None }
+    if adjusted < 0i64 || adjusted > 4294967295i64 { return Option<u64>.None }
     let candidate = (adjusted.to_u64() << 32u64) | (nanos << 2u64)
     if state.last_msg_id >= candidate {
+        if state.last_msg_id > 18446744073709551615u64 - 4u64 { return Option<u64>.None }
         candidate = state.last_msg_id + 4u64
     }
     state.last_msg_id = candidate
@@ -40,14 +43,26 @@ pub fn next_seq_no(mut state: MsgState, content_related: bool) -> u32 {
 
 /// Adjust the session time offset from a server timestamp vs local unix seconds; returns delta applied.
 pub fn adjust_time_offset(mut state: MsgState, server_unix: i64, local_unix: i64) -> i64 {
-    let diff = server_unix - local_unix
-    state.time_offset_seconds += diff
+    let diff = if local_unix < 0i64 && server_unix > 9223372036854775807i64 + local_unix {
+        9223372036854775807i64
+    } else if local_unix > 0i64 && server_unix < -9223372036854775807i64 - 1i64 + local_unix {
+        -9223372036854775807i64 - 1i64
+    } else {
+        server_unix - local_unix
+    }
+    if diff > 0i64 && state.time_offset_seconds > 9223372036854775807i64 - diff {
+        state.time_offset_seconds = 9223372036854775807i64
+    } else if diff < 0i64 && state.time_offset_seconds < -9223372036854775807i64 - 1i64 - diff {
+        state.time_offset_seconds = -9223372036854775807i64 - 1i64
+    } else {
+        state.time_offset_seconds += diff
+    }
     diff
 }
 
 /// Whether a sequence number belongs to a content-related message (odd seq_no).
 pub fn is_content_related(seq_no: i32) -> bool {
-    seq_no % 2i32 == 1i32
+    seq_no % 2i32 != 0i32
 }
 
 /// Unix seconds encoded in the high 32 bits of an MTProto message id.

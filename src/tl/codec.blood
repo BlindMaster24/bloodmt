@@ -50,8 +50,11 @@ pub fn Writer.write_bytes32(mut w: Writer, b: [u8; 32]) {
 }
 
 /// Write a TL bytes value (length prefix plus zero padding to 4-byte alignment).
+/// Precondition: data.len() <= 0xFFFFFF (the TL long-form length is 24 bits);
+/// larger inputs trap instead of silently truncating the length prefix.
 pub fn Writer.write_tl_bytes(mut w: Writer, data: [u8]) {
     let n = data.len
+    assert n <= 0xFFFFFFu64
     let prefix: u64 = if n < 254u64 {
         w.write_u8(n.to_u8())
         1u64
@@ -81,7 +84,7 @@ pub fn Reader.new(move data: Vec<u8>) -> Reader {
     Reader { data, pos: 0u64 }
 }
 
-pub fn Reader.remaining(r: Reader) -> u64 { r.data.len() - r.pos }
+pub fn Reader.remaining(r: Reader) -> u64 { if r.pos >= r.data.len() { 0u64 } else { r.data.len() - r.pos } }
 
 pub fn Reader.read_u8(mut r: Reader) -> u8 fails { TlError } {
     if r.pos >= r.data.len() { fail TlError { at: r.pos } }

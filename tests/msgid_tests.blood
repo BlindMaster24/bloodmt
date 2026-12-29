@@ -35,3 +35,9 @@ test "seq_no increments only for content-related messages" {
     assert bloodmt.mtproto.next_seq_no(mut state, true) == 5u32
     assert bloodmt.mtproto.next_seq_no(mut state, false) == 6u32
 }
+test "msg_id rejects adjusted seconds beyond u32 and offset overflow" {
+    let state = bloodmt.mtproto.new_msg_state(4294967296i64 - 1700000000i64)
+    assert bloodmt.mtproto.next_msg_id(mut state, 1700000000u64 * 1_000_000_000u64) is .None
+    let huge = bloodmt.mtproto.new_msg_state(9223372036854775807i64)
+    assert bloodmt.mtproto.next_msg_id(mut huge, 1_000_000_000u64) is .None
+}

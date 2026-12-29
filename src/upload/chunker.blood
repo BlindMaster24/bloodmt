@@ -117,11 +117,15 @@ pub fn download_ranges(total_size: u64, chunk_size: u32 = MAX_DOWNLOAD_LIMIT) ->
     if chunk_size < DOWNLOAD_ALIGN || chunk_size > MAX_DOWNLOAD_LIMIT || (chunk_size % DOWNLOAD_ALIGN) != 0u32 {
         return Option<Vec<DownloadRange>>.None
     }
+    if total_size > 9223372036854775807u64 { return Option<Vec<DownloadRange>>.None }
     let ranges: Vec<DownloadRange> = Vec.new()
     let off = 0u64
     while off < total_size {
-        ranges.push(DownloadRange { offset: off.to_i64(), limit: chunk_size.to_i32() })
-        off += chunk_size.to_u64()
+        let frag_end = (off / 1048576u64 + 1u64) * 1048576u64
+        let want_end = off + chunk_size.to_u64()
+        let end = if want_end < frag_end { want_end } else { frag_end }
+        ranges.push(DownloadRange { offset: off.to_i64(), limit: (end - off).to_i32() })
+        off = end
     }
     Option.Some(ranges)
 }

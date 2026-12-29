@@ -76,6 +76,19 @@ test "full framing roundtrips with seq and CRC validation" {
     assert bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 1u32, payload: hb("001122") }) is .None
 }
 
+test "full framing CRC covers length seq and payload" {
+    // Reference vector: CRC-32 over length || seq_no || payload, as real
+    // MTProto full-transport peers compute it (not seq_no || payload only).
+    let expected = hb("140000000700000001020304050607086f87ddf0")
+    let frame = bloodmt.transport.encode_full(bloodmt.transport.FullFrame { seq_no: 7u32, payload: fr_payload8() }) ?? []
+    assert frame == expected
+    let decoded = match bloodmt.transport.decode_full(expected) {
+        .Frame { payload, consumed } => payload == fr_payload8() && consumed == 20u64,
+        _ => false,
+    }
+    assert decoded
+}
+
 test "FrameStream reassembles partial abridged frames and multiple frames" {
     let stream = bloodmt.transport.new_stream(bloodmt.transport.TransportKind.Abridged)
     let payload = fr_payload8()

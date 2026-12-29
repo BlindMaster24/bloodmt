@@ -1,5 +1,16 @@
 namespace bloodmt.tests
 
+priv fn cdn_spec_encrypt(key: [u8], iv: [u8], offset: u64, data: [u8]) -> Option<Vec<u8>> {
+    let spec_iv: Vec<u8> = Vec.new()
+    for i in 0..12u64 { spec_iv.push(iv[i]) }
+    let block = (offset / 16u64).to_u32()
+    spec_iv.push((block >> 24u32).to_u8())
+    spec_iv.push((block >> 16u32).to_u8())
+    spec_iv.push((block >> 8u32).to_u8())
+    spec_iv.push(block.to_u8())
+    bloodmt.crypto.ctr_crypt_at(key, spec_iv.view_of(), offset % 16u64, data)
+}
+
 priv fn cdt_copy(data: [u8]) -> Vec<u8> {
     let out: Vec<u8> = Vec.new()
     for i in 0..data.len { out.push(data[i]) }
@@ -73,8 +84,8 @@ test "DownloadAssembler decrypts CDN chunks with redirect metadata and assembles
     let full = cdt_pattern(5000u64, 23u64)
     let part0 = cdt_slice(full.view_of(), 0u64, 4096u64)
     let part1 = cdt_slice(full.view_of(), 4096u64, 5000u64)
-    let enc0 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return
-    let enc1 = bloodmt.crypto.ctr_crypt_at(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return
+    let enc0 = cdn_spec_encrypt(key.view_of(), iv.view_of(), 0u64, part0.view_of()) ?? return
+    let enc1 = cdn_spec_encrypt(key.view_of(), iv.view_of(), 4096u64, part1.view_of()) ?? return
     let hashes: Vec<bloodmt.tl.FileHash> = Vec.new()
     hashes.push(bloodmt.tl.FileHash { offset: 0i64, limit: 1_048_576i32, hash: cdt_pattern(32u64, 24u64) })
     let redirect = bloodmt.upload.FetchedFile.CdnRedirect {
@@ -201,7 +212,7 @@ priv fn cdt_serve(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } fails {
     let enc_iv = cdt_pattern(16u64, 33u64)
     let request_token = cdt_pattern(12u64, 35u64)
     let plain0 = cdt_pattern(4096u64, 36u64)
-    let enc0 = bloodmt.crypto.ctr_crypt_at(enc_key.view_of(), enc_iv.view_of(), 0u64, plain0.view_of()) ?? fail bloodmt.tl.TlError { at: 0u64 }
+    let enc0 = cdn_spec_encrypt(enc_key.view_of(), enc_iv.view_of(), 0u64, plain0.view_of()) ?? fail bloodmt.tl.TlError { at: 0u64 }
     let ok = true
     let req1 = match conn.recv_request()? {
         .Some(r) => r,

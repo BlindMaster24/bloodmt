@@ -37,3 +37,9 @@ test "check_seq handles seq 0, next, duplicates and gaps" {
     assert bloodmt.updates.check_seq(st, 2i32) is .Duplicate
     assert bloodmt.updates.check_seq(st, 6i32) is .Gap
 }
+test "check_pts and check_seq survive boundary values without trapping" {
+    let state = bloodmt.updates.UpdatesState { pts: 5i32, qts: 0i32, seq: 2147483647i32, date: 0i32 }
+    assert bloodmt.updates.check_pts(state, -2i32, 2147483647i32) is .Gap
+    assert bloodmt.updates.check_pts(state, -2147483647i32 - 1i32, 1i32) is .Gap
+    assert bloodmt.updates.check_seq(state, 2147483647i32) is .Duplicate
+}

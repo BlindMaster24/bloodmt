@@ -76,13 +76,14 @@ test "session bad_server_salt updates salt for the next request" {
     let s = bloodmt.mtproto.Session.new(auth.clone(), 88i64, 1i64, 0i64)
     let w = bloodmt.tl.Writer.new()
     w.write_u32(0xedab447bu32)
+    w.write_i64(7_302_000_000_000_000_000i64)
+    w.write_i32(1i32)
     w.write_i32(48i32)
-    w.write_tl_string("bad salt")
     w.write_i64(999i64)
     let pkt = bloodmt.mtproto.encode_server_packet(auth, 1i64, 88i64, 3000i64, 1i32, w.buf, 0x33u8) ?? []
     let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
     let ok = match evs[0].clone() {
-        .BadServerSalt { code, new_salt, .. } => code == 48i32 && new_salt == 999i64,
+        .BadServerSalt { error_code, new_salt, .. } => error_code == 48i32 && new_salt == 999i64,
         _ => false,
     }
     assert ok
@@ -95,7 +96,7 @@ test "session bad_server_salt updates salt for the next request" {
 test "session container carries rpc_result and msgs_ack" {
     let auth = sauth()
     let s = bloodmt.mtproto.Session.new(auth.clone(), 99i64, 7i64, 0i64)
-    let rpc_payload = bloodmt.mtproto.encode_rpc_result(55i64, shb("1234"))
+    let rpc_payload = bloodmt.mtproto.encode_rpc_result(55i64, shb("12345678"))
     let aw = bloodmt.tl.Writer.new()
     aw.write_u32(0x62d6b459u32)
     aw.write_u32(0x1cb5c415u32)
@@ -196,4 +197,44 @@ test "session queues acks for content messages and drains them" {
     let _ = bloodmt.mtproto.receive_packet(mut s, non_content) ?? []
     assert s.pending_acks.len() == 0u64
     assert bloodmt.mtproto.drain_acks(mut s, 1_700_000_000_000_000_000u64) is .None
+}
+
+test "session rejects service payloads with trailing bytes" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 66i64, 5i64, 0i64)
+    let pong = bloodmt.mtproto.encode_pong(1i64, 2i64)
+    pong.push(0xdeu8)
+    pong.push(0xadu8)
+    pong.push(0xbeu8)
+    pong.push(0xefu8)
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 5i64, 66i64, 6000i64, 0i32, pong, 0x99u8) ?? []
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    assert evs.len() == 1u64 && evs[0].clone() is .Other
+}
+
+test "session acks content-related messages inside containers" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 99i64, 7i64, 0i64)
+    let entries: Vec<bloodmt.mtproto.ContainerEntry> = Vec.new()
+    entries.push(bloodmt.mtproto.ContainerEntry { msg_id: 4001i64, seq_no: 1i32, body: bloodmt.mtproto.encode_rpc_result(55i64, shb("12345678")) })
+    entries.push(bloodmt.mtproto.ContainerEntry { msg_id: 4005i64, seq_no: 2i32, body: bloodmt.mtproto.encode_pong(1i64, 2i64) })
+    let cpayload = bloodmt.mtproto.encode_container(entries)
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 7i64, 99i64, 4100i64, 0i32, cpayload, 0x44u8) ?? []
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    assert evs.len() == 2u64
+    assert s.pending_acks.len() == 1u64 && s.pending_acks[0u64] == 4001i64
+}
+
+test "session rejects nested containers instead of recursing" {
+    let auth = sauth()
+    let s = bloodmt.mtproto.Session.new(auth.clone(), 99i64, 7i64, 0i64)
+    let payload = bloodmt.mtproto.encode_pong(1i64, 2i64)
+    for depth in 0..100u64 {
+        let entries: Vec<bloodmt.mtproto.ContainerEntry> = Vec.new()
+        entries.push(bloodmt.mtproto.ContainerEntry { msg_id: 4000i64 + depth.to_i64(), seq_no: 0i32, body: payload.clone() })
+        payload = bloodmt.mtproto.encode_container(entries)
+    }
+    let pkt = bloodmt.mtproto.encode_server_packet(auth, 7i64, 99i64, 4100i64, 0i32, payload, 0x44u8) ?? []
+    let evs = bloodmt.mtproto.receive_packet(mut s, pkt) ?? []
+    assert evs.len() == 1u64 && evs[0].clone() is .Other
 }

@@ -84,6 +84,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Handshake result now carries the real `server_time` from `ServerDHInnerData` instead of `0`, and `dh_gen_retry`/`dh_gen_fail` answers fail the handshake instead of finishing with an unaccepted auth key; restart with fresh nonces/DH secret to retry.
 - `encode_pool` writes auth keys sorted by DC id, so equal `SessionPool` values encode identically regardless of insertion order.
 - Corrected the `advance_pts` doc comment: it advances `pts` only, `qts` is tracked separately.
+- Audit fixes: full-transport CRC now covers length||seq_no||payload (real-server interop); `bad_server_salt` parsed with its real schema (event fields are now `bad_msg_id`/`bad_msg_seq_no`/`error_code`/`new_salt`); session sub-decoders reject trailing bytes; content-related container inners are acked and nested containers rejected; envelope padding and msg_id generation no longer trap/wrap at boundaries; TL writer asserts the 24-bit length precondition; pts/seq checks are overflow-safe and persisted negative update state is rejected; CDN decryption replaces the IV tail with the block counter per spec, CDN hash verification requires full coverage, download ranges stay inside 1 MiB fragments, and the parallel-upload report sort is correct.
 
 ## [1.1.0] - 2026-12-28
 

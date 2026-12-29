@@ -44,7 +44,7 @@ pub fn updates_state_seeded(state: UpdatesState) -> bool {
 /// Check whether an update with pts/pts_count applies cleanly, is duplicate, or needs getDifference.
 pub fn check_pts(state: UpdatesState, pts: i32, pts_count: i32) -> PtsCheck {
     if pts_count < 0i32 { return .Gap }
-    if pts - pts_count == state.pts { return .Apply }
+    if pts.to_i64() - pts_count.to_i64() == state.pts.to_i64() { return .Apply }
     if pts <= state.pts { return .Duplicate }
     .Gap
 }
@@ -58,7 +58,7 @@ pub fn advance_pts(mut state: UpdatesState, pts: i32) {
 pub fn check_seq(state: UpdatesState, seq: i32) -> SeqCheck {
     if seq == 0i32 { return .Ignore }
     if seq <= state.seq { return .Duplicate }
-    if seq == state.seq + 1i32 { return .Apply }
+    if seq.to_i64() == state.seq.to_i64() + 1i64 { return .Apply }
     .Gap
 }
 

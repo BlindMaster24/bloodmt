@@ -160,7 +160,16 @@ pub enum DownloadCdnResult {
 /// Decrypt one encrypted CDN chunk with validated redirect metadata using AES-256-CTR at offset.
 pub fn decrypt_cdn_chunk(info: CdnRedirectInfo, offset: u64, data: [u8]) -> Option<Vec<u8>> {
     if !info.is_valid() { return Option<Vec<u8>>.None }
-    bloodmt.crypto.ctr_crypt_at(info.encryption_key.view_of(), info.encryption_iv.view_of(), offset, data)
+    // Telegram CDN: the IV's last four bytes are replaced by the big-endian
+    // block counter offset/16; they are not added to the server IV tail.
+    let iv: Vec<u8> = Vec.new()
+    for i in 0..12u64 { iv.push(info.encryption_iv[i]) }
+    let block = (offset / 16u64).to_u32()
+    iv.push((block >> 24u32).to_u8())
+    iv.push((block >> 16u32).to_u8())
+    iv.push((block >> 8u32).to_u8())
+    iv.push(block.to_u8())
+    bloodmt.crypto.ctr_crypt_at(info.encryption_key.view_of(), iv.view_of(), offset % 16u64, data)
 }
 
 /// Decrypt and store a CDN chunk using the assembler's stored redirect metadata.
@@ -187,13 +196,28 @@ pub fn verify_file_hash(data: [u8], file_hash: bloodmt.tl.FileHash) -> bool {
     bloodmt.crypto.constant_time_eq(file_hash.hash.view_of(), digest_vec.view_of())
 }
 
-/// Verify a non-empty list of fileHash entries against a byte buffer (fail-closed on empty).
+/// Verify fileHash entries cover the whole buffer without gaps and every
+/// range matches (fail-closed on empty or partial coverage).
 pub fn verify_file_hashes(data: [u8], hashes: Vec<bloodmt.tl.FileHash>) -> bool {
     if hashes.len() == 0u64 { return false }
-    for i in 0..hashes.len() {
-        if !verify_file_hash(data, hashes[i].clone()) { return false }
+    let cursor: u64 = 0u64
+    let sorted = hashes.clone()
+    for i in 0..sorted.len() {
+        let k = i
+        while k > 0u64 && sorted[k - 1u64].offset > sorted[k].offset {
+            let tmp = sorted[k - 1u64].clone()
+            sorted[k - 1u64] = sorted[k].clone()
+            sorted[k] = tmp
+            k -= 1u64
+        }
     }
-    true
+    for i in 0..sorted.len() {
+        let h = sorted[i].clone()
+        if h.offset < 0i64 || h.offset.to_u64() != cursor { return false }
+        if !verify_file_hash(data, h.clone()) { return false }
+        cursor += h.limit.to_u64()
+    }
+    cursor == data.len
 }
 
 /// Outcome of checking a completed DownloadAssembler against its CDN redirect file hashes.

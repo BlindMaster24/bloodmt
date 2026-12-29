@@ -24,7 +24,7 @@ pub enum IncomingEvent {
     RpcResult { req_msg_id: i64, result: Vec<u8> }
     RpcError { req_msg_id: i64, error: RpcCallError }
     Ack { msg_ids: Vec<i64> }
-    BadServerSalt { code: i32, message: str, new_salt: i64 }
+    BadServerSalt { bad_msg_id: i64, bad_msg_seq_no: i32, error_code: i32, new_salt: i64 }
     BadMsgNotification { bad_msg_id: i64, bad_msg_seq_no: i32, error_code: i32 }
     Pong { msg_id: i64, ping_id: i64 }
     NewSessionCreated { first_message_id: i64, unique_id: i64, server_salt: i64 }
@@ -115,21 +115,24 @@ pub fn decode_rpc_error(data: [u8]) -> Option<RpcCallError> {
         if id != RPC_ERROR_CTOR { fail bloodmt.tl.TlError { at: 0u64 } }
         let code = r.read_i32()?
         let message = r.read_tl_string()?
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
         .Some(RpcCallError { code, message })
     } catch { bloodmt.tl.TlError { .. } => Option<RpcCallError>.None }
     parsed
 }
 
-priv fn decode_bad_salt(data: [u8]) -> Option<(i32, str, i64)> {
+priv fn decode_bad_salt(data: [u8]) -> Option<(i64, i32, i32, i64)> {
     let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
-    let parsed: Option<(i32, str, i64)> = try {
+    let parsed: Option<(i64, i32, i32, i64)> = try {
         let id = r.read_u32()?
         if id != BAD_SERVER_SALT_CTOR { fail bloodmt.tl.TlError { at: 0u64 } }
-        let code = r.read_i32()?
-        let message = r.read_tl_string()?
+        let bad_msg_id = r.read_i64()?
+        let bad_msg_seq_no = r.read_i32()?
+        let error_code = r.read_i32()?
         let new_salt = r.read_i64()?
-        .Some((code, message, new_salt))
-    } catch { bloodmt.tl.TlError { .. } => Option<(i32, str, i64)>.None }
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
+        .Some((bad_msg_id, bad_msg_seq_no, error_code, new_salt))
+    } catch { bloodmt.tl.TlError { .. } => Option<(i64, i32, i32, i64)>.None }
     parsed
 }
 
@@ -144,12 +147,13 @@ priv fn decode_ack(data: [u8]) -> Option<Vec<i64>> {
         if count > 100_000u64 { fail bloodmt.tl.TlError { at: r.pos } }
         let out: Vec<i64> = Vec.new()
         for i in 0..count { out.push(r.read_i64()?) }
+        if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
         .Some(out)
     } catch { bloodmt.tl.TlError { .. } => Option<Vec<i64>>.None }
     parsed
 }
 
-priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<IncomingEvent>) {
+priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<IncomingEvent>, in_container: bool) {
     let first: Option<u32> = if data.len >= 4u64 {
         let r = bloodmt.tl.Reader.new(copy_slice(data, 0u64))
         try { .Some(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Option<u32>.None }
@@ -184,9 +188,9 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
     }
     if ctor == BAD_SERVER_SALT_CTOR {
         match decode_bad_salt(data) {
-            .Some(triple) => {
-                s.salt = triple.2
-                events.push(IncomingEvent.BadServerSalt { code: triple.0, message: triple.1, new_salt: triple.2 })
+            .Some(quad) => {
+                s.salt = quad.3
+                events.push(IncomingEvent.BadServerSalt { bad_msg_id: quad.0, bad_msg_seq_no: quad.1, error_code: quad.2, new_salt: quad.3 })
             }
             .None => events.push(IncomingEvent.Other),
         }
@@ -200,6 +204,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
             let bad_msg_id = r.read_i64()?
             let bad_msg_seq_no = r.read_i32()?
             let error_code = r.read_i32()?
+            if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
             Option.Some((bad_msg_id, bad_msg_seq_no, error_code))
         } catch { bloodmt.tl.TlError { .. } => Option.None }
         match parsed_bm {
@@ -215,6 +220,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
             if id != PONG_CTOR { fail bloodmt.tl.TlError { at: 0u64 } }
             let msg_id = r.read_i64()?
             let ping_id = r.read_i64()?
+            if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
             Option.Some((msg_id, ping_id))
         } catch { bloodmt.tl.TlError { .. } => Option.None }
         match parsed_pong {
@@ -231,6 +237,7 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
             let first_message_id = r.read_i64()?
             let unique_id = r.read_i64()?
             let server_salt = r.read_i64()?
+            if r.remaining() != 0u64 { fail bloodmt.tl.TlError { at: r.pos } }
             Option.Some((first_message_id, unique_id, server_salt))
         } catch { bloodmt.tl.TlError { .. } => Option.None }
         match parsed_ns {
@@ -243,10 +250,15 @@ priv fn parse_plain_payload(mut s: Session, data: [u8], mut events: Vec<Incoming
         return
     }
     if ctor == CONTAINER_ID {
+        if in_container {
+            events.push(IncomingEvent.Other)
+            return
+        }
         match decode_container(data) {
             .Some(entries) => {
                 for i in 0..entries.len() {
-                    parse_plain_payload(mut s, entries[i].body.clone(), mut events)
+                    if is_content_related(entries[i].seq_no) { s.pending_acks.push(entries[i].msg_id) }
+                    parse_plain_payload(mut s, entries[i].body.clone(), mut events, true)
                 }
             }
             .None => events.push(IncomingEvent.Other),
@@ -263,7 +275,7 @@ pub fn receive_packet(mut s: Session, packet: [u8]) -> Option<Vec<IncomingEvent>
     if is_content_related(msg.seq_no) { s.pending_acks.push(msg.message_id) }
     let events: Vec<IncomingEvent> = Vec.new()
     let payload = msg.payload
-    parse_plain_payload(mut s, payload, mut events)
+    parse_plain_payload(mut s, payload, mut events, false)
     .Some(events)
 }
 
@@ -315,6 +327,9 @@ pub fn next_container(mut s: Session, timestamp_ns: u64, bodies: Vec<Vec<u8>>) -
 /// Like next_container, but also returns the inner entry msg_ids in body order for correlation.
 pub fn next_container_tracked(mut s: Session, timestamp_ns: u64, bodies: Vec<Vec<u8>>) -> Option<(SentRequest, Vec<i64>)> {
     if bodies.len() == 0u64 { return Option<(SentRequest, Vec<i64>)>.None }
+    for i in 0..bodies.len() {
+        if bodies[i].len() < 4u64 || bodies[i].len() % 4u64 != 0u64 { return Option<(SentRequest, Vec<i64>)>.None }
+    }
     let entries: Vec<ContainerEntry> = Vec.new()
     let inner_ids: Vec<i64> = Vec.new()
     for i in 0..bodies.len() {

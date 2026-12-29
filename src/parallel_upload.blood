@@ -177,6 +177,7 @@ pub fn parallel_upload_file(specs: Vec<RpcWorkerSpec>, data: [u8], part_size: u3
             if a.worker <= b.worker { break }
             sorted[k - 1u64] = b
             sorted[k] = a
+            k -= 1u64
         }
     }
     let best_worker = 0u32
