@@ -78,7 +78,7 @@ priv fn iv_serve_bad_msg(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net } 
 }
 
 
-priv fn iv_run_actor(port: u16, auth: Vec<u8>, session_id: i64, rx: std.sync.Channel<bloodmt.InvokeRequest>) -> bloodmt.InvokeActorReport needs { std.sys.Net, std.tasks.Tasks } {
+priv fn iv_run_actor(port: u16, auth: Vec<u8>, session_id: i64, rx: std.sync.Channel<bloodmt.InvokeRequest>) -> bloodmt.InvokeActorReport needs { std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
     let connected: Option<bloodmt.Client> = try {
         Option.Some(bloodmt.Client.connect(0x7f000001u32, port, auth, session_id, 17i64, 0i64)?)
     } catch {
@@ -100,7 +100,7 @@ priv fn iv_run_actor(port: u16, auth: Vec<u8>, session_id: i64, rx: std.sync.Cha
 }
 
 test "invoke actor batches queued requests into one container and correlates out-of-order replies" {
-    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
         let auth = bloodmt.test.test_auth_key(201u8)
         let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 910i64, 17i64)?
         defer dc.close()
@@ -149,7 +149,7 @@ test "invoke submit fails fast with the body back when the bounded queue is full
 }
 
 test "invoke actor resolves every pending reply as disconnected when the server drops" {
-    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
         let auth = bloodmt.test.test_auth_key(202u8)
         let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 911i64, 17i64)?
         defer dc.close()
@@ -186,7 +186,7 @@ priv fn iv_bad_msg_payload(bad_msg_id: i64, code: i32) -> Vec<u8> {
 }
 
 test "invoke actor resends a container once after bad_msg_notification" {
-    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
         let auth = bloodmt.test.test_auth_key(203u8)
         let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 912i64, 17i64)?
         defer dc.close()
@@ -228,7 +228,7 @@ priv fn iv_spec(port: u16, auth: [u8], session_id: i64) -> bloodmt.RpcWorkerSpec
 }
 
 test "invoke_pooled pipelines across connections and preserves submission order" {
-    provide { std.sys.Net.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
         let auth = bloodmt.test.test_auth_key(204u8)
         let dc0 = bloodmt.test.FakeDc.bind(auth.view_of(), 920i64, 17i64)?
         defer dc0.close()
@@ -255,5 +255,158 @@ test "invoke_pooled pipelines across connections and preserves submission order"
         for i in 0..6u64 {
             assert iv_result_tag(outcomes[i].clone()) == 0x10000000u32 + i.to_u32()
         }
+    }
+}
+
+priv fn iv_copy(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    for i in 0..data.len { out.push(data[i]) }
+    out
+}
+
+priv fn iv_decode_tag(data: [u8]) -> Result<u32, bloodmt.TypedRpcError> {
+    if data.len < 4u64 { return Result.Err(bloodmt.TypedRpcError.MalformedResult) }
+    let r = bloodmt.tl.Reader.new(iv_copy(data))
+    try { Result.Ok(r.read_u32()?) } catch { bloodmt.tl.TlError { .. } => Result.Err(bloodmt.TypedRpcError.MalformedResult) }
+}
+
+priv fn iv_run_actor_config(port: u16, auth: Vec<u8>, session_id: i64, rx: std.sync.Channel<bloodmt.InvokeRequest>, config: bloodmt.InvokeConfig) -> bloodmt.InvokeActorReport needs { std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
+    let connected: Option<bloodmt.Client> = try {
+        Option.Some(bloodmt.Client.connect(0x7f000001u32, port, auth, session_id, 17i64, 0i64)?)
+    } catch {
+        std.sys.IoError { .. } => Option<bloodmt.Client>.None,
+    }
+    match connected {
+        .Some(client) => bloodmt.run_invoke_actor(move client, rx, config),
+        .None => {
+            rx.close()
+            loop {
+                match rx.try_recv() {
+                    .Ok(req) => req.reject(move bloodmt.InvokeOutcome.Disconnected),
+                    .Err(_) => break,
+                }
+            }
+            bloodmt.InvokeActorReport {}
+        }
+    }
+}
+
+test "invoke outcome maps to typed rpc errors" {
+    let ok = bloodmt.InvokeOutcome.Result { result: iv_body(0x42424242u32) }.into_typed(iv_decode_tag)
+    assert ok is .Ok(0x42424242u32)
+    let disc = bloodmt.InvokeOutcome.Disconnected.into_typed(iv_decode_tag)
+    assert disc is .Err(.Disconnected)
+    let invalid = bloodmt.InvokeOutcome.InvalidRequest.into_typed(iv_decode_tag)
+    assert invalid is .Err(.InvalidRequest)
+    let noresp = bloodmt.InvokeOutcome.NoResponse.into_typed(iv_decode_tag)
+    assert noresp is .Err(.Typed(.NoResponse))
+}
+
+priv fn iv_serve_ping_then_rpc(dc: bloodmt.test.FakeDc, move pinged: std.sync.Sink<bool>) -> bool needs { std.sys.Net } {
+    defer pinged.release()
+    try {
+        let conn = dc.accept(0xA4u8)?
+        defer conn.close()
+        let pings_seen = 0u64
+        loop {
+            let req = match conn.recv_request()? { .Some(v) => v, .None => return false }
+            let r = bloodmt.tl.Reader.new(req.body.clone())
+            let tag = r.read_u32()?
+            if tag == 0x7abe77ecu32 {
+                let ping_id = r.read_i64()?
+                conn.send_pong(req.message_id, ping_id)?
+                if pings_seen == 0u64 { let _ = pinged.try_send(true) }
+                pings_seen += 1u64
+            } else {
+                conn.send_rpc_result(req.message_id, req.body.view_of())?
+                break
+            }
+        }
+        if pings_seen == 0u64 { return false }
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "invoke actor sends keepalive ping while idle and counts the pong" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(205u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 930i64, 17i64)?
+        defer dc.close()
+        let config = bloodmt.InvokeConfig { keepalive_interval_ms: 30u64 }
+        let (handle, rx) = bloodmt.invoke_channel(config)
+        let ts = 1_700_000_000_000_000_000u64
+        let pinged_ch = std.sync.Channel.new<bool>(1u64)
+        let (report, server_ok, typed) = scope {
+            let srv = fork { iv_serve_ping_then_rpc(dc, pinged_ch.sink()) }
+            errdefer srv.cancel()
+            let actor = fork { iv_run_actor_config(dc.port, auth.clone(), 930i64, rx, config) }
+            errdefer actor.cancel()
+            let _ = try { pinged_ch.recv()? } catch { std.sync.ChannelClosed { .. } => false }
+            let h = match handle.submit(ts, move iv_body(0x55555555u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+            let value = h.wait_typed(iv_decode_tag)
+            handle.close()
+            let rep = actor.join_ok()
+            rx.close_drain { move req => req.reject(move bloodmt.InvokeOutcome.Disconnected) }
+            let ok = srv.join_ok()
+            pinged_ch.close_drain { move _x => {} }
+            (rep, ok, value)
+        }
+        assert server_ok
+        assert typed is .Ok(0x55555555u32)
+        assert report.pings >= 1u64 && report.pongs >= 1u64
+    }
+}
+
+priv fn iv_serve_drop_then_rpc(dc: bloodmt.test.FakeDc) -> bool needs { std.sys.Net, std.tasks.Tasks } {
+    try {
+        let dropped = scope {
+            let first = dc.accept(0xA5u8)?
+            defer first.close()
+            let _ = first.recv_request()?
+            true
+        }
+        if !dropped { return false }
+        let second = dc.accept(0xA6u8)?
+        defer second.close()
+        let req = match second.recv_request()? { .Some(v) => v, .None => return false }
+        second.send_rpc_result(req.message_id, req.body.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+}
+
+test "invoke actor reconnects after a drop and serves the next submit" {
+    provide { std.sys.Net.Live, std.sys.Clock.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let auth = bloodmt.test.test_auth_key(206u8)
+        let dc = bloodmt.test.FakeDc.bind(auth.view_of(), 931i64, 17i64)?
+        defer dc.close()
+        let addr = std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(0x7f000001u32), dc.port)
+        let config = bloodmt.InvokeConfig { reconnect_addr: Option.Some(addr), reconnect_policy: bloodmt.mtproto.ReconnectPolicy { max_attempts: 3u32, base_delay_ms: 10u64, max_delay_ms: 50u64, multiplier: 2u32 } }
+        let (handle, rx) = bloodmt.invoke_channel(config)
+        let ts = 1_700_000_000_000_000_000u64
+        let (report, server_ok, first, second) = scope {
+            let srv = fork { iv_serve_drop_then_rpc(dc) }
+            errdefer srv.cancel()
+            let actor = fork { iv_run_actor_config(dc.port, auth.clone(), 931i64, rx, config) }
+            errdefer actor.cancel()
+            let h0 = match handle.submit(ts, move iv_body(0x11111111u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+            let a = h0.wait()
+            let h1 = match handle.submit(ts, move iv_body(0x22222222u32)) { .Ok(h) => h, .Err(_) => { assert false; return } }
+            let b = h1.wait_typed(iv_decode_tag)
+            handle.close()
+            let rep = actor.join_ok()
+            rx.close_drain { move req => req.reject(move bloodmt.InvokeOutcome.Disconnected) }
+            let ok = srv.join_ok()
+            (rep, ok, a, b)
+        }
+        assert server_ok
+        assert first is .Disconnected
+        assert second is .Ok(0x22222222u32)
+        assert report.reconnects == 1u64
     }
 }

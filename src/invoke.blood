@@ -26,7 +26,7 @@ pub enum InvokeOutcome {
 }
 
 /// Tuning for the invoke actor and pooled invoke.
-@derive(std.Show, std.Eq, Copy)
+@derive(std.Show)
 pub struct InvokeConfig {
     /// Max requests packed into one msg_container.
     pub max_batch: u64 = 16u64
@@ -34,10 +34,20 @@ pub struct InvokeConfig {
     pub queue_capacity: u64 = 64u64
     /// Max packets read while resolving one batch before NoResponse.
     pub max_packets: u64 = 128u64
+    /// Idle interval after which the actor sends an MTProto ping; 0 disables.
+    /// The pong is correlated during the next batch read (the transport has
+    /// no non-blocking read, so the actor never blocks the queue on a pong).
+    pub keepalive_interval_ms: u64 = 0u64
+    /// When set, the actor reconnects here after a transport drop before
+    /// serving the next batch. Pending replies still resolve Disconnected:
+    /// requests are never replayed (they may already have been applied).
+    pub reconnect_addr: Option<std.sys.SocketAddr> = Option.None
+    /// Backoff policy for in-actor reconnect attempts.
+    pub reconnect_policy: bloodmt.mtproto.ReconnectPolicy = bloodmt.mtproto.ReconnectPolicy {}
 }
 
 /// Counters from one run_invoke_actor lifetime.
-@derive(std.Show, std.Eq, Copy)
+@derive(std.Show, std.Eq)
 pub struct InvokeActorReport {
     pub batches: u64 = 0u64
     pub requests: u64 = 0u64
@@ -45,6 +55,9 @@ pub struct InvokeActorReport {
     pub disconnected: u64 = 0u64
     pub resent: u64 = 0u64
     pub other_events: u64 = 0u64
+    pub pings: u64 = 0u64
+    pub pongs: u64 = 0u64
+    pub reconnects: u64 = 0u64
 }
 
 /// Why a submit was rejected; the body is handed back to the caller.
@@ -87,6 +100,34 @@ pub fn ReplyHandle.wait(move h: ReplyHandle) -> InvokeOutcome {
 pub fn ReplyHandle.release(move h: ReplyHandle) {
     let ReplyHandle { rx, .. } = h
     rx.release()
+}
+
+/// Failure of a typed invoke over the actor: the shared typed-RPC surface
+/// plus the actor-only outcomes that have no blocking-client equivalent.
+@derive(std.Show)
+pub enum ActorTypedError {
+    Typed { error: TypedRpcError }
+    Disconnected
+    InvalidRequest
+}
+
+/// Decode a raw invoke outcome with a decode_rpc_* decoder.
+pub fn InvokeOutcome.into_typed<T>(move outcome: InvokeOutcome, decode: fn([u8]) -> Result<T, TypedRpcError>) -> Result<T, ActorTypedError> {
+    match move outcome {
+        .Result { result } => match decode(result.view_of()) {
+            .Ok(value) => Result.Ok(value),
+            .Err(error) => Result.Err(ActorTypedError.Typed { error }),
+        },
+        .RpcError { error } => Result.Err(ActorTypedError.Typed { error: TypedRpcError.RpcError { error } }),
+        .NoResponse => Result.Err(ActorTypedError.Typed { error: TypedRpcError.NoResponse }),
+        .Disconnected => Result.Err(ActorTypedError.Disconnected),
+        .InvalidRequest => Result.Err(ActorTypedError.InvalidRequest),
+    }
+}
+
+/// Wait for the single answer and decode it with a decode_rpc_* decoder.
+pub fn ReplyHandle.wait_typed<T>(move h: ReplyHandle, decode: fn([u8]) -> Result<T, TypedRpcError>) -> Result<T, ActorTypedError> {
+    h.wait().into_typed(decode)
 }
 
 /// Cloneable submit side of an invoke actor.
@@ -169,7 +210,7 @@ priv fn iv_fail_all(move pending: Vec<PendingInvoke>, move outcome: InvokeOutcom
 }
 
 /// Send one drained batch (container when >1) and resolve every reply.
-priv fn iv_run_batch(mut client: bloodmt.Client, move batch: Vec<InvokeRequest>, config: InvokeConfig, mut report: InvokeActorReport) needs { std.sys.Net } {
+priv fn iv_run_batch(mut client: bloodmt.Client, move batch: Vec<InvokeRequest>, config: InvokeConfig, mut report: InvokeActorReport) -> bool needs { std.sys.Net } {
     report.batches += 1u64
     report.requests += batch.len()
     let bodies: Vec<Vec<u8>> = Vec.new()
@@ -187,7 +228,7 @@ priv fn iv_run_batch(mut client: bloodmt.Client, move batch: Vec<InvokeRequest>,
         .Some(pair) => pair,
         .None => {
             batch.drain_with { move req => req.reject(move InvokeOutcome.InvalidRequest) }
-            return
+            return false
         }
     }
     let pending: Vec<PendingInvoke> = Vec.new()
@@ -212,7 +253,7 @@ priv fn iv_run_batch(mut client: bloodmt.Client, move batch: Vec<InvokeRequest>,
     }
     if !send_ok {
         iv_fail_all(move pending, InvokeOutcome.Disconnected, mut report, true)
-        return
+        return true
     }
     let packets = 0u64
     while pending.len() > 0u64 && packets < config.max_packets {
@@ -224,7 +265,7 @@ priv fn iv_run_batch(mut client: bloodmt.Client, move batch: Vec<InvokeRequest>,
         match status {
             .Eof | .Invalid => {
                 iv_fail_all(move pending, InvokeOutcome.Disconnected, mut report, true)
-                return
+                return true
             }
             .Events(events) => {
                 for i in 0..events.len() {
@@ -238,6 +279,7 @@ priv fn iv_run_batch(mut client: bloodmt.Client, move batch: Vec<InvokeRequest>,
                         .BadMsgNotification { bad_msg_id, error_code, .. } => {
                             iv_bad_msg(mut client, mut pending, bad_msg_id, error_code, mut report)
                         }
+                        .Pong { .. } => report.pongs += 1u64,
                         _ => report.other_events += 1u64,
                     }
                 }
@@ -246,6 +288,7 @@ priv fn iv_run_batch(mut client: bloodmt.Client, move batch: Vec<InvokeRequest>,
         packets += 1u64
     }
     iv_fail_all(move pending, InvokeOutcome.NoResponse, mut report, false)
+    false
 }
 
 priv fn iv_resolve(mut pending: Vec<PendingInvoke>, req_msg_id: i64, move outcome: InvokeOutcome, mut report: InvokeActorReport) {
@@ -328,24 +371,102 @@ priv fn iv_bad_msg(mut client: bloodmt.Client, mut pending: Vec<PendingInvoke>, 
     }
 }
 
+/// Send one keepalive ping; false when the transport write failed.
+priv fn iv_send_ping(mut client: bloodmt.Client, ping_id: i64, mut report: InvokeActorReport) -> bool needs { std.sys.Net, std.sys.Clock } {
+    let sent = bloodmt.mtproto.Session.send_ping(mut client.session, std.time.wall_ns().to_u64(), ping_id)
+    let request = match sent {
+        .Some(r) => r,
+        .None => return false,
+    }
+    let ok = try {
+        client.transport.send_packet(request.packet.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+        bloodmt.tl.TlError { .. } => false,
+    }
+    if ok { report.pings += 1u64 }
+    ok
+}
+
+/// Reconnect in-actor after a drop when configured; true when usable again.
+priv fn iv_reconnect(mut client: bloodmt.Client, config: InvokeConfig, mut report: InvokeActorReport) -> bool needs { std.sys.Net, std.sys.Clock } {
+    let addr = match config.reconnect_addr {
+        .Some(a) => a,
+        .None => return false,
+    }
+    if client.reconnect_with_policy_addr(addr, config.reconnect_policy) {
+        report.reconnects += 1u64
+        true
+    } else {
+        false
+    }
+}
+
 /// Run the invoke actor until every submit handle closes.
 ///
 /// The actor owns the client; fork it inside a scope and keep submitting
-/// through shared InvokeHandles from other tasks.
-pub fn run_invoke_actor(move client: bloodmt.Client, rx: std.sync.Channel<InvokeRequest>, config: InvokeConfig) -> InvokeActorReport needs { std.sys.Net, std.tasks.Tasks } {
+/// through shared InvokeHandles from other tasks. With
+/// keepalive_interval_ms set, the idle wait races the submit queue against
+/// the ping deadline; with reconnect_addr set, a transport drop resolves
+/// pending replies Disconnected, reconnects under the policy, and serves
+/// the next batch on the new connection (no request is ever replayed).
+pub fn run_invoke_actor(move client: bloodmt.Client, rx: std.sync.Channel<InvokeRequest>, config: InvokeConfig) -> InvokeActorReport needs { std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
     let report = InvokeActorReport {}
     let max_batch = if config.max_batch == 0u64 { 1u64 } else { config.max_batch }
+    let ping_id = 1i64
+    let next_ping_ms = std.sys.Clock.now() / 1_000_000u64 + config.keepalive_interval_ms
     loop {
-        let first = try { rx.recv()? } catch { std.sync.ChannelClosed { .. } => break }
-        let batch: Vec<InvokeRequest> = Vec.new()
-        batch.push_linear(move first)
+        let batch: Vec<InvokeRequest> = if config.keepalive_interval_ms == 0u64 {
+            let seed: Vec<InvokeRequest> = Vec.new()
+            let first = try { Option.Some(rx.recv()?) } catch { std.sync.ChannelClosed { .. } => Option<InvokeRequest>.None }
+            match first {
+                .Some(req) => seed.push_linear(move req),
+                .None => {}
+            }
+            seed
+        } else {
+            let got: Vec<InvokeRequest> = Vec.new()
+            let closed = false
+            while got.len() == 0u64 && !closed {
+                match rx.try_recv() {
+                    .Ok(req) => got.push_linear(move req),
+                    .Err(.Closed) => closed = true,
+                    .Err(.Empty) => {
+                        let now_ms = std.sys.Clock.now() / 1_000_000u64
+                        if now_ms >= next_ping_ms {
+                            if !iv_send_ping(mut client, ping_id, mut report) {
+                                let _ = iv_reconnect(mut client, config, mut report)
+                            }
+                            ping_id += 1i64
+                            next_ping_ms = now_ms + config.keepalive_interval_ms
+                        } else {
+                            let wait_ms = next_ping_ms - now_ms
+                            let slice_ms = if wait_ms < 10u64 { wait_ms } else { 10u64 }
+                            std.time.sleep(std.time.Duration { ns: (slice_ms * 1_000_000u64).to_i64() })
+                        }
+                    }
+                }
+            }
+            got
+        }
+        if batch.len() == 0u64 {
+            batch.drain_with { move req => req.reject(move InvokeOutcome.Disconnected) }
+            break
+        }
         while batch.len() < max_batch {
             match rx.try_recv() {
                 .Ok(req) => batch.push_linear(move req),
                 .Err(_) => break,
             }
         }
-        iv_run_batch(mut client, move batch, config, mut report)
+        let dropped = iv_run_batch(mut client, move batch, config, mut report)
+        if dropped {
+            let _ = iv_reconnect(mut client, config, mut report)
+        }
+        if config.keepalive_interval_ms > 0u64 {
+            next_ping_ms = std.sys.Clock.now() / 1_000_000u64 + config.keepalive_interval_ms
+        }
     }
     client.close()
     rx.close()
@@ -402,7 +523,7 @@ priv fn iv_worker(spec: RpcWorkerSpec, bodies: Vec<Vec<u8>>, timestamp_ns: u64, 
                 .Err(_) => break,
             }
         }
-        iv_run_batch(mut client, move batch, config, mut report)
+        let _ = iv_run_batch(mut client, move batch, config, mut report)
     }
     rx.close_drain { move req => req.reject(move InvokeOutcome.Disconnected) }
     client.close()
