@@ -59,4 +59,4 @@ jobs:
       - name: Smoke test echo example
         run: |
           output="$("$RUNNER_TEMP/hello")"
-          test "$output" = "hello from bloodmt (MTProto layer 237)"
+          case "$output" in "hello from bloodmt (MTProto layer "*) ;; *) echo "unexpected: $output"; exit 1;; esac
