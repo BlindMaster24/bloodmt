@@ -21,7 +21,7 @@ MTProto 2.0 client framework for the Blood programming language, pinned to Teleg
 ## Workflow
 - Inner loop: `blood test` (or a single file). Finish gate: `blood check`, `blood test`, `blood lint --format=compact`, then `blood build bloodmt.examples.hello.main -o .tmp_build.exe` and delete the binary.
 - Regenerate codecs: `blood build bloodmt.tlgen.codegen.main -o .tlgen.exe`, run it, then `blood build bloodmt.tlgen.codegenapi.main -o .tlgenapi.exe` and run it; delete binaries.
-- The compiler is pinned to `0.0.27` in `workspace.blood`. In non-interactive shells set `BLOOD_TOOLCHAIN_AUTO=1` so Blood can download the pinned toolchain without prompting.
+- The compiler is pinned to `0.0.28` in `workspace.blood`. In non-interactive shells set `BLOOD_TOOLCHAIN_AUTO=1` so Blood can download the pinned toolchain without prompting.
 - Do not commit build outputs; `.blood/`, `target/`, `outputs/` and built binaries are ignored.
 
 ## Conventions

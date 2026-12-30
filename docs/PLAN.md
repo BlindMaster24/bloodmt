@@ -1,6 +1,6 @@
 # bloodmt development plan
 
-Status: `v1.1.0` released; active development on Blood 0.0.27; pinned TL layer 238 (tdesktop `0828b3c1` + TDLib `48b4c4b` delta). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
+Status: `v1.1.0` released; active development on Blood 0.0.28; pinned TL layer 238 (tdesktop `0828b3c1` + TDLib `48b4c4b` delta). Legend: `[x]` done, `[~]` in progress, `[ ]` pending.
 
 ## Done
 
@@ -11,7 +11,7 @@ Status: `v1.1.0` released; active development on Blood 0.0.27; pinned TL layer 2
 - [x] Session: encrypted RPC/result/error, containers + `next_container`, acks, bad_server_salt, bad_msg_notification, future_salts codec/selection/apply, time offset, `new_session_created`, ping/pong, binary persistence + files, `SessionPool`, DC option tables.
 - [x] Updates: `UpdatesState` helpers + binary/file persistence, `getState`/`getDifference` builders.
 - [x] High-level blocking `bloodmt.Client` (plain TCP) and `ObfuscatedClient`; file persistence helpers for pool/state.
-- [x] Examples, CI pinned to Blood 0.0.25 at the 1.1.0 baseline (now 0.0.27), documentation suite (README, getting started, API guide, cookbook, testing, design, roadmap, plan, changelog, security policy, devlog).
+- [x] Examples, CI pinned to Blood 0.0.25 at the 1.1.0 baseline (now 0.0.28), documentation suite (README, getting started, API guide, cookbook, testing, design, roadmap, plan, changelog, security policy, devlog).
 
 ## Done on main (unreleased after 1.1.0)
 
@@ -46,7 +46,7 @@ Current `main`: **360 tests** (350 in `tests/`, 8 in `tools/`, 1 in `src/`,
 - [x] Typed RPC result helpers over `Client` with strict decoders and `TypedRpcError`; 231 tests.
 - [x] TL API closure expansion #4: messages chats/full-chat/mentions/pinned/peer-settings, channels.editTitle, contacts blocked/search/delete, account username/password-settings; 234 tests.
 - [x] Orchestration v3 audit: channel-state codec, expanded closure builder/decoder fuzz; 238 tests.
-- [x] Upgraded pinned toolchain to Blood 0.0.27 (`workspace.blood`, `package.lock`, CI setup-blood pin, docs/resource metadata); added `bloodmt.tools` test dependency; deterministic regeneration verified.
+- [x] Upgraded pinned toolchain to Blood 0.0.28 (`workspace.blood`, `package.lock` at `c3b7430d145e`, CI setup-blood pin, docs/resource metadata; 0.0.27 migration added direct `tls`/`tls.Unaudited` and `bsqlite` `.Random`); WSS functions carry `tls.Tls` needs, docs synced; suite 439 tests; deterministic regeneration verified.
 - [x] TL API closure expansion #5: messages uploadMedia/drafts/scheduled/search-global/document-by-hash, upload file hashes; 241 tests.
 - [x] High-level blocking client ergonomics: paginators, action helpers, offline FakeDc demo example; 245 tests.
 - [x] Optional concurrent multi-part upload via `std.tasks.run_workers` with independent sessions; 248 tests.
@@ -75,7 +75,7 @@ Current `main`: **360 tests** (350 in `tests/`, 8 in `tools/`, 1 in `src/`,
 ## Release readiness for 1.2.0
 
 The unreleased `main` volume is a minor release (`1.2.0`): additive features
-plus the Blood 0.0.27 toolchain move. The version bump itself is a maintainer
+plus the Blood 0.0.28 toolchain move. The version bump itself is a maintainer
 decision and is deliberately not done in docs batches.
 
 ### P0 — must hold before tagging 1.2.0

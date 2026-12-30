@@ -1,9 +1,9 @@
 # Contributing to bloodmt
 
-MTProto 2.0 client for the Blood programming language (pinned Blood 0.0.27, TL layer 238).
+MTProto 2.0 client for the Blood programming language (pinned Blood 0.0.28, TL layer 238).
 
 ## Setup
-Install Blood 0.0.27. In non-interactive shells set `BLOOD_TOOLCHAIN_AUTO=1`.
+Install Blood 0.0.28. In non-interactive shells set `BLOOD_TOOLCHAIN_AUTO=1`.
 See `AGENTS.md` for layout and `docs/GETTING_STARTED.md` to run examples.
 
 ## Gate before every push

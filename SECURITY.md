@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The latest release is `1.1.0` (built on Blood `0.0.25`); current `main` is unreleased, targets Blood `0.0.27`, and pins TL layer 238. Security fixes are applied to the latest release line and the `main` branch.
+The latest release is `1.1.0` (built on Blood `0.0.25`); current `main` is unreleased, targets Blood `0.0.28`, and pins TL layer 238. Security fixes are applied to the latest release line and the `main` branch.
 
 ## Reporting a vulnerability
 

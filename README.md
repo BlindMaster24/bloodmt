@@ -2,13 +2,13 @@
 
 [![BloodPkg](https://bloodpkg.org/badge/blindmaster24/bloodmt.svg)](https://bloodpkg.org/pkg/blindmaster24/bloodmt/)
 
-MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood) programming language, pinned to Telegram API layer **238** and built on **Blood 0.0.27**.
+MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood) programming language, pinned to Telegram API layer **238** and built on **Blood 0.0.28**.
 
 `bloodmt` provides deterministic Telegram TL codecs, MTProto cryptography, authentication handshakes, TCP transports (including obfuscated2, SOCKS5/HTTP CONNECT proxies and MTProxy), an encrypted session layer, updates state persistence and high-level blocking clients.
 
 ## Status
 
-`v1.1.0` is the latest release — stable core, **128 tests** at release on Blood `0.0.25`. Current unreleased `main` targets **Blood `0.0.27`** with **439 tests**, TL layer `238` (tdesktop `0828b3c1` + TDLib `48b4c4b` delta), full SRP-6a/2FA and QR login helpers, updates/message-box runtimes, WSS/obfuscated2/proxy transports (`tls.Unaudited` wired for 0.0.27), session stores, typed RPC and friendly iterators, parallel upload/download and CDN helpers, live test-DC suite and fake-DC harness.
+`v1.1.0` is the latest release — stable core, **128 tests** at release on Blood `0.0.25`. Current unreleased `main` targets **Blood `0.0.28`** with **439 tests**, TL layer `238` (tdesktop `0828b3c1` + TDLib `48b4c4b` delta), full SRP-6a/2FA and QR login helpers, updates/message-box runtimes, WSS/obfuscated2/proxy transports (`tls.Unaudited` wired for 0.0.28), session stores, typed RPC and friendly iterators, parallel upload/download and CDN helpers, live test-DC suite and fake-DC harness.
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -71,11 +71,11 @@ The crypto and network layers are implemented from published specifications and 
 - IPv6 DC endpoints, SOCKS5/HTTP CONNECT proxy transport, and MTProxy plain/`dd` transport; `ee` fake-TLS secrets parse but connecting fails closed until the handshake lands.
 
 ### Tooling and CI
-- CI pinned to Blood `0.0.27`: package fetch and frozen lock check, `blood check`, `blood test`, `blood lint`, smoke example build and cache pruning. Documentation-only changes (`**/*.md`, `docs/**`, `LICENSE`, `blood-resource.json`, `.gitignore`) skip CI via `paths-ignore`.
+- CI pinned to Blood `0.0.28`: package fetch and frozen lock check, `blood check`, `blood test`, `blood lint`, smoke example build and cache pruning. Documentation-only changes (`**/*.md`, `docs/**`, `LICENSE`, `blood-resource.json`, `.gitignore`) skip CI via `paths-ignore`.
 
 ## Known limitations
 
-- `main` is unreleased; the latest release is `v1.1.0` (Blood 0.0.25, TL layer 237). Current `main` targets Blood 0.0.27 and pins TL layer 238 — do not mix release docs with `main` APIs.
+- `main` is unreleased; the latest release is `v1.1.0` (Blood 0.0.25, TL layer 237). Current `main` targets Blood 0.0.28 and pins TL layer 238 — do not mix release docs with `main` APIs.
 - Crypto/network stack is pre-alpha and unaudited (see SECURITY.md); table-based AES is not constant-time.
 - MTProxy fake-TLS (`ee`) secrets parse and validate, but connecting fails closed — the fake-TLS handshake is not implemented yet.
 - No SQLite-backed `SessionStore` yet; memory, file and string stores are available.
@@ -84,7 +84,7 @@ The crypto and network layers are implemented from published specifications and 
 
 ## Requirements
 
-- Blood `0.0.27` for current `main` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells). The `v1.1.0` release was built on Blood `0.0.25`.
+- Blood `0.0.28` for current `main` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells). The `v1.1.0` release was built on Blood `0.0.25`.
 - `pkg/http` (WSS) and `pkg/bsqlite` (SQLite session store) pinned in `package.lock` (with `tls`/`tls.io` transitive deps and capability grants in `workspace.blood`); run `blood pkg fetch` offline/cache or with network for a fresh checkout
 - Clang 16+ for native binaries
 

@@ -4,7 +4,7 @@ This guide covers setup, verification and the mental model of the library.
 
 ## 1. Prerequisites
 
-- Blood `0.0.27` pinned in `workspace.blood` (set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells).
+- Blood `0.0.28` pinned in `workspace.blood` (set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells).
 - Clang 16+ to build binaries.
 
 ```sh

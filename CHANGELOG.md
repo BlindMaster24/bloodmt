@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+- Upgraded pinned Blood toolchain to 0.0.28: workspace.blood, package.lock at commit c3b7430d145ebedb7248e0b92a86780d14c8c211, CI setup-blood pin; no OpenSSL backend usage (tls.Unaudited remains), docs and resource metadata synced; check/test/lint/build green.
+
 ### Changed
 - Upgraded pinned Blood toolchain to 0.0.27: `workspace.blood`, `package.lock` at commit `635fdfc3b31d20361847ba01d5da6d3fd8193937`, CI `setup-blood` pin, `source: .Blood` on root Grants, direct `tls` dependency with `tls.Tls` needs on WSS functions and `tls.Unaudited` in WSS tests, `bsqlite` `.Random` capability, and removal of the obsolete transitive `http`/`tls` Grant. Suite 439 tests.
 

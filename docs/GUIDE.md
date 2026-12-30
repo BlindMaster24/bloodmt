@@ -1,6 +1,6 @@
 # bloodmt guide
 
-Complete public API walkthrough for `bloodmt` on Blood 0.0.27 (TL layer 238). See [GETTING_STARTED.md](GETTING_STARTED.md), [COOKBOOK.md](COOKBOOK.md) and [TESTING.md](TESTING.md) for companion guides.
+Complete public API walkthrough for `bloodmt` on Blood 0.0.28 (TL layer 238). See [GETTING_STARTED.md](GETTING_STARTED.md), [COOKBOOK.md](COOKBOOK.md) and [TESTING.md](TESTING.md) for companion guides.
 
 ## 1. TL codecs
 
