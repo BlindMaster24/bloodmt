@@ -2,16 +2,13 @@
 
 [![BloodPkg](https://bloodpkg.org/badge/blindmaster24/bloodmt.svg)](https://bloodpkg.org/pkg/blindmaster24/bloodmt/)
 
-MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood) programming language, pinned to Telegram API layer **238** and built on **Blood 0.0.26**.
+MTProto 2.0 client framework for the [Blood](https://github.com/anomalyco/blood) programming language, pinned to Telegram API layer **238** and built on **Blood 0.0.27**.
 
 `bloodmt` provides deterministic Telegram TL codecs, MTProto cryptography, authentication handshakes, TCP transports (including obfuscated2, SOCKS5/HTTP CONNECT proxies and MTProxy), an encrypted session layer, updates state persistence and high-level blocking clients.
 
 ## Status
 
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **366 tests** passing on Blood `0.0.26`, pinned TL layer `238` (tdesktop `0828b3c1` + TDLib `48b4c4b` delta).
->>>>>>> 576cd87 (docs: final CHANGELOG/PLAN sync, collapse merge duplicates)
-`v1.1.0` latest release — stable core, **128 tests** at release; current `main` adds SRP-6a/2FA helpers, login-token and password-recovery auth helpers, updates difference loops, channel difference support, upload/download helpers, download assembly/CDN helpers including CDN fetch/reupload client helpers, WSS transport over `pkg/http` and a deterministic fake-DC harness with **360 tests** passing on Blood `0.0.26`, pinned TL layer `237` (tdesktop commit `0828b3c1`).
-`v1.1.0` is the latest release — stable core, **128 tests** at release on Blood `0.0.25`. Current unreleased `main` targets Blood `0.0.26`, pins TL layer `237` (tdesktop commit `0828b3c1`), and adds SRP-6a/2FA and QR login, login-token/password-recovery helpers, updates difference loops with MessageBox sequencing, typed event dispatch, entity cache/PeerRef addressing, pluggable session stores (memory/file/string, Telethon string interop), IPv6 endpoints, SOCKS5/HTTP CONNECT proxies, MTProxy plain/`dd` transports (`ee` fake-TLS fails closed), concurrent pooled invoke, friendly iterators, typed RPC on every transport, RPC error classification with a retry/flood policy, upload/download helpers including CDN fetch/reupload and parallel transfer, WSS transport over `pkg/http`, and a deterministic fake-DC harness — **360 tests** passing (350 in `tests/`, 8 generator tests in `tools/`, 1 in `src/`, 1 in `examples/`). The next release is planned as `1.2.0`; the version is not bumped yet.
+`v1.1.0` is the latest release — stable core, **128 tests** at release on Blood `0.0.25`. Current unreleased `main` targets **Blood `0.0.27`** with **439 tests**, TL layer `238` (tdesktop `0828b3c1` + TDLib `48b4c4b` delta), full SRP-6a/2FA and QR login helpers, updates/message-box runtimes, WSS/obfuscated2/proxy transports (`tls.Unaudited` wired for 0.0.27), session stores, typed RPC and friendly iterators, parallel upload/download and CDN helpers, live test-DC suite and fake-DC harness.
 
 The crypto and network layers are implemented from published specifications and test vectors, but the Blood cryptography/network stack is pre-alpha and unaudited. Review [SECURITY.md](SECURITY.md) before using real accounts.
 
@@ -61,13 +58,8 @@ The crypto and network layers are implemented from published specifications and 
 - Opt-in live test-DC probe and multi-DC live suite (`bloodmt.live.parse_live_config`/`probe_live_test_dc`, `parse_live_suite_config`/`run_live_suite`/`format_suite_report`; disabled unless `BLOODMT_LIVE_TEST_DC=1` / `BLOODMT_LIVE_MULTI_DC=1` with explicit endpoint/key env configuration; examples `examples/live_test_dc.blood`, `examples/live_multi_dc.blood`).
 - Expanded closure batch 2: channels full/delete/edit photo/admin/banned/admin-log/discussion/admined-public, account authorizations/web-authorizations/notify-settings, contacts statuses/block/unblock and help.getAppConfig builders + typed RPC/decoders.
 - High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, plus `HistoryPaginator`/`DialogPaginator` cursor helpers and friendly `MessageIter`/`DialogIter` item iterators (`client.get_messages`/`client.iter_dialogs`, limit-aware, collect-with-total) with `send_message`/`forward_messages`/`read_history`/`set_typing`/`fetch_messages_by_id` wrappers.
-<<<<<<< HEAD
-- Optional concurrent multi-part upload `parallel_upload_file` over `std.tasks` with one independent `Client`/session per worker (`RpcWorkerSpec`), deterministic outcome aggregation, structured failure reporting and opt-in per-part retry of transport-lost parts (`retries`).
-- High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, plus `HistoryPaginator` and `DialogPaginator` cursor helpers.
-- Optional concurrent multi-part upload `parallel_upload_file` over `std.tasks` with one independent `Client`/session per worker (`RpcWorkerSpec`), deterministic outcome aggregation, structured failure reporting and opt-in per-part retry of transport-lost parts (`retries`).
-- High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, plus `HistoryPaginator`/`DialogPaginator` cursor helpers and friendly `MessageIter`/`DialogIter` item iterators (`client.get_messages`/`client.iter_dialogs`, limit-aware, collect-with-total) with `send_message`/`forward_messages`/`read_history`/`set_typing`/`fetch_messages_by_id` wrappers.
-=======
-- High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events`, `rpc`, `rpc_typed` and `close`. `rpc_typed(timestamp_ns, body, decode)` strictly decodes the result with any `decode_rpc_*` decoder on every transport; the named `rpc_*` helpers remain on `Client`.
+- High-level blocking ergonomics on `Client`: `send_text_message`, `send_media_message`, `edit_message_text`, `delete_messages_by_id`, `resolve_username_info`, `fetch_contacts`, `join_channel_action`, `leave_channel_action`, `fetch_channel_participants`, `HistoryPaginator`/`DialogPaginator` cursor helpers and friendly `MessageIter`/`DialogIter` iterators (`send_message`/`forward_messages`/`read_history`/`set_typing`/`fetch_messages_by_id` wrappers).
+- High-level blocking `bloodmt.Client` (plain TCP), `bloodmt.ObfuscatedClient` and `bloodmt.WssClient` with `connect`, `send_body`, `receive_events`, `rpc`, `rpc_typed` and `close`. `rpc_typed(timestamp_ns, body, decode)` strictly decodes results with any `decode_rpc_*` decoder on every transport.
 - Deterministic fake-DC test harness (`bloodmt.test.FakeDc`) plus loopback integration flows for update differences, channel differences and media upload requests.
 
 ### Peer, session, invoke and events
@@ -79,11 +71,11 @@ The crypto and network layers are implemented from published specifications and 
 - IPv6 DC endpoints, SOCKS5/HTTP CONNECT proxy transport, and MTProxy plain/`dd` transport; `ee` fake-TLS secrets parse but connecting fails closed until the handshake lands.
 
 ### Tooling and CI
-- CI pinned to Blood `0.0.26`: package fetch and frozen lock check, `blood check`, `blood test`, `blood lint`, smoke example build and cache pruning. Documentation-only changes (`**/*.md`, `docs/**`, `LICENSE`, `blood-resource.json`, `.gitignore`) skip CI via `paths-ignore`.
+- CI pinned to Blood `0.0.27`: package fetch and frozen lock check, `blood check`, `blood test`, `blood lint`, smoke example build and cache pruning. Documentation-only changes (`**/*.md`, `docs/**`, `LICENSE`, `blood-resource.json`, `.gitignore`) skip CI via `paths-ignore`.
 
 ## Known limitations
 
-- `main` is unreleased; the latest release is `v1.1.0` (Blood 0.0.25, TL layer 237). Current `main` targets Blood 0.0.26 and pins TL layer 238 — do not mix release docs with `main` APIs.
+- `main` is unreleased; the latest release is `v1.1.0` (Blood 0.0.25, TL layer 237). Current `main` targets Blood 0.0.27 and pins TL layer 238 — do not mix release docs with `main` APIs.
 - Crypto/network stack is pre-alpha and unaudited (see SECURITY.md); table-based AES is not constant-time.
 - MTProxy fake-TLS (`ee`) secrets parse and validate, but connecting fails closed — the fake-TLS handshake is not implemented yet.
 - No SQLite-backed `SessionStore` yet; memory, file and string stores are available.
@@ -92,7 +84,7 @@ The crypto and network layers are implemented from published specifications and 
 
 ## Requirements
 
-- Blood `0.0.26` for current `main` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells). The `v1.1.0` release was built on Blood `0.0.25`.
+- Blood `0.0.27` for current `main` (pinned in `workspace.blood`; set `BLOOD_TOOLCHAIN_AUTO=1` in non-interactive shells). The `v1.1.0` release was built on Blood `0.0.25`.
 - `pkg/http` (WSS) and `pkg/bsqlite` (SQLite session store) pinned in `package.lock` (with `tls`/`tls.io` transitive deps and capability grants in `workspace.blood`); run `blood pkg fetch` offline/cache or with network for a fresh checkout
 - Clang 16+ for native binaries
 
@@ -111,10 +103,10 @@ matching `--caps` flags (`blood pkg add` prints any missing flags and grants):
 
 ```blood
 grants: [
-    Grant { via: ["bloodmt", "http", "schedule"], caps: [.Clock] },
-    Grant { via: ["bloodmt", "http", "tls"], caps: [.Fs] },
-    Grant { via: ["bloodmt", "http", "tls.io"], caps: [.Fs, .Net] },
-    Grant { via: ["bloodmt", "bsqlite"], caps: [.Clock, .Fs, .Stdio] },
+    Grant { source: .Blood, via: ["bloodmt", "http", "schedule"], caps: [.Clock] },
+    Grant { source: .Blood, via: ["bloodmt", "tls"], caps: [.Fs] },
+    Grant { source: .Blood, via: ["bloodmt", "http", "tls.io"], caps: [.Fs, .Net] },
+    Grant { source: .Blood, via: ["bloodmt", "bsqlite"], caps: [.Clock, .Fs, .Random, .Stdio] },
 ]
 ```
 

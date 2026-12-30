@@ -63,7 +63,7 @@ blood lint
 ## CI gates
 
 `.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual
-dispatch, pinned to Blood 0.0.26. Documentation-only changes skip CI via
+dispatch, pinned to Blood 0.0.27. Documentation-only changes skip CI via
 `paths-ignore` (`**/*.md`, `docs/**`, `LICENSE`, `blood-resource.json`,
 `.gitignore`), so a docs-only commit is not CI-verified. The job runs:
 

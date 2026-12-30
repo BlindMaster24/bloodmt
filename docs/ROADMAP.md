@@ -60,7 +60,7 @@ maintainer decision, not yet done). Current `main` totals: **360 tests**
 - [x] TL API closure expansions #1-#7: messages history/dialogs/media/drafts/scheduled/search, contacts, channels (including full/admin/banned/admin-log/discussion), users, account profile/authorizations/notify settings, help.getAppConfig and upload file-hash roots, each with typed builders and typed RPC/decoders.
 - [x] TL API closure expansions #1-#8: messages history/dialogs/media/drafts/scheduled/search, contacts, channels (including full/admin/banned/admin-log/discussion), users, account profile/authorizations/notify settings, help.getAppConfig and upload file-hash roots, each with typed builders and typed RPC/decoders.
 - [x] Opt-in live test-DC probe/example (`src/live_probe.blood`, `examples/live_test_dc.blood`), disabled by default; deterministic audit/fuzz suites for codecs, framing, orchestration and the expanded closure.
-- [x] Toolchain upgrade to Blood 0.0.26 (workspace pin, `package.lock`, CI setup-blood pin).
+- [x] Toolchain upgrade to Blood 0.0.27 (workspace pin, `package.lock`, CI setup-blood pin).
 - [x] Entity cache + PeerRef addressing, pluggable session store (memory/file/string + Telethon interop), QR login, friendly iterators.
 - [x] Concurrent pooled invoke actor, MessageBox update sequencing, typed event dispatch, typed RPC on every transport, RPC error classification + retry/flood policy.
 - [x] IPv6 endpoints, SOCKS5/HTTP CONNECT proxies, MTProxy plain/`dd` transport (`ee` fake-TLS fails closed), parallel download with CDN/fileref recovery.

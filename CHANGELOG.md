@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Upgraded pinned Blood toolchain to 0.0.27: `workspace.blood`, `package.lock` at commit `635fdfc3b31d20361847ba01d5da6d3fd8193937`, CI `setup-blood` pin, `source: .Blood` on root Grants, direct `tls` dependency with `tls.Tls` needs on WSS functions and `tls.Unaudited` in WSS tests, `bsqlite` `.Random` capability, and removal of the obsolete transitive `http`/`tls` Grant. Suite 439 tests.
+
 ### Performance
 - Hot paths: AES MixColumns/InvMixColumns use xtime chains instead of generic 8-step GF multiplication; `CtrStream` expands the key schedule once at construction (was per 16-byte block) and applies block-wise; IGE/CTR outputs pre-sized (13 -> 1 allocation per 64 KiB op). Transfer: `split_parts`/`join_parts`/`assemble` bulk-copy via `Bytes.push_bytes` with exact preallocation, `DownloadAssembler.add_chunk` inserts by swapping chunk headers instead of cloning every stored chunk's bytes per insert, MessageBox pending sort compares/swaps in place instead of deep-cloning TL updates per comparison. Wire bytes and public API unchanged; regression tests in `tests/perf_hotpath_tests.blood`.
 
@@ -22,7 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Telethon string-session import/export now reject the unspecified IPv4 address (0.0.0.0), matching `DcEndpoint.v4` validation; client/session coverage tests added for paginator validation, `typed_rpc_outcome` mapping, structurally invalid checksummed session envelopes, IPv6 home roundtrip and store overwrite/clear semantics (8 tests).
 ### Fixed
 - README/GUIDE drift: collapsed union-merge duplicate status/feature/layout lines to one truth (360 tests), removed stale claim that `ObfuscatedClient` lacks `rpc`, renumbered GUIDE sections 19-22 sequentially.
-Current `main`: 360 tests, generated closure 1,329 structs / 152 unions/enums, Blood 0.0.26, TL layer 237. Version stays `1.1.0` until the next minor release is cut.
+Current `main`: 439 tests, generated closure 1,391 structs / 159 unions/enums, Blood 0.0.27, TL layer 238. Version stays `1.1.0` until the next minor release is cut.
 
 ### Added
 - Examples `session_string` (offline `bloodmt1:`/Telethon string-session roundtrip + memory store) and `peer_cache` (offline entity-cache username lookup and packed peer ids), each with a test; examples index layer corrected to 238.

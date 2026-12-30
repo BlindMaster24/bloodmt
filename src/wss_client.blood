@@ -8,20 +8,20 @@ pub struct WssClient {
 }
 
 /// Connect over WebSocket and initialize a session with the given auth key.
-pub fn WssClient.connect(url: str, auth_key: Vec<u8>, session_id: i64, salt: i64, time_offset_seconds: i64, extra_headers: [(str, str)] = [], protocol: Option<str> = Option.None, config: bloodmt.transport.WssConfig = bloodmt.transport.WssConfig {}) -> WssClient needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup } fails { http.WsConnError } {
+pub fn WssClient.connect(url: str, auth_key: Vec<u8>, session_id: i64, salt: i64, time_offset_seconds: i64, extra_headers: [(str, str)] = [], protocol: Option<str> = Option.None, config: bloodmt.transport.WssConfig = bloodmt.transport.WssConfig {}) -> WssClient needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup } fails { http.WsConnError } {
     let t = bloodmt.transport.WssTransport.connect(url, extra_headers, protocol, config)?
     WssClient { session: bloodmt.mtproto.Session.new(auth_key, session_id, salt, time_offset_seconds), transport: t }
 }
 
 /// Send a body through the session and WebSocket transport, returning the assigned request.
-pub fn WssClient.send_body(mut c: WssClient, timestamp_ns: u64, body: [u8]) -> Option<bloodmt.mtproto.SentRequest> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
+pub fn WssClient.send_body(mut c: WssClient, timestamp_ns: u64, body: [u8]) -> Option<bloodmt.mtproto.SentRequest> needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
     let sent = bloodmt.mtproto.next_request(mut c.session, timestamp_ns, body) ?? return Option<bloodmt.mtproto.SentRequest>.None
     c.transport.send_packet(sent.packet.view_of())?
     Option.Some(sent)
 }
 
 /// Receive one WebSocket binary message and decode session events.
-pub fn WssClient.receive_events(mut c: WssClient) -> Vec<bloodmt.mtproto.IncomingEvent> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError } {
+pub fn WssClient.receive_events(mut c: WssClient) -> Vec<bloodmt.mtproto.IncomingEvent> needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError } {
     match c.transport.recv_packet()? {
         .Frame(pkt) => match bloodmt.mtproto.receive_packet(mut c.session, pkt) {
             .Some(evs) => evs,
@@ -32,7 +32,7 @@ pub fn WssClient.receive_events(mut c: WssClient) -> Vec<bloodmt.mtproto.Incomin
 }
 
 /// Send one RPC request and wait for its rpc_result/rpc_error (up to 32 messages).
-pub fn WssClient.rpc(mut c: WssClient, timestamp_ns: u64, body: [u8]) -> Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
+pub fn WssClient.rpc(mut c: WssClient, timestamp_ns: u64, body: [u8]) -> Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>> needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
     let sent: bloodmt.mtproto.SentRequest = match c.send_body(timestamp_ns, body)? {
         .Some(s) => s,
         .None => return Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None,
@@ -52,6 +52,6 @@ pub fn WssClient.rpc(mut c: WssClient, timestamp_ns: u64, body: [u8]) -> Option<
     Option<Result<Vec<u8>, bloodmt.mtproto.RpcCallError>>.None
 }
 
-pub fn WssClient.close(move c: WssClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+pub fn WssClient.close(move c: WssClient) needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
     c.transport.close()
 }

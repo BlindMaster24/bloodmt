@@ -13,9 +13,9 @@
   "license": "MIT",
   "blood": {
     "testedVersions": [
-      "0.0.26"
+      "0.0.27"
     ],
-    "notes": "Current main is tested on the pinned Blood 0.0.26 toolchain (workspace.blood); the v1.1.0 release was built on Blood 0.0.25."
+    "notes": "Current main is tested on the pinned Blood 0.0.27 toolchain (workspace.blood); the v1.1.0 release was built on Blood 0.0.25."
   },
   "maturity": "beta",
   "topics": [

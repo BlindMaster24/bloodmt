@@ -32,7 +32,7 @@ pub struct WssTransport {
 }
 
 /// Dial a ws:// or wss:// endpoint and complete the RFC 6455 upgrade handshake.
-pub fn WssTransport.connect(url: str, extra_headers: [(str, str)] = [], protocol: Option<str> = Option.None, config: WssConfig = WssConfig {}) -> WssTransport needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup } fails { http.WsConnError } {
+pub fn WssTransport.connect(url: str, extra_headers: [(str, str)] = [], protocol: Option<str> = Option.None, config: WssConfig = WssConfig {}) -> WssTransport needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup } fails { http.WsConnError } {
     let dial = http.WsDialConfig {
         allow_insecure: config.allow_insecure,
         allow_private_ips: config.allow_private_ips,
@@ -54,14 +54,14 @@ pub fn WssTransport.is_tls(t: WssTransport) -> bool {
 }
 
 /// Send one raw MTProto packet as a masked binary WebSocket message. Payload must be non-empty and 4-byte aligned.
-pub fn WssTransport.send_packet(mut t: WssTransport, payload: [u8]) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
+pub fn WssTransport.send_packet(mut t: WssTransport, payload: [u8]) -> () needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
     if payload.len == 0u64 || payload.len % 4u64 != 0u64 { fail bloodmt.tl.TlError { at: 0u64 } }
     let deadline = http.read_deadline(std.sys.Clock.now(), t.timeout_ms)
     t.conn.send_binary(payload, deadline)?
 }
 
 /// Receive the next non-empty, 4-byte-aligned binary MTProto message; control Ping/Pong frames are skipped.
-pub fn WssTransport.recv_packet(mut t: WssTransport) -> RecvStatus needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError } {
+pub fn WssTransport.recv_packet(mut t: WssTransport) -> RecvStatus needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError } {
     loop {
         let deadline = http.read_deadline(std.sys.Clock.now(), t.timeout_ms)
         match t.conn.next_event(deadline)? {
@@ -80,12 +80,12 @@ pub fn WssTransport.recv_packet(mut t: WssTransport) -> RecvStatus needs { std.s
 }
 
 /// Close the WebSocket connection with a graceful RFC 6455 closing handshake.
-pub fn WssTransport.close(move t: WssTransport) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+pub fn WssTransport.close(move t: WssTransport) needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
     let timeout = t.timeout_ms
     t.conn.close(http.WsClose.normal(), timeout)
 }
 
 /// Abort the WebSocket connection immediately without a closing handshake.
-pub fn WssTransport.abort(move t: WssTransport) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn WssTransport.abort(move t: WssTransport) needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock } {
     t.conn.abort()
 }

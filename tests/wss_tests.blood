@@ -158,6 +158,7 @@ priv fn wst_server_rpc(listener: std.os.Fd, auth: [u8], session_id: i64, salt: i
 
 test "WssTransport exchanges raw binary frames and skips pings over loopback" {
     provide {
+        tls.Unaudited,
         std.sys.Net.Live,
         std.sys.Poll.Live,
         std.sys.Clock.Live,
@@ -194,6 +195,7 @@ test "WssTransport exchanges raw binary frames and skips pings over loopback" {
 
 test "WssTransport rejects insecure defaults and invalid payloads over loopback" {
     provide {
+        tls.Unaudited,
         std.sys.Net.Live,
         std.sys.Poll.Live,
         std.sys.Clock.Live,
@@ -252,6 +254,7 @@ test "WssTransport rejects insecure defaults and invalid payloads over loopback"
 
 test "WssClient performs RPC over loopback WebSocket transport" {
     provide {
+        tls.Unaudited,
         std.sys.Net.Live,
         std.sys.Poll.Live,
         std.sys.Clock.Live,
@@ -303,6 +306,7 @@ priv fn wst_server_tls_probe(listener: std.os.Fd) -> bool needs { std.sys.Net } 
 
 test "WssTransport attempts TLS for wss URLs and fails closed on handshake errors" {
     provide {
+        tls.Unaudited,
         std.sys.Net.Live,
         std.sys.Poll.Live,
         std.sys.Clock.Live,
@@ -366,6 +370,7 @@ priv fn wst_server_rpc_typed(listener: std.os.Fd, auth: [u8], session_id: i64, s
 
 test "WssClient typed RPC decodes result and propagates rpc error over loopback" {
     provide {
+        tls.Unaudited,
         std.sys.Net.Live,
         std.sys.Poll.Live,
         std.sys.Clock.Live,

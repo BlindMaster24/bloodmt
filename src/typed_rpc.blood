@@ -47,7 +47,7 @@ pub fn ObfuscatedClient.rpc_typed<T>(mut c: ObfuscatedClient, timestamp_ns: u64,
 }
 
 /// Send a request body over WebSocket and strictly decode the result with a decode_rpc_* decoder.
-pub fn WssClient.rpc_typed<T>(mut c: WssClient, timestamp_ns: u64, body: [u8], decode: fn([u8]) -> Result<T, TypedRpcError>) -> Result<T, TypedRpcError> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
+pub fn WssClient.rpc_typed<T>(mut c: WssClient, timestamp_ns: u64, body: [u8], decode: fn([u8]) -> Result<T, TypedRpcError>) -> Result<T, TypedRpcError> needs { tls.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { http.WsConnError, bloodmt.tl.TlError } {
     let raw = match typed_rpc_outcome(c.rpc(timestamp_ns, body)?) { .Ok(v) => v, .Err(e) => return Result.Err(e) }
     decode(raw.view_of())
 }
